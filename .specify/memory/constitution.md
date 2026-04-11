@@ -1,50 +1,109 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+Sync Impact Report
+- Version change: N/A -> 1.0.0
+- Defined principles:
+  - Principle I. Technology Stack Constraint
+  - Principle II. RBAC Permission Control
+  - Principle III. Batch-Based Inventory System
+  - Principle IV. Transaction Consistency
+  - Principle V. System Logging
+- Added sections:
+  - Development Workflow Principles
+  - Governance
+- Removed sections:
+  - None
+- Templates requiring updates:
+  - pending: .specify/templates/plan-template.md
+  - pending: .specify/templates/spec-template.md
+  - pending: .specify/templates/tasks-template.md
+- Follow-up TODOs:
+  - None
+-->
+# Supermarket Project Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### Principle I. Technology Stack Constraint
+The project MUST use a fixed and unified technology stack. The backend MUST be
+implemented with Python and Flask. The frontend MUST be implemented with HTML,
+CSS, and JavaScript, rendered through Jinja2 templates, and styled with
+Bootstrap 5. The database MUST use SQL Server. No feature, subsystem, or
+utility may introduce an alternative backend framework, frontend rendering
+framework, CSS framework, or database engine without a formal constitution
+amendment. This principle exists to control architectural complexity, reduce
+integration cost, and ensure maintainable long-term delivery.
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### Principle II. RBAC Permission Control
+The system MUST implement role-based access control (RBAC) as a mandatory
+security baseline. At minimum, the system MUST define and enforce the roles of
+Administrator, Cashier, Warehouse Clerk, and Finance Staff. All protected
+operations MUST be authorized on the server side, and no client-side visibility
+rule may be treated as sufficient access control. Role permissions MUST be
+explicitly mapped to business actions, endpoints, and sensitive data access.
+Any new protected capability MUST declare its permitted roles before
+implementation. This principle exists to prevent privilege escalation,
+unauthorized data manipulation, and inconsistent security behavior.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### Principle III. Batch-Based Inventory System
+All inventory records MUST be batch-based and MUST use BatchID as a core
+tracking dimension. The inventory model MUST explicitly distinguish between
+WarehouseStock and ShelfStock, and business logic MUST preserve that
+distinction throughout stock intake, transfer, sale, return, adjustment, and
+write-off operations. All inventory changes MUST be traceable, including the
+source batch, quantity delta, stock location type, related business document,
+operator, timestamp, and reason code where applicable. Aggregated inventory
+views MAY be provided for reporting, but they MUST be derived from traceable
+batch-level records rather than replacing them. This principle exists to ensure
+reliable stock audits, reconciliation, spoilage analysis, and operational
+accountability.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### Principle IV. Transaction Consistency
+Order processing, inventory updates, and member points changes MUST remain
+transactionally consistent. Any operation that affects more than one of these
+domains MUST succeed or fail as a single atomic unit. A voided or cancelled
+order MUST roll back both inventory effects and member points effects so that
+no partial business state remains. Concurrency risks, duplicate submissions,
+and failure recovery paths MUST be explicitly handled in service logic and data
+access design. This principle exists to prevent overselling, incorrect points
+balances, orphaned records, and financial discrepancies.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### Principle V. System Logging
+All critical operations MUST be recorded in `SystemLogs`. Critical operations
+include, at minimum, login and permission-related actions, order creation,
+order voiding, inventory adjustments, stock transfers, promotion changes,
+member points changes, and any administrative configuration updates. Each log
+entry MUST record the actor, operation type, target entity, business context,
+timestamp, and operation result. Logging MUST be durable, queryable, and
+designed to support auditing, troubleshooting, and accountability. No critical
+state-changing business action may be implemented without corresponding
+`SystemLogs` coverage.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+## Development Workflow Principles
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
-
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
-
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+Development MUST follow the sequence of `plan` -> `tasks` -> `implement`.
+Planning is mandatory and MUST NOT be skipped. No implementation work may begin
+until an implementation plan has been produced and reviewed. No task breakdown
+may begin until the plan exists. No direct coding may begin from raw ideas,
+informal discussion, or partially defined requirements without first passing
+through the planning stage. This principle exists to ensure architectural
+consistency, traceable execution, and controlled delivery quality.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+This constitution is the highest engineering authority for the project and
+supersedes conflicting local practices, ad hoc decisions, and undocumented team
+habits. All plans, task breakdowns, code reviews, schema changes, and
+implementation decisions MUST be checked against it.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+Any amendment to this constitution MUST be made explicitly in this document and
+approved before conflicting implementation proceeds. Versioning follows semantic
+versioning for governance changes: MAJOR for incompatible principle changes or
+removals, MINOR for new principles or materially expanded rules, and PATCH for
+clarifications that do not change enforcement intent.
+
+Compliance review MUST occur during planning, before implementation, during
+code review, and before release of any change affecting permissions, inventory,
+orders, member points, or logging behavior. Any exception MUST be documented
+with rationale, scope, risk, and an approved remediation plan.
+
+**Version**: 1.0.0 | **Ratified**: 2026-04-11 | **Last Amended**: 2026-04-11
