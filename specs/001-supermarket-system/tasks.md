@@ -42,85 +42,85 @@
 **Purpose**: 先落数据库语义、核心模型、RBAC、事务与共享服务，再为所有用户故事提供统一入口。  
 **Critical**: 该阶段未完成前，不应开始任何 `[US#]` 业务实现任务。
 
-- [ ] T004 Create core SQL schema in `sql/001_core_schema.sql`
+- [X] T004 Create core SQL schema in `sql/001_core_schema.sql`
   模块: `Database / Schema`
   输入依赖: `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/data-model.md`
   输出产物: 核心建表脚本
   验收标准: `Staff`、`Suppliers`、`Products`、`ProductBatches`、`Members`、`Orders`、`OrderDetails`、`PromotionStrategies`、`PromotionRelations`、`SystemLogs`、`HelpDoc` 全部建表语句、主外键与关键非空约束完整落地。
 
-- [ ] T005 Create constraint and reference-data script in `sql/002_constraints_and_reference_data.sql`
+- [X] T005 Create constraint and reference-data script in `sql/002_constraints_and_reference_data.sql`
   模块: `Database / Rules`
   输入依赖: `T004`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/data-model.md`
   输出产物: 状态枚举、检查约束、种子字典脚本
   验收标准: 固化 `OrderStatus=已完成/待作废审批/已作废/审批驳回` 四态、`EmploymentStatus`/`BusinessStatus`/`ProductStatus`/促销类型约束，并用状态控制替代带历史数据实体的物理删除路径。
 
-- [ ] T006 [P] Define staff, member, and supplier models in `app/models/staff.py`, `app/models/member.py`, `app/models/supplier.py`
+- [X] T006 [P] Define staff, member, and supplier models in `app/models/staff.py`, `app/models/member.py`, `app/models/supplier.py`
   模块: `Foundational / Models`
   输入依赖: `T004`, `specs/001-supermarket-system/data-model.md`
   输出产物: 员工、会员、供应商模型定义
   验收标准: 模型字段、状态位、唯一性约束和历史保护语义与 `data-model.md` 完全对齐，可直接被 repository 层复用。
 
-- [ ] T007 [P] Define product and batch models in `app/models/product.py`, `app/models/product_batch.py`
+- [X] T007 [P] Define product and batch models in `app/models/product.py`, `app/models/product_batch.py`
   模块: `Foundational / Models`
   输入依赖: `T004`, `specs/001-supermarket-system/data-model.md`
   输出产物: 商品与批次模型定义
   验收标准: 明确 `WarehouseStock`、`ShelfStock`、`ShelfLocation`、有效期与 `BatchID` 约束，且能表达“单批次单活跃货架位置”规则。
 
-- [ ] T008 [P] Define order, order-detail, promotion, system-log, and help models in `app/models/order.py`, `app/models/order_detail.py`, `app/models/promotion.py`, `app/models/system_log.py`, `app/models/help_doc.py`
+- [X] T008 [P] Define order, order-detail, promotion, system-log, and help models in `app/models/order.py`, `app/models/order_detail.py`, `app/models/promotion.py`, `app/models/system_log.py`, `app/models/help_doc.py`
   模块: `Foundational / Models`
   输入依赖: `T004`, `specs/001-supermarket-system/data-model.md`
   输出产物: 交易、促销、日志、帮助模型定义
   验收标准: 订单状态迁移、促销关系粒度、日志结构化字段和帮助文档主键约定均可在模型层表达，不再依赖口头约定。
 
-- [ ] T009 [P] Implement application factory and SQL Server session lifecycle in `app/__init__.py` and `app/utils/db.py`
+- [X] T009 [P] Implement application factory and SQL Server session lifecycle in `app/__init__.py` and `app/utils/db.py`
   模块: `Foundational / App Core`
   输入依赖: `T001`, `T003`, `T004`
   输出产物: Flask app factory、数据库连接与会话管理
   验收标准: blueprint 注册点、数据库会话创建/提交/回滚/关闭流程已集中封装，后续写接口可复用统一事务入口。
 
-- [ ] T010 [P] Implement shared config, error, form, and security helpers in `app/utils/errors.py`, `app/utils/forms.py`, `app/utils/security.py`
+- [X] T010 [P] Implement shared config, error, form, and security helpers in `app/utils/errors.py`, `app/utils/forms.py`, `app/utils/security.py`
   模块: `Foundational / Shared Utilities`
   输入依赖: `T002`, `T003`
   输出产物: 通用异常、表单校验、密码/会话安全辅助模块
   验收标准: 后续业务表单、权限失败、库存校验失败与事务错误都能走统一异常和校验格式，不需要每个 blueprint 自行发明错误结构。
 
-- [ ] T011 Implement login/logout and RBAC guards in `app/blueprints/auth/routes.py`, `app/services/auth_service.py`, `app/policies/rbac.py`
+- [X] T011 Implement login/logout and RBAC guards in `app/blueprints/auth/routes.py`, `app/services/auth_service.py`, `app/policies/rbac.py`
   模块: `Foundational / Auth`
   输入依赖: `T006`, `T009`, `T010`, `specs/001-supermarket-system/contracts/http-interface.md`
   输出产物: 登录页、登录/登出处理、服务端角色校验策略
   验收标准: `/login`、`/logout` 以及受保护接口的角色拦截逻辑全部明确，离职员工被拒绝登录，且认证动作写入 `SystemLogs`。
 
-- [ ] T012 Implement staff administration in `app/blueprints/staff/routes.py`, `app/services/staff_service.py`, `app/templates/staff/list.html`, `app/templates/staff/form.html`
+- [X] T012 Implement staff administration in `app/blueprints/staff/routes.py`, `app/services/staff_service.py`, `app/templates/staff/list.html`, `app/templates/staff/form.html`
   模块: `Foundational / Staff`
   输入依赖: `T006`, `T011`, `specs/001-supermarket-system/contracts/http-interface.md`
   输出产物: 员工列表、新增、角色调整、在职状态维护页面与服务
   验收标准: 管理员可新增员工、修改角色、更新在职状态，离职状态更新与权限变更均产生日志，且不会绕过 RBAC。
 
-- [ ] T013 [P] Implement master-data repositories with history-aware deletion checks in `app/repositories/staff_repository.py`, `app/repositories/member_repository.py`, `app/repositories/supplier_repository.py`
+- [X] T013 [P] Implement master-data repositories with history-aware deletion checks in `app/repositories/staff_repository.py`, `app/repositories/member_repository.py`, `app/repositories/supplier_repository.py`
   模块: `Foundational / Repositories`
   输入依赖: `T006`
   输出产物: 员工、会员、供应商数据访问层
   验收标准: 仓库接口可支持唯一性查询、状态更新、历史业务记录存在性校验，为“有历史数据不得物理删除”规则提供统一支撑。
 
-- [ ] T014 [P] Implement product and batch repositories with locking-ready stock reads in `app/repositories/product_repository.py`, `app/repositories/product_batch_repository.py`
+- [X] T014 [P] Implement product and batch repositories with locking-ready stock reads in `app/repositories/product_repository.py`, `app/repositories/product_batch_repository.py`
   模块: `Foundational / Repositories`
   输入依赖: `T007`
   输出产物: 商品、批次数据访问层
   验收标准: repository 已提供按商品查询候选批次、按 `BatchID` 加载库存、按事务上下文锁定批次行等能力，可支撑 FEFO、入库、上架、结账和作废回滚。
 
-- [ ] T015 [P] Implement order, promotion, system-log, and help repositories in `app/repositories/order_repository.py`, `app/repositories/promotion_repository.py`, `app/repositories/system_repository.py`
+- [X] T015 [P] Implement order, promotion, system-log, and help repositories in `app/repositories/order_repository.py`, `app/repositories/promotion_repository.py`, `app/repositories/system_repository.py`
   模块: `Foundational / Repositories`
   输入依赖: `T008`
   输出产物: 订单、促销、日志、帮助文档数据访问层
   验收标准: 仓库接口已支持订单主从写入、促销命中记录、日志筛选、帮助内容按模块读取，后续故事无需再补基础查询封装。
 
-- [ ] T016 [P] Implement transactional unit-of-work and audit logging in `app/services/unit_of_work.py`, `app/services/audit_log_service.py`
+- [X] T016 [P] Implement transactional unit-of-work and audit logging in `app/services/unit_of_work.py`, `app/services/audit_log_service.py`
   模块: `Foundational / Transactions`
   输入依赖: `T009`, `T015`
   输出产物: 统一事务包装器、结构化审计日志服务
   验收标准: 所有关键写操作都可通过一个共享事务边界同时提交业务数据与 `SystemLogs`，并能结构化记录 `BatchID`、数量变化、来源单据与操作人。
 
-- [ ] T017 [P] Implement shared stock and points domain services in `app/services/stock_service.py`, `app/services/points_service.py`
+- [X] T017 [P] Implement shared stock and points domain services in `app/services/stock_service.py`, `app/services/points_service.py`
   模块: `Foundational / Domain Services`
   输入依赖: `T014`, `T016`, `specs/001-supermarket-system/research.md`
   输出产物: 批次库存变更服务、会员积分增减服务

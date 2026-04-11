@@ -1,10 +1,10 @@
-"""Centralized runtime configuration placeholders for the application."""
+"""Centralized runtime configuration for the application."""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
-
+from urllib.parse import quote_plus
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -18,6 +18,7 @@ def _as_bool(value: str | None, *, default: bool = False) -> bool:
 class BaseConfig:
     APP_ENV = os.getenv("APP_ENV", "development")
     SECRET_KEY = os.getenv("SECRET_KEY", "replace-me")
+    DATABASE_URL = os.getenv("DATABASE_URL")
 
     APP_HOST = os.getenv("APP_HOST", "127.0.0.1")
     APP_PORT = int(os.getenv("APP_PORT", "5000"))
@@ -36,16 +37,25 @@ class BaseConfig:
     LOG_DIR = Path(os.getenv("LOG_DIR", str(BASE_DIR / "logs")))
     EXPORT_DIR = Path(os.getenv("EXPORT_DIR", str(BASE_DIR / "exports")))
 
+    SQL_ECHO = _as_bool(os.getenv("SQL_ECHO"), default=False)
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_SECURE = _as_bool(os.getenv("SESSION_COOKIE_SECURE"), default=False)
+    TEMPLATES_AUTO_RELOAD = True
 
     @classmethod
-    def database_url(cls) -> str:
+    def build_database_url(cls) -> str:
+        if cls.DATABASE_URL:
+            return cls.DATABASE_URL
+
+        username = quote_plus(cls.SQL_SERVER_USERNAME)
+        password = quote_plus(cls.SQL_SERVER_PASSWORD)
+        driver = quote_plus(cls.SQL_SERVER_DRIVER)
         return (
             "mssql+pyodbc://"
-            f"{cls.SQL_SERVER_USERNAME}:{cls.SQL_SERVER_PASSWORD}"
+            f"{username}:{password}"
             f"@{cls.SQL_SERVER_HOST}:{cls.SQL_SERVER_PORT}/{cls.SQL_SERVER_DATABASE}"
-            f"?driver={cls.SQL_SERVER_DRIVER.replace(' ', '+')}"
+            f"?driver={driver}"
             f"&TrustServerCertificate={'yes' if cls.SQL_SERVER_TRUST_SERVER_CERTIFICATE else 'no'}"
         )
 
@@ -68,3 +78,8 @@ CONFIG_BY_ENV = {
     "testing": TestingConfig,
     "production": ProductionConfig,
 }
+
+
+def get_config():
+    """Resolve the active config class."""
+    return CONFIG_BY_ENV.get(os.getenv("APP_ENV", "development"), DevelopmentConfig)
