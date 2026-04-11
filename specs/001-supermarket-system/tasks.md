@@ -1,0 +1,495 @@
+# Tasks: 超市进销存管理系统
+
+**Input**: 设计文档来自 `specs/001-supermarket-system/`  
+**Prerequisites**: `plan.md`, `spec.md`; 可选参考 `data-model.md`, `contracts/http-interface.md`, `research.md`, `quickstart.md`
+
+**Tests**: 本任务清单包含契约测试、集成测试与关键单元测试，因为 `spec.md` 已显式给出独立测试场景，`plan.md` 也要求使用 `pytest`、Flask test client 与事务场景验证。  
+**Organization**: 任务按依赖顺序组织为 Setup → Database & Foundational → Business Stories → Polish；用户故事部分仍保留 `[US#]` 标签以保持需求可追踪性。  
+**Task Metadata**: 每条 checklist 行提供 Task ID 与描述；紧随其后的字段补充模块、输入依赖、输出产物与验收标准。
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: 可并行执行，且不会与未完成前置任务产生同文件冲突
+- **[Story]**: 该任务归属的用户故事标签，例如 `US1`
+- **Description**: 必须包含明确动作与精确文件路径
+
+## Phase 1: Setup
+
+**Purpose**: 建立与 `plan.md` 一致的 Flask 单体项目骨架、开发工具链与运行入口，供后续数据库和业务任务直接承接。
+
+- [ ] T001 Create Flask monolith package skeleton in `app/blueprints/auth/__init__.py`, `app/blueprints/staff/__init__.py`, `app/blueprints/pos/__init__.py`, `app/blueprints/products/__init__.py`, `app/blueprints/members/__init__.py`, `app/blueprints/suppliers/__init__.py`, `app/blueprints/inventory/__init__.py`, `app/blueprints/promotions/__init__.py`, `app/blueprints/sales/__init__.py`, `app/blueprints/reports/__init__.py`, `app/blueprints/system/__init__.py`, `app/blueprints/help/__init__.py`, `app/services/__init__.py`, `app/repositories/__init__.py`, `app/models/__init__.py`, `app/policies/__init__.py`, `app/utils/__init__.py`, `tests/unit/__init__.py`, `tests/integration/__init__.py`, `tests/contract/__init__.py`
+  模块: `Setup / Skeleton`
+  输入依赖: `specs/001-supermarket-system/plan.md`
+  输出产物: 计划中的所有 Python 包与测试目录占位文件
+  验收标准: 后续任务引用的包路径全部存在，目录结构与 `plan.md` 的 `Project Structure` 保持一致，不需要额外重排目录。
+
+- [ ] T002 Initialize project tooling in `requirements.txt`, `pyproject.toml`, `pytest.ini`, `.ruff.toml`
+  模块: `Setup / Tooling`
+  输入依赖: `specs/001-supermarket-system/plan.md`, `AGENTS.md`
+  输出产物: 依赖清单、pytest 配置、ruff 配置
+  验收标准: 文件中已覆盖 Flask、Jinja2、SQL Server 访问层、WTForms、二维码库、Excel 导出库、pytest 与 ruff，且测试与 lint 入口与仓库约定一致。
+
+- [ ] T003 [P] Create runtime bootstrap files in `run.py`, `.env.example`, `app/config.py`
+  模块: `Setup / Runtime`
+  输入依赖: `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/research.md`
+  输出产物: 本地运行入口、环境变量模板、集中配置模块
+  验收标准: 运行入口、数据库连接配置、会话密钥、日志路径和导出目录等基础配置位均已留出明确字段，后续服务任务无需再回填配置框架。
+
+---
+
+## Phase 2: Database & Foundational Modules
+
+**Purpose**: 先落数据库语义、核心模型、RBAC、事务与共享服务，再为所有用户故事提供统一入口。  
+**Critical**: 该阶段未完成前，不应开始任何 `[US#]` 业务实现任务。
+
+- [ ] T004 Create core SQL schema in `sql/001_core_schema.sql`
+  模块: `Database / Schema`
+  输入依赖: `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/data-model.md`
+  输出产物: 核心建表脚本
+  验收标准: `Staff`、`Suppliers`、`Products`、`ProductBatches`、`Members`、`Orders`、`OrderDetails`、`PromotionStrategies`、`PromotionRelations`、`SystemLogs`、`HelpDoc` 全部建表语句、主外键与关键非空约束完整落地。
+
+- [ ] T005 Create constraint and reference-data script in `sql/002_constraints_and_reference_data.sql`
+  模块: `Database / Rules`
+  输入依赖: `T004`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/data-model.md`
+  输出产物: 状态枚举、检查约束、种子字典脚本
+  验收标准: 固化 `OrderStatus=已完成/待作废审批/已作废/审批驳回` 四态、`EmploymentStatus`/`BusinessStatus`/`ProductStatus`/促销类型约束，并用状态控制替代带历史数据实体的物理删除路径。
+
+- [ ] T006 [P] Define staff, member, and supplier models in `app/models/staff.py`, `app/models/member.py`, `app/models/supplier.py`
+  模块: `Foundational / Models`
+  输入依赖: `T004`, `specs/001-supermarket-system/data-model.md`
+  输出产物: 员工、会员、供应商模型定义
+  验收标准: 模型字段、状态位、唯一性约束和历史保护语义与 `data-model.md` 完全对齐，可直接被 repository 层复用。
+
+- [ ] T007 [P] Define product and batch models in `app/models/product.py`, `app/models/product_batch.py`
+  模块: `Foundational / Models`
+  输入依赖: `T004`, `specs/001-supermarket-system/data-model.md`
+  输出产物: 商品与批次模型定义
+  验收标准: 明确 `WarehouseStock`、`ShelfStock`、`ShelfLocation`、有效期与 `BatchID` 约束，且能表达“单批次单活跃货架位置”规则。
+
+- [ ] T008 [P] Define order, order-detail, promotion, system-log, and help models in `app/models/order.py`, `app/models/order_detail.py`, `app/models/promotion.py`, `app/models/system_log.py`, `app/models/help_doc.py`
+  模块: `Foundational / Models`
+  输入依赖: `T004`, `specs/001-supermarket-system/data-model.md`
+  输出产物: 交易、促销、日志、帮助模型定义
+  验收标准: 订单状态迁移、促销关系粒度、日志结构化字段和帮助文档主键约定均可在模型层表达，不再依赖口头约定。
+
+- [ ] T009 [P] Implement application factory and SQL Server session lifecycle in `app/__init__.py` and `app/utils/db.py`
+  模块: `Foundational / App Core`
+  输入依赖: `T001`, `T003`, `T004`
+  输出产物: Flask app factory、数据库连接与会话管理
+  验收标准: blueprint 注册点、数据库会话创建/提交/回滚/关闭流程已集中封装，后续写接口可复用统一事务入口。
+
+- [ ] T010 [P] Implement shared config, error, form, and security helpers in `app/utils/errors.py`, `app/utils/forms.py`, `app/utils/security.py`
+  模块: `Foundational / Shared Utilities`
+  输入依赖: `T002`, `T003`
+  输出产物: 通用异常、表单校验、密码/会话安全辅助模块
+  验收标准: 后续业务表单、权限失败、库存校验失败与事务错误都能走统一异常和校验格式，不需要每个 blueprint 自行发明错误结构。
+
+- [ ] T011 Implement login/logout and RBAC guards in `app/blueprints/auth/routes.py`, `app/services/auth_service.py`, `app/policies/rbac.py`
+  模块: `Foundational / Auth`
+  输入依赖: `T006`, `T009`, `T010`, `specs/001-supermarket-system/contracts/http-interface.md`
+  输出产物: 登录页、登录/登出处理、服务端角色校验策略
+  验收标准: `/login`、`/logout` 以及受保护接口的角色拦截逻辑全部明确，离职员工被拒绝登录，且认证动作写入 `SystemLogs`。
+
+- [ ] T012 Implement staff administration in `app/blueprints/staff/routes.py`, `app/services/staff_service.py`, `app/templates/staff/list.html`, `app/templates/staff/form.html`
+  模块: `Foundational / Staff`
+  输入依赖: `T006`, `T011`, `specs/001-supermarket-system/contracts/http-interface.md`
+  输出产物: 员工列表、新增、角色调整、在职状态维护页面与服务
+  验收标准: 管理员可新增员工、修改角色、更新在职状态，离职状态更新与权限变更均产生日志，且不会绕过 RBAC。
+
+- [ ] T013 [P] Implement master-data repositories with history-aware deletion checks in `app/repositories/staff_repository.py`, `app/repositories/member_repository.py`, `app/repositories/supplier_repository.py`
+  模块: `Foundational / Repositories`
+  输入依赖: `T006`
+  输出产物: 员工、会员、供应商数据访问层
+  验收标准: 仓库接口可支持唯一性查询、状态更新、历史业务记录存在性校验，为“有历史数据不得物理删除”规则提供统一支撑。
+
+- [ ] T014 [P] Implement product and batch repositories with locking-ready stock reads in `app/repositories/product_repository.py`, `app/repositories/product_batch_repository.py`
+  模块: `Foundational / Repositories`
+  输入依赖: `T007`
+  输出产物: 商品、批次数据访问层
+  验收标准: repository 已提供按商品查询候选批次、按 `BatchID` 加载库存、按事务上下文锁定批次行等能力，可支撑 FEFO、入库、上架、结账和作废回滚。
+
+- [ ] T015 [P] Implement order, promotion, system-log, and help repositories in `app/repositories/order_repository.py`, `app/repositories/promotion_repository.py`, `app/repositories/system_repository.py`
+  模块: `Foundational / Repositories`
+  输入依赖: `T008`
+  输出产物: 订单、促销、日志、帮助文档数据访问层
+  验收标准: 仓库接口已支持订单主从写入、促销命中记录、日志筛选、帮助内容按模块读取，后续故事无需再补基础查询封装。
+
+- [ ] T016 [P] Implement transactional unit-of-work and audit logging in `app/services/unit_of_work.py`, `app/services/audit_log_service.py`
+  模块: `Foundational / Transactions`
+  输入依赖: `T009`, `T015`
+  输出产物: 统一事务包装器、结构化审计日志服务
+  验收标准: 所有关键写操作都可通过一个共享事务边界同时提交业务数据与 `SystemLogs`，并能结构化记录 `BatchID`、数量变化、来源单据与操作人。
+
+- [ ] T017 [P] Implement shared stock and points domain services in `app/services/stock_service.py`, `app/services/points_service.py`
+  模块: `Foundational / Domain Services`
+  输入依赖: `T014`, `T016`, `specs/001-supermarket-system/research.md`
+  输出产物: 批次库存变更服务、会员积分增减服务
+  验收标准: 库存服务强制区分 `WarehouseStock` 与 `ShelfStock`，只允许通过显式动作修改库存；积分服务支持结账加分与作废回滚，且都可挂入统一事务。
+
+**Checkpoint**: 数据库语义、认证/RBAC、共享事务、库存与积分核心服务已经就位；后续故事可以按业务能力拆分推进。
+
+---
+
+## Phase 3: User Story 2 - 批次库存与货架流转 (Priority: P1, scheduled first for dependency order)
+
+**Goal**: 让仓储员和管理员围绕 `BatchID` 完成入库、上架、转移、下架和报废，并保证库存真值与日志可追溯。  
+**Independent Test**: 仓储员登记入库后，将部分数量上架、转移货架位置、执行报废与下架，系统能正确维护 `WarehouseStock`、`ShelfStock` 与 `SystemLogs`。
+
+### Tests for User Story 2
+
+> 先编写这些测试，并确保在功能实现前处于失败状态。
+
+- [ ] T018 [P] [US2] Create contract tests for product, supplier, inbound, scrap, and shelf endpoints in `tests/contract/test_inventory_contract.py`
+  模块: `US2 / Contract Tests`
+  输入依赖: `T011`, `T012`, `specs/001-supermarket-system/contracts/http-interface.md`
+  输出产物: 库存与主数据接口契约测试
+  验收标准: 覆盖 `/products`、`/suppliers`、`/inventory/inbound`、`/inventory/inbound/{recordId}/revert`、`/inventory/scrap`、`/shelf/putaway`、`/shelf/transfer`、`/shelf/remove` 的角色与输入输出约束。
+
+- [ ] T019 [P] [US2] Create integration tests for inbound-to-shelf flow in `tests/integration/test_inventory_flow.py`
+  模块: `US2 / Integration Tests`
+  输入依赖: `T017`, `specs/001-supermarket-system/quickstart.md`
+  输出产物: 入库、上架、转移、报废、下架集成测试
+  验收标准: 测试能验证仓库库存增加、货架库存迁移、单活跃 `ShelfLocation`、报废减少库存以及结构化日志留痕。
+
+### Implementation for User Story 2
+
+- [ ] T020 [US2] Implement supplier management and disable-only workflow in `app/blueprints/suppliers/routes.py`, `app/services/supplier_service.py`, `app/templates/suppliers/list.html`, `app/templates/suppliers/form.html`
+  模块: `US2 / Supplier`
+  输入依赖: `T013`, `T018`, `T019`
+  输出产物: 供应商列表、新增、编辑、停用页面与服务
+  验收标准: 已停用供应商不能参与新入库，有历史进货记录的供应商不出现物理删除路径，并且更新动作写入日志。
+
+- [ ] T021 [US2] Implement product, batch, and QR label maintenance in `app/blueprints/products/routes.py`, `app/services/product_service.py`, `app/services/batch_label_service.py`, `app/templates/products/list.html`, `app/templates/products/form.html`
+  模块: `US2 / Product & Batch`
+  输入依赖: `T014`, `T018`, `T019`
+  输出产物: 商品与批次维护页面、批次二维码生成服务
+  验收标准: 商品状态、批次日期、`BatchID` 唯一性和二维码生成均可维护，下架商品不会再被标记为可售候选。
+
+- [ ] T022 [US2] Implement inbound and inbound-revert workflows in `app/blueprints/inventory/routes.py`, `app/services/inbound_service.py`, `app/templates/inventory/inbound.html`
+  模块: `US2 / Inbound`
+  输入依赖: `T017`, `T020`, `T021`, `T018`, `T019`
+  输出产物: 入库登记页、入库服务、入库回退逻辑
+  验收标准: 入库只增加 `WarehouseStock`，回退只冲销对应入库影响并保留日志，且不会删除原始业务痕迹。
+
+- [ ] T023 [US2] Implement scrap workflow with unsold-stock validation in `app/blueprints/inventory/routes.py`, `app/services/scrap_service.py`, `app/templates/inventory/scrap.html`
+  模块: `US2 / Scrap`
+  输入依赖: `T017`, `T021`, `T022`, `T018`, `T019`
+  输出产物: 报废页面与报废服务
+  验收标准: 报废仅作用于允许处理的批次库存，记录报废数量与原因，库存变化与日志提交保持事务一致。
+
+- [ ] T024 [US2] Implement putaway, transfer, and shelf remove workflows in `app/blueprints/inventory/routes.py`, `app/services/shelf_service.py`, `app/templates/inventory/shelf.html`
+  模块: `US2 / Shelf`
+  输入依赖: `T017`, `T021`, `T022`, `T018`, `T019`
+  输出产物: 上架、转移、下架页面与服务
+  验收标准: 上架将库存从 `WarehouseStock` 转入 `ShelfStock`，转移更新唯一活跃货架位置，下架后批次不再参与可售库存与预警展示。
+
+**Checkpoint**: 库存流转闭环可独立运行，且后续 POS、作废与追溯都能复用该批次库存真值。
+
+---
+
+## Phase 4: User Story 1 - 收银结账与会员积分 (Priority: P1)
+
+**Goal**: 让收银员按商品编号或 `BatchID` 完成购物车、会员绑定、促销计算和结账事务。  
+**Independent Test**: 使用已上架批次进行一次含会员、商品促销和整单满减的结账，订单、明细、促销关系、货架库存和积分应一次性同步更新。
+
+### Tests for User Story 1
+
+> 先编写这些测试，并确保在功能实现前处于失败状态。
+
+- [ ] T025 [P] [US1] Create POS contract tests in `tests/contract/test_pos_contract.py`
+  模块: `US1 / Contract Tests`
+  输入依赖: `T011`, `specs/001-supermarket-system/contracts/http-interface.md`
+  输出产物: POS 与会员检索接口契约测试
+  验收标准: 覆盖 `/pos`、`/api/pos/products`、`/api/pos/batches/{batchId}`、`/api/members/search`、`/api/pos/checkout` 的角色限制、输入参数和响应字段。
+
+- [ ] T026 [P] [US1] Create checkout integration tests in `tests/integration/test_checkout_flow.py`
+  模块: `US1 / Integration Tests`
+  输入依赖: `T017`, `T024`, `specs/001-supermarket-system/quickstart.md`
+  输出产物: 结账主流程集成测试
+  验收标准: 覆盖 FEFO 选批、扫码直取 `BatchID`、同批次重复加入合并、库存不足拦截、会员积分增加以及促销顺序 `商品促销 -> 会员折扣 -> 满减`。
+
+### Implementation for User Story 1
+
+- [ ] T027 [US1] Implement member search and restricted delete flows in `app/blueprints/members/routes.py`, `app/services/member_service.py`, `app/templates/members/list.html`, `app/templates/members/form.html`
+  模块: `US1 / Member`
+  输入依赖: `T013`, `T025`, `T026`
+  输出产物: 会员列表、新增、编辑、手机号检索、受限删除能力
+  验收标准: 有消费记录的会员不可删除，历史订单不受会员资料更新影响，并可按手机号供收银台快速绑定。
+
+- [ ] T028 [US1] Implement promotion evaluation pipeline and active-promotion query in `app/services/promotion_engine.py`, `app/blueprints/promotions/routes.py`
+  模块: `US1 / Promotion Engine`
+  输入依赖: `T015`, `T025`, `T026`, `specs/001-supermarket-system/research.md`
+  输出产物: 促销判定服务、当前生效促销查询接口
+  验收标准: 同一商品同一时刻只命中一种商品级促销，会员折扣与商品促销互斥取优，整单满减最后执行，并能输出订单维度的优惠结果。
+
+- [ ] T029 [US1] Implement POS catalog lookup APIs with FEFO and manual batch override in `app/blueprints/pos/routes.py`, `app/services/pos_catalog_service.py`
+  模块: `US1 / POS Lookup`
+  输入依赖: `T014`, `T024`, `T025`, `T026`
+  输出产物: 商品编号查询候选批次接口、`BatchID` 查询接口
+  验收标准: 商品编号查询默认返回按先到期先出排序的可售批次，扫码查询直接锁定指定 `BatchID`，且过期、下架或 `ShelfStock=0` 的批次不会进入可售结果。
+
+- [ ] T030 [US1] Implement cashier cart page and interactions in `app/templates/pos/index.html`, `app/static/js/pos.js`, `app/static/css/pos.css`
+  模块: `US1 / POS UI`
+  输入依赖: `T027`, `T028`, `T029`, `T025`, `T026`
+  输出产物: 收银台页面、购物车前端交互、金额摘要展示
+  验收标准: 支持增减商品、移除行、同批次商品合并、绑定会员、展示优惠明细与应付金额，且所有库存校验以前后端双重校验完成。
+
+- [ ] T031 [US1] Implement checkout transaction and receipt summary in `app/services/checkout_service.py`, `app/blueprints/pos/routes.py`, `app/templates/pos/checkout_result.html`
+  模块: `US1 / Checkout`
+  输入依赖: `T016`, `T017`, `T027`, `T028`, `T029`, `T030`, `T025`, `T026`
+  输出产物: 结账事务服务、结账接口、结账结果页
+  验收标准: 一次提交内完成 `Orders`、`OrderDetails`、`PromotionRelations` 写入，扣减对应批次 `ShelfStock`、增加会员积分并写日志；订单明细必须保存实际 `BatchID`。
+
+**Checkpoint**: 已具备可演示的收银闭环；在有准备好的库存数据时，US1 可以独立交付给收银员试用。
+
+---
+
+## Phase 5: User Story 3 - 销售查询与作废审批 (Priority: P2)
+
+**Goal**: 让收银员、财务和管理员按权限查询订单、发起作废申请并执行审批。  
+**Independent Test**: 对已完成订单提交作废申请，再分别执行批准与驳回，验证状态机、库存回滚、积分回滚和有效销售口径是否正确。
+
+### Tests for User Story 3
+
+> 先编写这些测试，并确保在功能实现前处于失败状态。
+
+- [ ] T032 [P] [US3] Create sales and void contract tests in `tests/contract/test_sales_contract.py`
+  模块: `US3 / Contract Tests`
+  输入依赖: `T011`, `specs/001-supermarket-system/contracts/http-interface.md`
+  输出产物: 销售列表、详情与作废审批接口契约测试
+  验收标准: 覆盖 `/sales`、`/sales/{orderId}`、`/sales/{orderId}/void-request`、`/sales/{orderId}/void-approve`、`/sales/{orderId}/void-reject` 的权限与请求响应约束。
+
+- [ ] T033 [P] [US3] Create void approval integration tests in `tests/integration/test_void_flow.py`
+  模块: `US3 / Integration Tests`
+  输入依赖: `T031`, `specs/001-supermarket-system/quickstart.md`
+  输出产物: 作废申请、批准、驳回集成测试
+  验收标准: 覆盖重复提交拦截、合法状态迁移、批准后库存与积分回滚、驳回后不回滚以及“仅支持整单作废”的约束。
+
+### Implementation for User Story 3
+
+- [ ] T034 [US3] Implement sales list and detail queries in `app/blueprints/sales/routes.py`, `app/services/sales_query_service.py`, `app/templates/sales/list.html`, `app/templates/sales/detail.html`
+  模块: `US3 / Sales Query`
+  输入依赖: `T015`, `T031`, `T032`, `T033`
+  输出产物: 销售流水页、订单详情页、过滤查询服务
+  验收标准: 支持按时间、员工、订单状态筛选订单，并能查看订单明细、原始批次、促销结果和当前作废状态。
+
+- [ ] T035 [US3] Implement void-request workflow in `app/services/void_request_service.py`, `app/blueprints/sales/routes.py`
+  模块: `US3 / Void Request`
+  输入依赖: `T016`, `T034`, `T032`, `T033`
+  输出产物: 作废申请服务与接口
+  验收标准: 仅 `已完成` 订单可提交作废申请，`待作废审批` 和 `已作废` 状态重复提交会被拒绝，并生成审批待办日志。
+
+- [ ] T036 [US3] Implement void-approve transaction in `app/services/void_approval_service.py`, `app/blueprints/sales/routes.py`
+  模块: `US3 / Void Approval`
+  输入依赖: `T016`, `T017`, `T031`, `T035`, `T032`, `T033`
+  输出产物: 作废批准服务与接口
+  验收标准: 批准时严格按原始 `OrderDetails.BatchID` 回退 `ShelfStock`、回退该订单产生的会员积分、更新订单状态为 `已作废`，并确保订单不再计入有效销售额。
+
+- [ ] T037 [US3] Implement void-reject workflow in `app/services/void_rejection_service.py`, `app/blueprints/sales/routes.py`
+  模块: `US3 / Void Rejection`
+  输入依赖: `T016`, `T035`, `T032`, `T033`
+  输出产物: 作废驳回服务与接口
+  验收标准: 驳回只将订单状态更新为 `审批驳回`，不会回滚库存与积分，并保留审批说明与日志痕迹。
+
+**Checkpoint**: 订单状态机与作废审批链路已经封闭，财务和管理员可以独立验证账务纠偏流程。
+
+---
+
+## Phase 6: User Story 4 - 促销、预警、报表与系统监督 (Priority: P3)
+
+**Goal**: 补齐运营分析、预警追溯、报表导出、系统监督与在线帮助。  
+**Independent Test**: 配置促销策略后，查看库存预警、查询批次生命周期、导出报表与系统日志，并验证不同角色看到的帮助内容差异。
+
+### Tests for User Story 4
+
+> 先编写这些测试，并确保在功能实现前处于失败状态。
+
+- [ ] T038 [P] [US4] Create reporting and system contract tests in `tests/contract/test_reporting_system_contract.py`
+  模块: `US4 / Contract Tests`
+  输入依赖: `T011`, `specs/001-supermarket-system/contracts/http-interface.md`
+  输出产物: 促销、预警、报表、日志、备份与帮助接口契约测试
+  验收标准: 覆盖 `/promotions`、`/promotions/active`、`/alerts`、`/traceability/{batchId}`、`/reports/sales`、`/reports/inventory`、`/reports/export`、`/system/logs`、`/system/backup`、`/system/restore`、`/api/help/{moduleName}`。
+
+- [ ] T039 [P] [US4] Create reporting and system integration tests in `tests/integration/test_reporting_system_flow.py`
+  模块: `US4 / Integration Tests`
+  输入依赖: `T024`, `T028`, `T031`, `T036`, `specs/001-supermarket-system/quickstart.md`
+  输出产物: 促销管理、预警追溯、导出与日志集成测试
+  验收标准: 测试能验证近效期/低库存预警、批次全链路追踪、作废订单从有效销售口径剔除、日志与导出结果一致。
+
+### Implementation for User Story 4
+
+- [ ] T040 [US4] Implement promotion administration in `app/blueprints/promotions/routes.py`, `app/services/promotion_admin_service.py`, `app/templates/promotions/list.html`, `app/templates/promotions/form.html`
+  模块: `US4 / Promotion Admin`
+  输入依赖: `T028`, `T038`, `T039`
+  输出产物: 促销策略管理页面、时间与状态校验、会员等级限制维护
+  验收标准: 财务和管理员可维护促销策略生效期、适用商品、会员等级与策略状态，且不会破坏既定促销执行顺序。
+
+- [ ] T041 [US4] Implement alert queries in `app/blueprints/reports/routes.py`, `app/services/alert_service.py`, `app/templates/reports/alerts.html`
+  模块: `US4 / Alerts`
+  输入依赖: `T024`, `T038`, `T039`
+  输出产物: 库存预警页面与查询服务
+  验收标准: 低库存、临期、过期与不可售批次能按紧急程度展示，并区分“可售”“预警”“不可售”三种业务含义。
+
+- [ ] T042 [US4] Implement batch traceability aggregation in `app/blueprints/reports/routes.py`, `app/services/traceability_service.py`, `app/templates/reports/traceability.html`
+  模块: `US4 / Traceability`
+  输入依赖: `T022`, `T023`, `T024`, `T031`, `T036`, `T038`, `T039`
+  输出产物: 批次生命周期查询页与聚合服务
+  验收标准: 输入 `BatchID` 后可串起入库、上架、转移、销售、报废、作废回滚等动作，并能从日志中还原数量变化与来源单据。
+
+- [ ] T043 [US4] Implement report queries and Excel export in `app/blueprints/reports/routes.py`, `app/services/report_service.py`, `app/services/export_service.py`, `app/templates/reports/sales.html`, `app/templates/reports/inventory.html`
+  模块: `US4 / Reporting`
+  输入依赖: `T031`, `T036`, `T038`, `T039`
+  输出产物: 销售报表、库存报表、Excel 导出服务
+  验收标准: 支持按日期、商品、供应商、批次、员工和订单状态筛选，且 `已作废` 订单不计入有效销售报表口径，导出结果与页面查询一致。
+
+- [ ] T044 [US4] Implement system logs and backup/restore supervision in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`
+  模块: `US4 / System Supervision`
+  输入依赖: `T016`, `T038`, `T039`
+  输出产物: 系统日志查询页、日志导出、备份与恢复服务入口
+  验收标准: 管理员和财务可按日期与操作员筛选日志，备份/恢复动作本身也会被记录到 `SystemLogs`，并保留下载或导出路径。
+
+- [ ] T045 [US4] Implement role-sensitive help delivery in `app/blueprints/help/routes.py`, `app/services/help_service.py`, `app/templates/help/panel.html`
+  模块: `US4 / Help`
+  输入依赖: `T015`, `T038`, `T039`
+  输出产物: 在线帮助接口、帮助渲染面板、帮助读取服务
+  验收标准: 同一路由可按当前员工角色返回差异化帮助内容，且帮助内容可按模块名稳定检索。
+
+**Checkpoint**: 运营、财务和管理侧能力补齐，系统已具备监督、追溯与导出所需的基础工具。
+
+---
+
+## Phase 7: Polish & Cross-Cutting Concerns
+
+**Purpose**: 收敛跨故事质量、性能与验收资产，使实现阶段更容易稳定交付。
+
+- [ ] T046 [P] Add unit tests for promotion ordering, order-state transitions, and stock rollback guards in `tests/unit/test_promotion_engine.py`, `tests/unit/test_order_state_machine.py`, `tests/unit/test_stock_service.py`
+  模块: `Polish / Unit Tests`
+  输入依赖: `T028`, `T031`, `T036`, `T037`
+  输出产物: 关键领域规则单元测试
+  验收标准: 单元测试覆盖促销顺序、状态机非法迁移、整单作废限制、库存回滚到原始 `BatchID` 等高风险规则。
+
+- [ ] T047 [P] Add performance index and query-tuning script in `sql/003_performance_indexes.sql`
+  模块: `Polish / Performance`
+  输入依赖: `T004`, `T005`, `T034`, `T041`, `T042`, `T043`, `T044`
+  输出产物: 关键查询索引与调优脚本
+  验收标准: 为订单筛选、`BatchID` 查询、预警视图、日志筛选和导出路径补充必要索引，满足 `plan.md` 中常规查询 2 秒内返回的目标。
+
+- [ ] T048 [P] Write operations guide in `docs/operations.md`
+  模块: `Polish / Operations`
+  输入依赖: `T044`, `specs/001-supermarket-system/plan.md`
+  输出产物: 运维操作文档
+  验收标准: 文档明确软删除/停用策略、备份恢复注意事项、事务一致性约束和作废非退款边界，供开发与验收统一口径。
+
+- [ ] T049 [P] Update validation assets in `specs/001-supermarket-system/quickstart.md` and `docs/verification-checklist.md`
+  模块: `Polish / Validation`
+  输入依赖: `T018`, `T019`, `T025`, `T026`, `T032`, `T033`, `T038`, `T039`
+  输出产物: 细化后的 quickstart 与验收证据清单
+  验收标准: 快速验证文档可逐项映射到四个用户故事的独立验收路径，并为人工验收保留证据记录模板。
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- **Phase 1: Setup** 无前置依赖，可立即开始。
+- **Phase 2: Database & Foundational Modules** 依赖 Phase 1，且阻塞所有业务故事。
+- **Phase 3: US2** 依赖 Phase 2；之所以排在 US1 之前，是因为批次库存真值和货架流转是收银、作废、预警与追溯的共同基础。
+- **Phase 4: US1** 依赖 Phase 2；如果已通过种子数据准备可售批次，可与 US2 局部并行，否则建议在 `T022-T024` 完成后推进。
+- **Phase 5: US3** 依赖 US1，因为必须存在真实订单后才能验证查询与作废审批。
+- **Phase 6: US4** 依赖 US2、US1、US3 的数据闭环，其中促销管理子集可在 US1 的促销引擎稳定后开始。
+- **Phase 7: Polish** 依赖所有目标故事完成后统一收敛。
+
+### User Story Dependencies
+
+- **US2 (P1)**: 只依赖 foundational，可最先实现库存闭环。
+- **US1 (P1)**: 只依赖 foundational；若希望使用完整后台维护路径准备数据，则再依赖 `T020-T024`。
+- **US3 (P2)**: 依赖 `T031` 先产出订单，再基于真实订单完成作废审批。
+- **US4 (P3)**: 依赖库存、订单与作废数据完整形成后，才能验证预警、追溯、报表和监督结果的一致性。
+
+### Within Each User Story
+
+- 契约测试与集成测试必须先写，并在实现前失败。
+- 模型与 repository 先于服务层。
+- 服务层先于 blueprint/page 层。
+- 所有订单、库存、积分相关写操作必须通过统一事务入口提交。
+- 所有历史数据保护规则必须先走服务端校验，再决定是停用/下架/离职还是允许删除。
+
+---
+
+## Parallel Opportunities
+
+- `T003` 可与 `T002` 并行，因为只依赖目录骨架。
+- `T006`、`T007`、`T008` 可并行定义模型文件。
+- `T009` 与 `T010` 可并行搭建共享基础设施。
+- `T013`、`T014`、`T015` 可并行实现 repository。
+- 每个用户故事中的契约测试与集成测试任务可并行推进。
+- US4 中的 `T041`、`T042`、`T043`、`T045` 可在 `T040` 完成后由不同人并行。
+
+---
+
+## Parallel Example: User Story 2
+
+```text
+T018 Contract tests for inventory endpoints
+T019 Integration tests for inbound-to-shelf flow
+
+T020 Supplier management
+T021 Product/batch/QR maintenance
+```
+
+## Parallel Example: User Story 1
+
+```text
+T025 POS contract tests
+T026 Checkout integration tests
+
+T027 Member search and delete-guard flows
+T028 Promotion evaluation pipeline
+T029 POS catalog lookup APIs
+```
+
+## Parallel Example: User Story 4
+
+```text
+T038 Reporting/system contract tests
+T039 Reporting/system integration tests
+
+T041 Alert queries
+T042 Batch traceability
+T043 Reports and Excel export
+T045 Role-sensitive help delivery
+```
+
+---
+
+## Implementation Strategy
+
+### Recommended MVP
+
+1. 完成 Phase 1 与 Phase 2，锁定数据库语义、RBAC、事务与共享服务。
+2. 完成 Phase 3，先让库存和货架流转稳定。
+3. 完成 Phase 4，交付真实可演示的收银闭环。
+4. 在此时停止并做一次独立验收，确认库存、订单、积分三者一致。
+
+### Incremental Delivery
+
+1. Setup + Foundational 完成后，先交付 US2，建立批次库存真值。
+2. 在稳定库存基础上交付 US1，形成销售闭环。
+3. 再交付 US3，补齐订单纠偏与审批。
+4. 最后交付 US4，覆盖运营分析、导出与监督。
+
+### Suggested Scope Cut Lines
+
+- **最小可演示闭环**: `T001-T031`
+- **含账务纠偏能力**: `T001-T037`
+- **完整课程/实验交付范围**: `T001-T049`
+
+---
+
+## Notes
+
+- 所有带 `[US#]` 的任务都可映射回 `spec.md` 的用户故事。
+- 所有订单、库存、积分写操作都必须复用 `T016-T017` 建立的事务与领域服务，避免绕过一致性规则。
+- 不允许将“有历史记录不得物理删除”的规则下放到前端判断，必须在服务端和 repository 层同时守住。
+- 本任务清单严格按“数据库 → 基础模块 → 业务模块 → 辅助功能”排序，同时保持用户故事可独立测试。
