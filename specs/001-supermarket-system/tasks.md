@@ -17,19 +17,19 @@
 
 **Purpose**: 建立与 `plan.md` 一致的 Flask 单体项目骨架、开发工具链与运行入口，供后续数据库和业务任务直接承接。
 
-- [ ] T001 Create Flask monolith package skeleton in `app/blueprints/auth/__init__.py`, `app/blueprints/staff/__init__.py`, `app/blueprints/pos/__init__.py`, `app/blueprints/products/__init__.py`, `app/blueprints/members/__init__.py`, `app/blueprints/suppliers/__init__.py`, `app/blueprints/inventory/__init__.py`, `app/blueprints/promotions/__init__.py`, `app/blueprints/sales/__init__.py`, `app/blueprints/reports/__init__.py`, `app/blueprints/system/__init__.py`, `app/blueprints/help/__init__.py`, `app/services/__init__.py`, `app/repositories/__init__.py`, `app/models/__init__.py`, `app/policies/__init__.py`, `app/utils/__init__.py`, `tests/unit/__init__.py`, `tests/integration/__init__.py`, `tests/contract/__init__.py`
+- [X] T001 Create Flask monolith package skeleton in `app/blueprints/auth/__init__.py`, `app/blueprints/staff/__init__.py`, `app/blueprints/pos/__init__.py`, `app/blueprints/products/__init__.py`, `app/blueprints/members/__init__.py`, `app/blueprints/suppliers/__init__.py`, `app/blueprints/inventory/__init__.py`, `app/blueprints/promotions/__init__.py`, `app/blueprints/sales/__init__.py`, `app/blueprints/reports/__init__.py`, `app/blueprints/system/__init__.py`, `app/blueprints/help/__init__.py`, `app/services/__init__.py`, `app/repositories/__init__.py`, `app/models/__init__.py`, `app/policies/__init__.py`, `app/utils/__init__.py`, `tests/unit/__init__.py`, `tests/integration/__init__.py`, `tests/contract/__init__.py`
   模块: `Setup / Skeleton`
   输入依赖: `specs/001-supermarket-system/plan.md`
   输出产物: 计划中的所有 Python 包与测试目录占位文件
   验收标准: 后续任务引用的包路径全部存在，目录结构与 `plan.md` 的 `Project Structure` 保持一致，不需要额外重排目录。
 
-- [ ] T002 Initialize project tooling in `requirements.txt`, `pyproject.toml`, `pytest.ini`, `.ruff.toml`
+- [X] T002 Initialize project tooling in `requirements.txt`, `pyproject.toml`, `pytest.ini`, `.ruff.toml`
   模块: `Setup / Tooling`
   输入依赖: `specs/001-supermarket-system/plan.md`, `AGENTS.md`
   输出产物: 依赖清单、pytest 配置、ruff 配置
   验收标准: 文件中已覆盖 Flask、Jinja2、SQL Server 访问层、WTForms、二维码库、Excel 导出库、pytest 与 ruff，且测试与 lint 入口与仓库约定一致。
 
-- [ ] T003 [P] Create runtime bootstrap files in `run.py`, `.env.example`, `app/config.py`
+- [X] T003 [P] Create runtime bootstrap files in `run.py`, `.env.example`, `app/config.py`
   模块: `Setup / Runtime`
   输入依赖: `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/research.md`
   输出产物: 本地运行入口、环境变量模板、集中配置模块
