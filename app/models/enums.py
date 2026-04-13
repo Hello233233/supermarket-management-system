@@ -42,6 +42,24 @@ class OrderStatus(IntEnum):
     VOIDED = 2
     VOID_REJECTED = 3
 
+    @property
+    def key(self) -> str:
+        return {
+            OrderStatus.COMPLETED: "completed",
+            OrderStatus.PENDING_VOID: "pending_void",
+            OrderStatus.VOIDED: "voided",
+            OrderStatus.VOID_REJECTED: "void_rejected",
+        }[self]
+
+    @property
+    def label(self) -> str:
+        return {
+            OrderStatus.COMPLETED: "Completed",
+            OrderStatus.PENDING_VOID: "Pending Void Review",
+            OrderStatus.VOIDED: "Voided",
+            OrderStatus.VOID_REJECTED: "Void Rejected",
+        }[self]
+
 
 class RecordStatus(IntEnum):
     INACTIVE = 0

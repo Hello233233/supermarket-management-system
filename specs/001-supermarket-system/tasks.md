@@ -253,13 +253,13 @@
 
 > 先编写这些测试，并确保在功能实现前处于失败状态。
 
-- [ ] T032 [P] [US3] Create sales and void contract tests in `tests/contract/test_sales_contract.py`
+- [X] T032 [P] [US3] Create sales and void contract tests in `tests/contract/test_sales_contract.py`
   模块: `US3 / Contract Tests`
   输入依赖: `T011`, `specs/001-supermarket-system/contracts/http-interface.md`
   输出产物: 销售列表、详情与作废审批接口契约测试
   验收标准: 覆盖 `/sales`、`/sales/{orderId}`、`/sales/{orderId}/void-request`、`/sales/{orderId}/void-approve`、`/sales/{orderId}/void-reject` 的权限与请求响应约束。
 
-- [ ] T033 [P] [US3] Create void approval integration tests in `tests/integration/test_void_flow.py`
+- [X] T033 [P] [US3] Create void approval integration tests in `tests/integration/test_void_flow.py`
   模块: `US3 / Integration Tests`
   输入依赖: `T031`, `specs/001-supermarket-system/quickstart.md`
   输出产物: 作废申请、批准、驳回集成测试
@@ -267,25 +267,25 @@
 
 ### Implementation for User Story 3
 
-- [ ] T034 [US3] Implement sales list and detail queries in `app/blueprints/sales/routes.py`, `app/services/sales_query_service.py`, `app/templates/sales/list.html`, `app/templates/sales/detail.html`
+- [X] T034 [US3] Implement sales list and detail queries in `app/blueprints/sales/routes.py`, `app/services/sales_query_service.py`, `app/templates/sales/list.html`, `app/templates/sales/detail.html`
   模块: `US3 / Sales Query`
   输入依赖: `T015`, `T031`, `T032`, `T033`
   输出产物: 销售流水页、订单详情页、过滤查询服务
   验收标准: 支持按时间、员工、订单状态筛选订单，并能查看订单明细、原始批次、促销结果和当前作废状态。
 
-- [ ] T035 [US3] Implement void-request workflow in `app/services/void_request_service.py`, `app/blueprints/sales/routes.py`
+- [X] T035 [US3] Implement void-request workflow in `app/services/void_request_service.py`, `app/blueprints/sales/routes.py`
   模块: `US3 / Void Request`
   输入依赖: `T016`, `T034`, `T032`, `T033`
   输出产物: 作废申请服务与接口
   验收标准: 仅 `已完成` 订单可提交作废申请，`待作废审批` 和 `已作废` 状态重复提交会被拒绝，并生成审批待办日志。
 
-- [ ] T036 [US3] Implement void-approve transaction in `app/services/void_approval_service.py`, `app/blueprints/sales/routes.py`
+- [X] T036 [US3] Implement void-approve transaction in `app/services/void_approval_service.py`, `app/blueprints/sales/routes.py`
   模块: `US3 / Void Approval`
   输入依赖: `T016`, `T017`, `T031`, `T035`, `T032`, `T033`
   输出产物: 作废批准服务与接口
   验收标准: 批准时严格按原始 `OrderDetails.BatchID` 回退 `ShelfStock`、回退该订单产生的会员积分、更新订单状态为 `已作废`，并确保订单不再计入有效销售额。
 
-- [ ] T037 [US3] Implement void-reject workflow in `app/services/void_rejection_service.py`, `app/blueprints/sales/routes.py`
+- [X] T037 [US3] Implement void-reject workflow in `app/services/void_rejection_service.py`, `app/blueprints/sales/routes.py`
   模块: `US3 / Void Rejection`
   输入依赖: `T016`, `T035`, `T032`, `T033`
   输出产物: 作废驳回服务与接口

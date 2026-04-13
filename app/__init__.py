@@ -12,6 +12,7 @@ from app.blueprints.members.routes import members_bp
 from app.blueprints.pos.routes import pos_bp
 from app.blueprints.products.routes import products_bp
 from app.blueprints.promotions.routes import promotions_bp
+from app.blueprints.sales.routes import sales_bp
 from app.blueprints.staff.routes import staff_bp
 from app.blueprints.suppliers.routes import suppliers_bp
 from app.repositories.staff_repository import StaffRepository
@@ -70,6 +71,7 @@ def create_app(config_overrides: dict | None = None) -> Flask:
     app.register_blueprint(members_bp)
     app.register_blueprint(promotions_bp)
     app.register_blueprint(pos_bp)
+    app.register_blueprint(sales_bp)
     app.register_blueprint(inventory_bp)
 
     return app
