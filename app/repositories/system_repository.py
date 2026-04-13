@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 
 from sqlalchemy import select
@@ -32,11 +33,14 @@ class SystemRepository(BaseRepository):
     def list_logs(
         self,
         *,
+        operation_type: str | None = None,
         staff_id: str | None = None,
         start: datetime | None = None,
         end: datetime | None = None,
     ) -> list[SystemLog]:
         statement = select(SystemLog).order_by(SystemLog.operation_time.desc())
+        if operation_type:
+            statement = statement.where(SystemLog.operation_type == operation_type)
         if staff_id:
             statement = statement.where(SystemLog.staff_id == staff_id)
         if start:
@@ -44,6 +48,19 @@ class SystemRepository(BaseRepository):
         if end:
             statement = statement.where(SystemLog.operation_time <= end)
         return list(self.session.scalars(statement))
+
+    def find_log_by_metadata(
+        self, *, operation_type: str, metadata_key: str, metadata_value: str
+    ) -> SystemLog | None:
+        for log in self.list_logs(operation_type=operation_type):
+            try:
+                payload = json.loads(log.operation_description)
+            except json.JSONDecodeError:
+                continue
+            metadata = payload.get("metadata", {})
+            if str(metadata.get(metadata_key)) == metadata_value:
+                return log
+        return None
 
     def get_help_doc(self, module_name: str) -> HelpDoc | None:
         return self.session.get(HelpDoc, module_name)

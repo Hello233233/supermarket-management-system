@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h1 class="h3 mb-1">Suppliers</h1>
+    <p class="text-muted mb-0">Maintain supplier master data with disable-only controls.</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('suppliers.new_supplier') }}">New Supplier</a>
+</div>
+
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>ID</th>
+          <th>Company</th>
+          <th>Contact</th>
+          <th>Phone</th>
+          <th>Status</th>
+          <th>Address</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for supplier in suppliers %}
+        <tr>
+          <td>{{ supplier.supplier_id }}</td>
+          <td>{{ supplier.company_name }}</td>
+          <td>{{ supplier.contact_person }}</td>
+          <td>{{ supplier.contact_phone }}</td>
+          <td>
+            {% if supplier.business_status == BusinessStatus.ACTIVE.value %}
+            <span class="badge text-bg-success">Active</span>
+            {% else %}
+            <span class="badge text-bg-secondary">Disabled</span>
+            {% endif %}
+          </td>
+          <td>{{ supplier.address or "-" }}</td>
+          <td class="text-end">
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('suppliers.edit_supplier', supplier_id=supplier.supplier_id) }}">
+              Edit
+            </a>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="7" class="text-center text-muted py-4">No suppliers found.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

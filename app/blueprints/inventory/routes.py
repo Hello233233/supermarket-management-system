@@ -1,0 +1,81 @@
+"""Inventory routes for inbound, scrap, and shelf flows."""
+
+from __future__ import annotations
+
+from flask import Blueprint, g, jsonify, render_template, request
+
+from app.models.enums import StaffRole
+from app.policies.rbac import roles_required
+from app.services.inbound_service import InboundService
+from app.services.product_service import ProductService
+from app.services.scrap_service import ScrapService
+from app.services.shelf_service import ShelfService
+from app.utils.db import get_session
+
+inventory_bp = Blueprint("inventory", __name__)
+
+
+def _payload() -> dict[str, object]:
+    return request.get_json(silent=True) or request.form.to_dict()
+
+
+@inventory_bp.get("/inventory/inbound")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def inbound_page():
+    products = ProductService(get_session()).list_products()
+    return render_template("inventory/inbound.html", page_title="Inbound", products=products)
+
+
+@inventory_bp.post("/inventory/inbound")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def create_inbound():
+    payload = InboundService(get_session()).create_inbound(
+        _payload(),
+        actor_id=g.current_staff.staff_id,
+    )
+    return jsonify(payload), 201
+
+
+@inventory_bp.post("/inventory/inbound/<record_id>/revert")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def revert_inbound(record_id: str):
+    payload = InboundService(get_session()).revert_inbound(
+        record_id,
+        actor_id=g.current_staff.staff_id,
+    )
+    return jsonify(payload)
+
+
+@inventory_bp.post("/inventory/scrap")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def scrap_inventory():
+    payload = ScrapService(get_session()).scrap(_payload(), actor_id=g.current_staff.staff_id)
+    return jsonify(payload)
+
+
+@inventory_bp.get("/shelf")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def shelf_page():
+    products = ProductService(get_session()).list_products()
+    return render_template("inventory/shelf.html", page_title="Shelf Management", products=products)
+
+
+@inventory_bp.post("/shelf/putaway")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def putaway():
+    payload = ShelfService(get_session()).putaway(_payload(), actor_id=g.current_staff.staff_id)
+    return jsonify(payload)
+
+
+@inventory_bp.post("/shelf/transfer")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def transfer():
+    payload = ShelfService(get_session()).transfer(_payload(), actor_id=g.current_staff.staff_id)
+    return jsonify(payload)
+
+
+@inventory_bp.post("/shelf/remove")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def remove_from_shelf():
+    payload = ShelfService(get_session()).remove(_payload(), actor_id=g.current_staff.staff_id)
+    return jsonify(payload)

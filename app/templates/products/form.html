@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-xl-10">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-4">{% if product %}Edit Product{% else %}Create Product{% endif %}</h1>
+        <form method="post" action="{% if product %}{{ url_for('products.update_product', product_id=product.product_id) }}{% else %}{{ url_for('products.create_product') }}{% endif %}">
+          {% if product %}
+          <input type="hidden" name="_method" value="PATCH">
+          {% endif %}
+          <div class="row g-3">
+            {% if not product %}
+            <div class="col-md-4">
+              <label class="form-label" for="product_id">Product ID</label>
+              <input class="form-control" id="product_id" name="product_id" required>
+            </div>
+            {% endif %}
+            <div class="col-md-4">
+              <label class="form-label" for="supplier_id">Supplier ID</label>
+              <input class="form-control" id="supplier_id" name="supplier_id" value="{{ product.supplier_id if product else '' }}" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="product_status">Status</label>
+              <select class="form-select" id="product_status" name="product_status">
+                <option value="0" {% if not product or product.product_status == 0 %}selected{% endif %}>Active</option>
+                <option value="1" {% if product and product.product_status == 1 %}selected{% endif %}>Inactive</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="product_name">Product Name</label>
+              <input class="form-control" id="product_name" name="product_name" value="{{ product.product_name if product else '' }}" required>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label" for="unit">Unit</label>
+              <input class="form-control" id="unit" name="unit" value="{{ product.unit if product else '' }}" required>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label" for="retail_price">Retail Price</label>
+              <input class="form-control" id="retail_price" name="retail_price" value="{{ product.retail_price if product else '' }}" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="category">Category</label>
+              <input class="form-control" id="category" name="category" value="{{ product.category if product else '' }}" required>
+            </div>
+          </div>
+
+          <hr class="my-4">
+          <h2 class="h6">Batch Maintenance</h2>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label" for="batch_id">Batch ID</label>
+              <input class="form-control" id="batch_id" name="batch_id">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="manufacture_date">Manufacture Date</label>
+              <input class="form-control" id="manufacture_date" name="manufacture_date" type="date">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="expiry_date">Expiry Date</label>
+              <input class="form-control" id="expiry_date" name="expiry_date" type="date">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="purchase_price">Purchase Price</label>
+              <input class="form-control" id="purchase_price" name="purchase_price">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="warehouse_stock">Warehouse Stock</label>
+              <input class="form-control" id="warehouse_stock" name="warehouse_stock">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="shelf_stock">Shelf Stock</label>
+              <input class="form-control" id="shelf_stock" name="shelf_stock">
+            </div>
+          </div>
+          <div class="d-flex justify-content-between mt-4">
+            <a class="btn btn-outline-secondary" href="{{ url_for('products.list_products') }}">Back</a>
+            <button class="btn btn-primary" type="submit">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

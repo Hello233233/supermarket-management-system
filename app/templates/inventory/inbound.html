@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card shadow-sm">
+  <div class="card-body p-4">
+    <h1 class="h4 mb-2">Inbound Registration</h1>
+    <p class="text-muted mb-4">Record warehouse stock increases for existing batches.</p>
+    <form method="post" action="{{ url_for('inventory.create_inbound') }}">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label" for="batch_id">Batch ID</label>
+          <input class="form-control" id="batch_id" name="batch_id" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="quantity">Quantity</label>
+          <input class="form-control" id="quantity" name="quantity" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="remark">Remark</label>
+          <input class="form-control" id="remark" name="remark">
+        </div>
+      </div>
+      <button class="btn btn-primary mt-4" type="submit">Submit Inbound</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

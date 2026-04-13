@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card shadow-sm">
+  <div class="card-body p-4">
+    <h1 class="h4 mb-2">Shelf Management</h1>
+    <p class="text-muted mb-4">Move stock between warehouse and shelf locations while preserving one active shelf location per batch.</p>
+    <div class="row g-3 small text-muted">
+      {% for product in products %}
+      <div class="col-md-6">
+        <div class="border rounded p-3 bg-light-subtle">
+          <strong>{{ product.product_name }}</strong> ({{ product.product_id }})
+        </div>
+      </div>
+      {% else %}
+      <div class="col-12">No products available.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

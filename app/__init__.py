@@ -7,7 +7,10 @@ from pathlib import Path
 from flask import Flask, g, redirect, render_template, session, url_for
 
 from app.blueprints.auth.routes import auth_bp
+from app.blueprints.inventory.routes import inventory_bp
+from app.blueprints.products.routes import products_bp
 from app.blueprints.staff.routes import staff_bp
+from app.blueprints.suppliers.routes import suppliers_bp
 from app.repositories.staff_repository import StaffRepository
 from app.utils.db import close_session, get_session, init_db
 from app.utils.errors import register_error_handlers
@@ -59,5 +62,8 @@ def create_app(config_overrides: dict | None = None) -> Flask:
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(staff_bp)
+    app.register_blueprint(suppliers_bp)
+    app.register_blueprint(products_bp)
+    app.register_blueprint(inventory_bp)
 
     return app

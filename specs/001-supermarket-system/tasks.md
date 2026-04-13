@@ -139,13 +139,13 @@
 
 > 先编写这些测试，并确保在功能实现前处于失败状态。
 
-- [ ] T018 [P] [US2] Create contract tests for product, supplier, inbound, scrap, and shelf endpoints in `tests/contract/test_inventory_contract.py`
+- [X] T018 [P] [US2] Create contract tests for product, supplier, inbound, scrap, and shelf endpoints in `tests/contract/test_inventory_contract.py`
   模块: `US2 / Contract Tests`
   输入依赖: `T011`, `T012`, `specs/001-supermarket-system/contracts/http-interface.md`
   输出产物: 库存与主数据接口契约测试
   验收标准: 覆盖 `/products`、`/suppliers`、`/inventory/inbound`、`/inventory/inbound/{recordId}/revert`、`/inventory/scrap`、`/shelf/putaway`、`/shelf/transfer`、`/shelf/remove` 的角色与输入输出约束。
 
-- [ ] T019 [P] [US2] Create integration tests for inbound-to-shelf flow in `tests/integration/test_inventory_flow.py`
+- [X] T019 [P] [US2] Create integration tests for inbound-to-shelf flow in `tests/integration/test_inventory_flow.py`
   模块: `US2 / Integration Tests`
   输入依赖: `T017`, `specs/001-supermarket-system/quickstart.md`
   输出产物: 入库、上架、转移、报废、下架集成测试
@@ -153,31 +153,31 @@
 
 ### Implementation for User Story 2
 
-- [ ] T020 [US2] Implement supplier management and disable-only workflow in `app/blueprints/suppliers/routes.py`, `app/services/supplier_service.py`, `app/templates/suppliers/list.html`, `app/templates/suppliers/form.html`
+- [X] T020 [US2] Implement supplier management and disable-only workflow in `app/blueprints/suppliers/routes.py`, `app/services/supplier_service.py`, `app/templates/suppliers/list.html`, `app/templates/suppliers/form.html`
   模块: `US2 / Supplier`
   输入依赖: `T013`, `T018`, `T019`
   输出产物: 供应商列表、新增、编辑、停用页面与服务
   验收标准: 已停用供应商不能参与新入库，有历史进货记录的供应商不出现物理删除路径，并且更新动作写入日志。
 
-- [ ] T021 [US2] Implement product, batch, and QR label maintenance in `app/blueprints/products/routes.py`, `app/services/product_service.py`, `app/services/batch_label_service.py`, `app/templates/products/list.html`, `app/templates/products/form.html`
+- [X] T021 [US2] Implement product, batch, and QR label maintenance in `app/blueprints/products/routes.py`, `app/services/product_service.py`, `app/services/batch_label_service.py`, `app/templates/products/list.html`, `app/templates/products/form.html`
   模块: `US2 / Product & Batch`
   输入依赖: `T014`, `T018`, `T019`
   输出产物: 商品与批次维护页面、批次二维码生成服务
   验收标准: 商品状态、批次日期、`BatchID` 唯一性和二维码生成均可维护，下架商品不会再被标记为可售候选。
 
-- [ ] T022 [US2] Implement inbound and inbound-revert workflows in `app/blueprints/inventory/routes.py`, `app/services/inbound_service.py`, `app/templates/inventory/inbound.html`
+- [X] T022 [US2] Implement inbound and inbound-revert workflows in `app/blueprints/inventory/routes.py`, `app/services/inbound_service.py`, `app/templates/inventory/inbound.html`
   模块: `US2 / Inbound`
   输入依赖: `T017`, `T020`, `T021`, `T018`, `T019`
   输出产物: 入库登记页、入库服务、入库回退逻辑
   验收标准: 入库只增加 `WarehouseStock`，回退只冲销对应入库影响并保留日志，且不会删除原始业务痕迹。
 
-- [ ] T023 [US2] Implement scrap workflow with unsold-stock validation in `app/blueprints/inventory/routes.py`, `app/services/scrap_service.py`, `app/templates/inventory/scrap.html`
+- [X] T023 [US2] Implement scrap workflow with unsold-stock validation in `app/blueprints/inventory/routes.py`, `app/services/scrap_service.py`, `app/templates/inventory/scrap.html`
   模块: `US2 / Scrap`
   输入依赖: `T017`, `T021`, `T022`, `T018`, `T019`
   输出产物: 报废页面与报废服务
   验收标准: 报废仅作用于允许处理的批次库存，记录报废数量与原因，库存变化与日志提交保持事务一致。
 
-- [ ] T024 [US2] Implement putaway, transfer, and shelf remove workflows in `app/blueprints/inventory/routes.py`, `app/services/shelf_service.py`, `app/templates/inventory/shelf.html`
+- [X] T024 [US2] Implement putaway, transfer, and shelf remove workflows in `app/blueprints/inventory/routes.py`, `app/services/shelf_service.py`, `app/templates/inventory/shelf.html`
   模块: `US2 / Shelf`
   输入依赖: `T017`, `T021`, `T022`, `T018`, `T019`
   输出产物: 上架、转移、下架页面与服务
