@@ -6,8 +6,15 @@ from decimal import Decimal
 import pytest
 
 from app import create_app
-from app.models import Base, Member, Product, ProductBatch, Staff, Supplier
-from app.models.enums import BusinessStatus, EmploymentStatus, ProductStatus, StaffRole
+from app.models import Base, Member, Product, ProductBatch, PromotionStrategy, Staff, Supplier
+from app.models.enums import (
+    BusinessStatus,
+    EmploymentStatus,
+    ProductStatus,
+    PromotionType,
+    RecordStatus,
+    StaffRole,
+)
 from app.utils.db import get_engine, get_session
 from app.utils.security import hash_password
 
@@ -67,14 +74,21 @@ def seed_staff(
     return staff
 
 
-def seed_member(db_session, *, member_id: str = "M001") -> Member:
+def seed_member(
+    db_session,
+    *,
+    member_id: str = "M001",
+    member_phone: str = "13900000001",
+    member_level: str = "gold",
+    points: str = "10.00",
+) -> Member:
     member = Member(
         member_id=member_id,
         member_name="Member One",
         birthday=date(1995, 1, 1),
-        member_phone="13900000001",
-        points=Decimal("10.00"),
-        member_level="gold",
+        member_phone=member_phone,
+        points=Decimal(points),
+        member_level=member_level,
     )
     db_session.add(member)
     db_session.commit()
@@ -152,3 +166,35 @@ def seed_order(
     db_session.commit()
     return order
 
+
+def seed_promotion(
+    db_session,
+    *,
+    strategy_id: str,
+    strategy_name: str,
+    discount_type: str = PromotionType.DISCOUNT.value,
+    discount_value: str | None = "0.10",
+    threshold_amount: str | None = None,
+    member_level_req: str | None = None,
+    product_id: str | None = None,
+    start_offset_days: int = -1,
+    end_offset_days: int = 7,
+    status: int = RecordStatus.ACTIVE.value,
+) -> PromotionStrategy:
+    now = datetime.utcnow()
+    promotion = PromotionStrategy(
+        strategy_id=strategy_id,
+        strategy_name=strategy_name,
+        discount_type=discount_type,
+        discount_value=Decimal(discount_value) if discount_value is not None else None,
+        threshold_amount=Decimal(threshold_amount) if threshold_amount is not None else None,
+        member_level_req=member_level_req,
+        start_time=now + timedelta(days=start_offset_days),
+        end_time=now + timedelta(days=end_offset_days),
+        status=status,
+        remarks=None,
+        product_id=product_id,
+    )
+    db_session.add(promotion)
+    db_session.commit()
+    return promotion

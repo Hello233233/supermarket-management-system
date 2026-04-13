@@ -8,7 +8,10 @@ from flask import Flask, g, redirect, render_template, session, url_for
 
 from app.blueprints.auth.routes import auth_bp
 from app.blueprints.inventory.routes import inventory_bp
+from app.blueprints.members.routes import members_bp
+from app.blueprints.pos.routes import pos_bp
 from app.blueprints.products.routes import products_bp
+from app.blueprints.promotions.routes import promotions_bp
 from app.blueprints.staff.routes import staff_bp
 from app.blueprints.suppliers.routes import suppliers_bp
 from app.repositories.staff_repository import StaffRepository
@@ -64,6 +67,9 @@ def create_app(config_overrides: dict | None = None) -> Flask:
     app.register_blueprint(staff_bp)
     app.register_blueprint(suppliers_bp)
     app.register_blueprint(products_bp)
+    app.register_blueprint(members_bp)
+    app.register_blueprint(promotions_bp)
+    app.register_blueprint(pos_bp)
     app.register_blueprint(inventory_bp)
 
     return app

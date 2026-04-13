@@ -1,0 +1,97 @@
+.pos-hero {
+  border-radius: 1.5rem;
+  background:
+    radial-gradient(circle at top left, rgba(255, 201, 71, 0.35), transparent 38%),
+    linear-gradient(135deg, #ffffff, #f4f8ff 48%, #eef7f2);
+  border: 1px solid rgba(25, 55, 109, 0.08);
+  box-shadow: 0 18px 48px rgba(25, 55, 109, 0.08);
+}
+
+.eyebrow {
+  display: inline-block;
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(13, 110, 253, 0.08);
+  color: #0d6efd;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pos-summary-card {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.25rem;
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(13, 110, 253, 0.08);
+}
+
+.summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.summary-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.candidate-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.candidate-card {
+  border: 1px solid rgba(13, 110, 253, 0.12);
+  border-radius: 0.9rem;
+  padding: 0.9rem 1rem;
+  background: #fff;
+}
+
+.candidate-card header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.candidate-meta {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  color: #6c757d;
+  font-size: 0.92rem;
+}
+
+.member-chip {
+  min-height: 3rem;
+  display: flex;
+  align-items: center;
+  padding: 0.85rem 1rem;
+  border-radius: 0.9rem;
+  background: #f7f9fc;
+  border: 1px dashed rgba(13, 110, 253, 0.22);
+  color: #495057;
+}
+
+.pos-totals {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-radius: 1rem;
+  background: linear-gradient(120deg, #0b3d2e, #14532d);
+  color: #fff;
+}
+
+@media (max-width: 768px) {
+  .pos-totals {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

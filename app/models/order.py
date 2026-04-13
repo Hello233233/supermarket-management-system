@@ -52,6 +52,4 @@ class Order(Base):
     staff: Mapped[Staff] = relationship(back_populates="orders")
     member: Mapped[Member | None] = relationship(back_populates="orders")
     order_details: Mapped[list[OrderDetail]] = relationship(back_populates="order")
-    promotion_relations: Mapped[list[PromotionRelation]] = relationship(
-        back_populates="order"
-    )
+    promotion_relations: Mapped[list[PromotionRelation]] = relationship(back_populates="order")

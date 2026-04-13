@@ -1,0 +1,50 @@
+"""POS routes."""
+
+from __future__ import annotations
+
+from flask import Blueprint, g, jsonify, render_template, request
+
+from app.models.enums import StaffRole
+from app.policies.rbac import roles_required
+from app.services.checkout_service import CheckoutService
+from app.services.pos_catalog_service import PosCatalogService
+from app.utils.db import get_session
+from app.utils.errors import ValidationError
+
+pos_bp = Blueprint("pos", __name__)
+
+
+@pos_bp.get("/pos")
+@roles_required(StaffRole.ADMIN, StaffRole.CASHIER)
+def pos_page():
+    return render_template("pos/index.html", page_title="Point of Sale")
+
+
+@pos_bp.get("/api/pos/products")
+@roles_required(StaffRole.ADMIN, StaffRole.CASHIER)
+def lookup_product():
+    product_id = str(request.args.get("product_id") or request.args.get("productId") or "").strip()
+    if not product_id:
+        raise ValidationError("Product ID is required.")
+    return jsonify(PosCatalogService(get_session()).lookup_product(product_id))
+
+
+@pos_bp.get("/api/pos/batches/<batch_id>")
+@roles_required(StaffRole.ADMIN, StaffRole.CASHIER)
+def lookup_batch(batch_id: str):
+    return jsonify(PosCatalogService(get_session()).lookup_batch(batch_id))
+
+
+@pos_bp.post("/api/pos/checkout")
+@roles_required(StaffRole.ADMIN, StaffRole.CASHIER)
+def checkout():
+    payload = request.get_json(silent=True) or {}
+    result = CheckoutService(get_session()).checkout(payload, actor_id=g.current_staff.staff_id)
+    return jsonify(result), 201
+
+
+@pos_bp.get("/pos/checkout-result/<order_id>")
+@roles_required(StaffRole.ADMIN, StaffRole.CASHIER)
+def checkout_result(order_id: str):
+    order = CheckoutService(get_session()).get_order(order_id)
+    return render_template("pos/checkout_result.html", page_title="Receipt Summary", order=order)

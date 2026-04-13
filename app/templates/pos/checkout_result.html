@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-start mb-4">
+          <div>
+            <p class="text-uppercase text-muted small mb-1">Receipt Summary</p>
+            <h1 class="h4 mb-1">{{ order.order_id }}</h1>
+            <p class="text-muted mb-0">{{ order.transaction_time.strftime("%Y-%m-%d %H:%M:%S") }}</p>
+          </div>
+          <div class="text-end">
+            <p class="mb-1 text-muted">Actual Amount</p>
+            <div class="fs-3 fw-semibold">{{ "%.2f"|format(order.actual_amount) }}</div>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+          <div class="col-md-4">
+            <div class="border rounded p-3 h-100">
+              <div class="text-muted small">Cashier</div>
+              <div class="fw-semibold">{{ order.staff.staff_name }}</div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="border rounded p-3 h-100">
+              <div class="text-muted small">Member</div>
+              <div class="fw-semibold">{{ order.member.member_name if order.member else "Walk-in Customer" }}</div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="border rounded p-3 h-100">
+              <div class="text-muted small">Discount</div>
+              <div class="fw-semibold">{{ "%.2f"|format(order.total_amount - order.actual_amount) }}</div>
+            </div>
+          </div>
+        </div>
+
+        <h2 class="h6 text-uppercase text-muted">Items</h2>
+        <div class="table-responsive mb-4">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Batch</th>
+                <th>Qty</th>
+                <th>Unit Price</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for detail in order.order_details %}
+              <tr>
+                <td>{{ detail.batch.product.product_name }}</td>
+                <td>{{ detail.batch_id }}</td>
+                <td>{{ "%.3f"|format(detail.quantity) }}</td>
+                <td>{{ "%.2f"|format(detail.sales_price) }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <h2 class="h6 text-uppercase text-muted">Applied Promotions</h2>
+        <ul class="list-group mb-4">
+          {% for relation in order.promotion_relations %}
+          <li class="list-group-item d-flex justify-content-between">
+            <span>{{ relation.strategy.strategy_name }}</span>
+            <strong>-{{ "%.2f"|format(relation.discount_amount) }}</strong>
+          </li>
+          {% else %}
+          <li class="list-group-item text-muted">No promotions were applied.</li>
+          {% endfor %}
+        </ul>
+
+        <div class="d-flex justify-content-between align-items-center">
+          <a class="btn btn-outline-secondary" href="{{ url_for('pos.pos_page') }}">Back to POS</a>
+          <div class="text-end">
+            <div class="text-muted small">Original Total</div>
+            <div class="fw-semibold">{{ "%.2f"|format(order.total_amount) }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

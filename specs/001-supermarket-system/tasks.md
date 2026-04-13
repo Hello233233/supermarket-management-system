@@ -196,13 +196,13 @@
 
 > 先编写这些测试，并确保在功能实现前处于失败状态。
 
-- [ ] T025 [P] [US1] Create POS contract tests in `tests/contract/test_pos_contract.py`
+- [X] T025 [P] [US1] Create POS contract tests in `tests/contract/test_pos_contract.py`
   模块: `US1 / Contract Tests`
   输入依赖: `T011`, `specs/001-supermarket-system/contracts/http-interface.md`
   输出产物: POS 与会员检索接口契约测试
   验收标准: 覆盖 `/pos`、`/api/pos/products`、`/api/pos/batches/{batchId}`、`/api/members/search`、`/api/pos/checkout` 的角色限制、输入参数和响应字段。
 
-- [ ] T026 [P] [US1] Create checkout integration tests in `tests/integration/test_checkout_flow.py`
+- [X] T026 [P] [US1] Create checkout integration tests in `tests/integration/test_checkout_flow.py`
   模块: `US1 / Integration Tests`
   输入依赖: `T017`, `T024`, `specs/001-supermarket-system/quickstart.md`
   输出产物: 结账主流程集成测试
@@ -210,31 +210,31 @@
 
 ### Implementation for User Story 1
 
-- [ ] T027 [US1] Implement member search and restricted delete flows in `app/blueprints/members/routes.py`, `app/services/member_service.py`, `app/templates/members/list.html`, `app/templates/members/form.html`
+- [X] T027 [US1] Implement member search and restricted delete flows in `app/blueprints/members/routes.py`, `app/services/member_service.py`, `app/templates/members/list.html`, `app/templates/members/form.html`
   模块: `US1 / Member`
   输入依赖: `T013`, `T025`, `T026`
   输出产物: 会员列表、新增、编辑、手机号检索、受限删除能力
   验收标准: 有消费记录的会员不可删除，历史订单不受会员资料更新影响，并可按手机号供收银台快速绑定。
 
-- [ ] T028 [US1] Implement promotion evaluation pipeline and active-promotion query in `app/services/promotion_engine.py`, `app/blueprints/promotions/routes.py`
+- [X] T028 [US1] Implement promotion evaluation pipeline and active-promotion query in `app/services/promotion_engine.py`, `app/blueprints/promotions/routes.py`
   模块: `US1 / Promotion Engine`
   输入依赖: `T015`, `T025`, `T026`, `specs/001-supermarket-system/research.md`
   输出产物: 促销判定服务、当前生效促销查询接口
   验收标准: 同一商品同一时刻只命中一种商品级促销，会员折扣与商品促销互斥取优，整单满减最后执行，并能输出订单维度的优惠结果。
 
-- [ ] T029 [US1] Implement POS catalog lookup APIs with FEFO and manual batch override in `app/blueprints/pos/routes.py`, `app/services/pos_catalog_service.py`
+- [X] T029 [US1] Implement POS catalog lookup APIs with FEFO and manual batch override in `app/blueprints/pos/routes.py`, `app/services/pos_catalog_service.py`
   模块: `US1 / POS Lookup`
   输入依赖: `T014`, `T024`, `T025`, `T026`
   输出产物: 商品编号查询候选批次接口、`BatchID` 查询接口
   验收标准: 商品编号查询默认返回按先到期先出排序的可售批次，扫码查询直接锁定指定 `BatchID`，且过期、下架或 `ShelfStock=0` 的批次不会进入可售结果。
 
-- [ ] T030 [US1] Implement cashier cart page and interactions in `app/templates/pos/index.html`, `app/static/js/pos.js`, `app/static/css/pos.css`
+- [X] T030 [US1] Implement cashier cart page and interactions in `app/templates/pos/index.html`, `app/static/js/pos.js`, `app/static/css/pos.css`
   模块: `US1 / POS UI`
   输入依赖: `T027`, `T028`, `T029`, `T025`, `T026`
   输出产物: 收银台页面、购物车前端交互、金额摘要展示
   验收标准: 支持增减商品、移除行、同批次商品合并、绑定会员、展示优惠明细与应付金额，且所有库存校验以前后端双重校验完成。
 
-- [ ] T031 [US1] Implement checkout transaction and receipt summary in `app/services/checkout_service.py`, `app/blueprints/pos/routes.py`, `app/templates/pos/checkout_result.html`
+- [X] T031 [US1] Implement checkout transaction and receipt summary in `app/services/checkout_service.py`, `app/blueprints/pos/routes.py`, `app/templates/pos/checkout_result.html`
   模块: `US1 / Checkout`
   输入依赖: `T016`, `T017`, `T027`, `T028`, `T029`, `T030`, `T025`, `T026`
   输出产物: 结账事务服务、结账接口、结账结果页

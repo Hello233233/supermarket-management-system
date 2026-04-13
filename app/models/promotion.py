@@ -54,15 +54,12 @@ class PromotionStrategy(Base):
     )
 
     product: Mapped[Product | None] = relationship(back_populates="promotion_strategies")
-    promotion_relations: Mapped[list[PromotionRelation]] = relationship(
-        back_populates="strategy"
-    )
+    promotion_relations: Mapped[list[PromotionRelation]] = relationship(back_populates="strategy")
 
     def is_active(self, when: datetime | None = None) -> bool:
         current_time = when or datetime.utcnow()
         return (
-            self.status == RecordStatus.ACTIVE
-            and self.start_time <= current_time <= self.end_time
+            self.status == RecordStatus.ACTIVE and self.start_time <= current_time <= self.end_time
         )
 
 
