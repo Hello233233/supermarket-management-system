@@ -1,14 +1,15 @@
 SET NOCOUNT ON;
 
-IF NOT EXISTS (SELECT 1 FROM sys.schemas WHERE name = 'dbo')
+IF DB_ID(N'SupermarketDB') IS NULL
 BEGIN
-    EXEC('CREATE SCHEMA dbo');
+    EXEC(N'CREATE DATABASE SupermarketDB');
 END;
-GO
 
-IF OBJECT_ID(N'dbo.Staff', N'U') IS NULL
+USE SupermarketDB;
+
+IF OBJECT_ID(N'Staff', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.Staff (
+    CREATE TABLE Staff (
         StaffID NVARCHAR(32) NOT NULL PRIMARY KEY,
         StaffName NVARCHAR(100) NOT NULL,
         StaffAuth SMALLINT NOT NULL,
@@ -18,11 +19,10 @@ BEGIN
         StaffPhone NVARCHAR(20) NULL
     );
 END;
-GO
 
-IF OBJECT_ID(N'dbo.Suppliers', N'U') IS NULL
+IF OBJECT_ID(N'Suppliers', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.Suppliers (
+    CREATE TABLE Suppliers (
         SupplierID NVARCHAR(32) NOT NULL PRIMARY KEY,
         CompanyName NVARCHAR(120) NOT NULL,
         ContactPerson NVARCHAR(80) NOT NULL,
@@ -31,11 +31,10 @@ BEGIN
         Address NVARCHAR(255) NULL
     );
 END;
-GO
 
-IF OBJECT_ID(N'dbo.Products', N'U') IS NULL
+IF OBJECT_ID(N'Products', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.Products (
+    CREATE TABLE Products (
         ProductID NVARCHAR(32) NOT NULL PRIMARY KEY,
         SupplierID NVARCHAR(32) NOT NULL,
         ProductName NVARCHAR(120) NOT NULL,
@@ -44,14 +43,13 @@ BEGIN
         ProductStatus SMALLINT NOT NULL,
         Category NVARCHAR(80) NOT NULL,
         CONSTRAINT FK_Products_Suppliers
-            FOREIGN KEY (SupplierID) REFERENCES dbo.Suppliers (SupplierID)
+            FOREIGN KEY (SupplierID) REFERENCES Suppliers (SupplierID)
     );
 END;
-GO
 
-IF OBJECT_ID(N'dbo.ProductBatches', N'U') IS NULL
+IF OBJECT_ID(N'ProductBatches', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.ProductBatches (
+    CREATE TABLE ProductBatches (
         BatchID NVARCHAR(40) NOT NULL PRIMARY KEY,
         ProductID NVARCHAR(32) NOT NULL,
         ManufactureDate DATE NOT NULL,
@@ -61,14 +59,13 @@ BEGIN
         ShelfStock DECIMAL(18, 3) NOT NULL,
         ShelfLocation NVARCHAR(60) NULL,
         CONSTRAINT FK_ProductBatches_Products
-            FOREIGN KEY (ProductID) REFERENCES dbo.Products (ProductID)
+            FOREIGN KEY (ProductID) REFERENCES Products (ProductID)
     );
 END;
-GO
 
-IF OBJECT_ID(N'dbo.Members', N'U') IS NULL
+IF OBJECT_ID(N'Members', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.Members (
+    CREATE TABLE Members (
         MemberID NVARCHAR(32) NOT NULL PRIMARY KEY,
         MemberName NVARCHAR(100) NOT NULL,
         Birthday DATE NULL,
@@ -77,11 +74,10 @@ BEGIN
         MemberLevel NVARCHAR(30) NOT NULL
     );
 END;
-GO
 
-IF OBJECT_ID(N'dbo.Orders', N'U') IS NULL
+IF OBJECT_ID(N'Orders', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.Orders (
+    CREATE TABLE Orders (
         OrderID NVARCHAR(40) NOT NULL PRIMARY KEY,
         StaffID NVARCHAR(32) NOT NULL,
         MemberID NVARCHAR(32) NULL,
@@ -90,32 +86,30 @@ BEGIN
         TransactionTime DATETIME2 NOT NULL,
         OrderStatus SMALLINT NOT NULL,
         CONSTRAINT FK_Orders_Staff
-            FOREIGN KEY (StaffID) REFERENCES dbo.Staff (StaffID),
+            FOREIGN KEY (StaffID) REFERENCES Staff (StaffID),
         CONSTRAINT FK_Orders_Members
-            FOREIGN KEY (MemberID) REFERENCES dbo.Members (MemberID)
+            FOREIGN KEY (MemberID) REFERENCES Members (MemberID)
     );
 END;
-GO
 
-IF OBJECT_ID(N'dbo.OrderDetails', N'U') IS NULL
+IF OBJECT_ID(N'OrderDetails', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.OrderDetails (
+    CREATE TABLE OrderDetails (
         OrderDetailID BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         OrderID NVARCHAR(40) NOT NULL,
         BatchID NVARCHAR(40) NOT NULL,
         Quantity DECIMAL(18, 3) NOT NULL,
         SalesPrice DECIMAL(18, 2) NOT NULL,
         CONSTRAINT FK_OrderDetails_Orders
-            FOREIGN KEY (OrderID) REFERENCES dbo.Orders (OrderID),
+            FOREIGN KEY (OrderID) REFERENCES Orders (OrderID),
         CONSTRAINT FK_OrderDetails_ProductBatches
-            FOREIGN KEY (BatchID) REFERENCES dbo.ProductBatches (BatchID)
+            FOREIGN KEY (BatchID) REFERENCES ProductBatches (BatchID)
     );
 END;
-GO
 
-IF OBJECT_ID(N'dbo.PromotionStrategies', N'U') IS NULL
+IF OBJECT_ID(N'PromotionStrategies', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.PromotionStrategies (
+    CREATE TABLE PromotionStrategies (
         StrategyID NVARCHAR(32) NOT NULL PRIMARY KEY,
         StrategyName NVARCHAR(120) NOT NULL,
         DiscountType NVARCHAR(32) NOT NULL,
@@ -128,47 +122,42 @@ BEGIN
         Remarks NVARCHAR(255) NULL,
         ProductID NVARCHAR(32) NULL,
         CONSTRAINT FK_PromotionStrategies_Products
-            FOREIGN KEY (ProductID) REFERENCES dbo.Products (ProductID)
+            FOREIGN KEY (ProductID) REFERENCES Products (ProductID)
     );
 END;
-GO
 
-IF OBJECT_ID(N'dbo.PromotionRelations', N'U') IS NULL
+IF OBJECT_ID(N'PromotionRelations', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.PromotionRelations (
+    CREATE TABLE PromotionRelations (
         RelationID BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         OrderID NVARCHAR(40) NOT NULL,
         StrategyID NVARCHAR(32) NOT NULL,
         DiscountAmount DECIMAL(18, 2) NOT NULL,
         CONSTRAINT FK_PromotionRelations_Orders
-            FOREIGN KEY (OrderID) REFERENCES dbo.Orders (OrderID),
+            FOREIGN KEY (OrderID) REFERENCES Orders (OrderID),
         CONSTRAINT FK_PromotionRelations_PromotionStrategies
-            FOREIGN KEY (StrategyID) REFERENCES dbo.PromotionStrategies (StrategyID)
+            FOREIGN KEY (StrategyID) REFERENCES PromotionStrategies (StrategyID)
     );
 END;
-GO
 
-IF OBJECT_ID(N'dbo.SystemLogs', N'U') IS NULL
+IF OBJECT_ID(N'SystemLogs', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.SystemLogs (
+    CREATE TABLE SystemLogs (
         LogID BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         StaffID NVARCHAR(32) NOT NULL,
         OperationType NVARCHAR(50) NOT NULL,
         OperationDescription NVARCHAR(MAX) NOT NULL,
         OperationTime DATETIME2 NOT NULL,
         CONSTRAINT FK_SystemLogs_Staff
-            FOREIGN KEY (StaffID) REFERENCES dbo.Staff (StaffID)
+            FOREIGN KEY (StaffID) REFERENCES Staff (StaffID)
     );
 END;
-GO
 
-IF OBJECT_ID(N'dbo.HelpDoc', N'U') IS NULL
+IF OBJECT_ID(N'HelpDoc', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.HelpDoc (
+    CREATE TABLE HelpDoc (
         ModuleFileName NVARCHAR(255) NOT NULL PRIMARY KEY,
         HelpTitle NVARCHAR(120) NOT NULL,
         HelpContent NVARCHAR(MAX) NOT NULL
     );
 END;
-GO
-
