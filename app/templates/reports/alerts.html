@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 class="h3 mb-3">Inventory Alerts</h1>
+<p class="text-muted">Current alerts: {{ summary.total }} total, {{ summary.high }} high severity, {{ summary.medium }} medium severity.</p>
+<div class="table-responsive">
+  <table class="table table-striped">
+    <thead>
+      <tr>
+        <th>Batch</th>
+        <th>Product</th>
+        <th>Category</th>
+        <th>Severity</th>
+        <th>Shelf Stock</th>
+        <th>Expiry</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for alert in alerts %}
+      <tr>
+        <td>{{ alert.batchId }}</td>
+        <td>{{ alert.productName }}</td>
+        <td>{{ alert.category }}</td>
+        <td>{{ alert.severity }}</td>
+        <td>{{ alert.shelfStock }}</td>
+        <td>{{ alert.expiryDate }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="text-center text-muted py-4">No active alerts.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

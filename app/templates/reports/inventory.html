@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 class="h3 mb-3">Inventory Report</h1>
+<p class="text-muted">Batches: {{ summary.batchCount }}, Warehouse Stock: {{ summary.warehouseStock }}, Shelf Stock: {{ summary.shelfStock }}</p>
+<div class="table-responsive">
+  <table class="table table-striped">
+    <thead>
+      <tr>
+        <th>Batch</th>
+        <th>Product</th>
+        <th>Supplier</th>
+        <th>Warehouse</th>
+        <th>Shelf</th>
+        <th>Expiry</th>
+        <th>State</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for batch in batches %}
+      <tr>
+        <td>{{ batch.batchId }}</td>
+        <td>{{ batch.productName }}</td>
+        <td>{{ batch.supplierName }}</td>
+        <td>{{ batch.warehouseStock }}</td>
+        <td>{{ batch.shelfStock }}</td>
+        <td>{{ batch.expiryDate }}</td>
+        <td>{{ batch.sellableState }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="text-center text-muted py-4">No batches found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

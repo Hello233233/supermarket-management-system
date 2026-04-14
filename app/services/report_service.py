@@ -1,0 +1,269 @@
+"""Sales and inventory reporting services."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date, datetime, time
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload, selectinload
+
+from app.models.enums import OrderStatus
+from app.models.order import Order
+from app.models.order_detail import OrderDetail
+from app.models.product import Product
+from app.models.product_batch import ProductBatch
+from app.services.sales_query_service import SalesQueryService
+from app.utils.errors import ValidationError
+
+
+@dataclass(slots=True)
+class SalesReportFilters:
+    status: int | None = None
+    staff_id: str | None = None
+    product_id: str | None = None
+    supplier_id: str | None = None
+    batch_id: str | None = None
+    start: datetime | None = None
+    end: datetime | None = None
+
+
+@dataclass(slots=True)
+class InventoryReportFilters:
+    product_id: str | None = None
+    supplier_id: str | None = None
+    batch_id: str | None = None
+    expiring_before: date | None = None
+
+
+class ReportService:
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def sales_report(self, payload: Mapping[str, object]) -> dict[str, object]:
+        filters = self._parse_sales_filters(payload)
+        orders = [
+            order for order in self._list_orders() if self._matches_sales_filters(order, filters)
+        ]
+
+        gross_sales = sum((order.total_amount for order in orders), start=Decimal("0.00"))
+        net_sales = sum(
+            (
+                order.actual_amount
+                for order in orders
+                if SalesQueryService.counts_toward_sales(order)
+            ),
+            start=Decimal("0.00"),
+        )
+        discount_amount = sum(
+            (order.total_amount - order.actual_amount for order in orders),
+            start=Decimal("0.00"),
+        )
+
+        return {
+            "filters": {
+                "status": filters.status,
+                "staffId": filters.staff_id,
+                "productId": filters.product_id,
+                "supplierId": filters.supplier_id,
+                "batchId": filters.batch_id,
+                "start": filters.start.isoformat() if filters.start else None,
+                "end": filters.end.isoformat() if filters.end else None,
+            },
+            "summary": {
+                "orderCount": len(orders),
+                "countedOrders": sum(
+                    1 for order in orders if SalesQueryService.counts_toward_sales(order)
+                ),
+                "voidedOrders": sum(
+                    1 for order in orders if order.order_status == int(OrderStatus.VOIDED)
+                ),
+                "grossSales": f"{gross_sales:.2f}",
+                "netSales": f"{net_sales:.2f}",
+                "discountAmount": f"{discount_amount:.2f}",
+            },
+            "orders": [self._serialize_order(order) for order in orders],
+        }
+
+    def inventory_report(self, payload: Mapping[str, object]) -> dict[str, object]:
+        filters = self._parse_inventory_filters(payload)
+        batches = [
+            batch
+            for batch in self._list_batches()
+            if self._matches_inventory_filters(batch, filters)
+        ]
+        warehouse_total = sum((batch.warehouse_stock for batch in batches), start=Decimal("0.000"))
+        shelf_total = sum((batch.shelf_stock for batch in batches), start=Decimal("0.000"))
+
+        return {
+            "filters": {
+                "productId": filters.product_id,
+                "supplierId": filters.supplier_id,
+                "batchId": filters.batch_id,
+                "expiringBefore": filters.expiring_before.isoformat()
+                if filters.expiring_before
+                else None,
+            },
+            "summary": {
+                "batchCount": len(batches),
+                "warehouseStock": f"{warehouse_total:.3f}",
+                "shelfStock": f"{shelf_total:.3f}",
+            },
+            "batches": [self._serialize_batch(batch) for batch in batches],
+        }
+
+    def _list_orders(self) -> list[Order]:
+        statement = (
+            select(Order)
+            .options(
+                joinedload(Order.member),
+                joinedload(Order.staff),
+                selectinload(Order.order_details)
+                .joinedload(OrderDetail.batch)
+                .joinedload(ProductBatch.product)
+                .joinedload(Product.supplier),
+            )
+            .order_by(Order.transaction_time.desc(), Order.order_id.desc())
+        )
+        return list(self.session.scalars(statement))
+
+    def _list_batches(self) -> list[ProductBatch]:
+        statement = (
+            select(ProductBatch)
+            .options(joinedload(ProductBatch.product).joinedload(Product.supplier))
+            .order_by(ProductBatch.batch_id)
+        )
+        return list(self.session.scalars(statement))
+
+    def _parse_sales_filters(self, payload: Mapping[str, object]) -> SalesReportFilters:
+        return SalesReportFilters(
+            status=SalesQueryService._parse_status(payload.get("status")),
+            staff_id=str(payload.get("staff_id") or payload.get("staffId") or "").strip() or None,
+            product_id=str(payload.get("product_id") or payload.get("productId") or "").strip()
+            or None,
+            supplier_id=str(payload.get("supplier_id") or payload.get("supplierId") or "").strip()
+            or None,
+            batch_id=str(payload.get("batch_id") or payload.get("batchId") or "").strip() or None,
+            start=self._parse_datetime(payload.get("start"), field_name="start", is_end=False),
+            end=self._parse_datetime(payload.get("end"), field_name="end", is_end=True),
+        )
+
+    def _parse_inventory_filters(self, payload: Mapping[str, object]) -> InventoryReportFilters:
+        expiring_before = payload.get("expiring_before") or payload.get("expiringBefore")
+        return InventoryReportFilters(
+            product_id=str(payload.get("product_id") or payload.get("productId") or "").strip()
+            or None,
+            supplier_id=str(payload.get("supplier_id") or payload.get("supplierId") or "").strip()
+            or None,
+            batch_id=str(payload.get("batch_id") or payload.get("batchId") or "").strip() or None,
+            expiring_before=date.fromisoformat(str(expiring_before)) if expiring_before else None,
+        )
+
+    @staticmethod
+    def _matches_sales_filters(order: Order, filters: SalesReportFilters) -> bool:
+        if filters.status is not None and order.order_status != filters.status:
+            return False
+        if filters.staff_id and order.staff_id != filters.staff_id:
+            return False
+        if filters.start and order.transaction_time < filters.start:
+            return False
+        if filters.end and order.transaction_time > filters.end:
+            return False
+        if filters.product_id and not any(
+            detail.batch and detail.batch.product_id == filters.product_id
+            for detail in order.order_details
+        ):
+            return False
+        if filters.supplier_id and not any(
+            detail.batch
+            and detail.batch.product
+            and detail.batch.product.supplier_id == filters.supplier_id
+            for detail in order.order_details
+        ):
+            return False
+        if filters.batch_id and not any(
+            detail.batch_id == filters.batch_id for detail in order.order_details
+        ):
+            return False
+        return True
+
+    @staticmethod
+    def _matches_inventory_filters(batch: ProductBatch, filters: InventoryReportFilters) -> bool:
+        if filters.product_id and batch.product_id != filters.product_id:
+            return False
+        if filters.supplier_id and (
+            batch.product is None or batch.product.supplier_id != filters.supplier_id
+        ):
+            return False
+        if filters.batch_id and batch.batch_id != filters.batch_id:
+            return False
+        if filters.expiring_before and batch.expiry_date > filters.expiring_before:
+            return False
+        return True
+
+    @staticmethod
+    def _serialize_order(order: Order) -> dict[str, object]:
+        return {
+            "orderId": order.order_id,
+            "transactionTime": order.transaction_time.isoformat(),
+            "staffId": order.staff_id,
+            "staffName": order.staff.staff_name if order.staff else None,
+            "memberId": order.member_id,
+            "memberName": order.member.member_name if order.member else None,
+            "totalAmount": f"{order.total_amount:.2f}",
+            "actualAmount": f"{order.actual_amount:.2f}",
+            "orderStatus": {
+                "code": order.order_status,
+                "key": OrderStatus(order.order_status).key,
+                "label": OrderStatus(order.order_status).label,
+            },
+            "countedInSales": SalesQueryService.counts_toward_sales(order),
+            "items": [
+                {
+                    "batchId": detail.batch_id,
+                    "productId": detail.batch.product_id if detail.batch else None,
+                    "productName": detail.batch.product.product_name
+                    if detail.batch and detail.batch.product
+                    else None,
+                    "quantity": f"{detail.quantity:.3f}",
+                    "salesPrice": f"{detail.sales_price:.2f}",
+                }
+                for detail in order.order_details
+            ],
+        }
+
+    @staticmethod
+    def _serialize_batch(batch: ProductBatch) -> dict[str, object]:
+        if batch.expiry_date < date.today() or batch.shelf_stock <= 0:
+            sellable_state = "not_sellable"
+        else:
+            sellable_state = "sellable"
+        return {
+            "batchId": batch.batch_id,
+            "productId": batch.product_id,
+            "productName": batch.product.product_name if batch.product else None,
+            "supplierId": batch.product.supplier_id if batch.product else None,
+            "supplierName": batch.product.supplier.company_name
+            if batch.product and batch.product.supplier
+            else None,
+            "warehouseStock": f"{batch.warehouse_stock:.3f}",
+            "shelfStock": f"{batch.shelf_stock:.3f}",
+            "expiryDate": batch.expiry_date.isoformat(),
+            "shelfLocation": batch.shelf_location,
+            "sellableState": sellable_state,
+        }
+
+    @staticmethod
+    def _parse_datetime(raw_value: object, *, field_name: str, is_end: bool) -> datetime | None:
+        if raw_value in (None, ""):
+            return None
+        text = str(raw_value).strip()
+        try:
+            if "T" in text or " " in text:
+                return datetime.fromisoformat(text)
+            parsed_date = date.fromisoformat(text)
+        except ValueError as exc:
+            raise ValidationError(f"{field_name.title()} time is invalid.") from exc
+        return datetime.combine(parsed_date, time.max if is_end else time.min)

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h1 class="h3 mb-1">Promotion Administration</h1>
+    <p class="text-muted mb-0">Maintain strategy validity windows, scope, and execution parameters.</p>
+  </div>
+</div>
+
+{% with strategy=None, form_title="Create Promotion", submit_label="Create Promotion", form_action=url_for('promotions.create_promotion') %}
+  {% include "promotions/form.html" %}
+{% endwith %}
+
+<div class="card shadow-sm mt-4">
+  <div class="card-body">
+    <h2 class="h5 mb-3">Configured Strategies</h2>
+    <div class="table-responsive">
+      <table class="table table-striped align-middle">
+        <thead>
+          <tr>
+            <th>Strategy</th>
+            <th>Type</th>
+            <th>Scope</th>
+            <th>Window</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for strategy in strategies %}
+          <tr>
+            <td>
+              <div class="fw-semibold">{{ strategy.strategy_name }}</div>
+              <div class="text-muted small">{{ strategy.strategy_id }}</div>
+            </td>
+            <td>{{ strategy.discount_type }}</td>
+            <td>{{ strategy.product_id or strategy.member_level_req or strategy.threshold_amount or "Global" }}</td>
+            <td>{{ strategy.start_time }} to {{ strategy.end_time }}</td>
+            <td>{{ "Active" if strategy.status == 1 else "Inactive" }}</td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="5" class="text-center text-muted py-4">No promotions configured yet.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

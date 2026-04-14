@@ -1,0 +1,182 @@
+from __future__ import annotations
+
+from app.models.enums import StaffRole
+from tests.conftest import seed_batch, seed_member, seed_product_graph, seed_staff
+
+
+def _login(client, account: str) -> None:
+    response = client.post("/login", json={"account": account, "password": "password123"})
+    assert response.status_code == 200
+
+
+def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
+    seed_staff(db_session, staff_id="C001", account="cashier", role=StaffRole.CASHIER.value)
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_member(db_session, member_id="M200", member_phone="13988887777", points="5.00")
+    seed_batch(db_session, batch_id="B-TRACE", expiry_offset_days=15)
+    seed_batch(
+        db_session,
+        batch_id="B-LOW",
+        shelf_stock="1.000",
+        expiry_offset_days=2,
+        shelf_location="B-02",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-OLD",
+        shelf_stock="3.000",
+        expiry_offset_days=-1,
+        shelf_location="C-03",
+    )
+
+    _login(client, "finance")
+    promotion_response = client.post(
+        "/promotions",
+        json={
+            "strategy_id": "PROMO-TRACE",
+            "strategy_name": "Traceable Discount",
+            "discount_type": "discount",
+            "discount_value": "0.10",
+            "product_id": "PRD1",
+            "start_time": "2026-04-01T00:00:00",
+            "end_time": "2026-04-30T23:59:59",
+            "status": 1,
+        },
+    )
+    assert promotion_response.status_code == 201
+    active_promotions = client.get("/promotions/active")
+    assert active_promotions.status_code == 200
+    assert active_promotions.get_json()["promotions"][0]["strategyId"] == "PROMO-TRACE"
+
+    client.post("/logout")
+    _login(client, "warehouse")
+
+    inbound_response = client.post(
+        "/inventory/inbound",
+        json={"batch_id": "B-TRACE", "quantity": "10.000", "remark": "Morning receipt"},
+    )
+    inbound_payload = inbound_response.get_json()
+    assert inbound_response.status_code == 201
+
+    putaway_response = client.post(
+        "/shelf/putaway",
+        json={"batch_id": "B-TRACE", "quantity": "6.000", "location": "A-01"},
+    )
+    assert putaway_response.status_code == 200
+
+    client.post("/logout")
+    _login(client, "cashier")
+
+    checkout_response = client.post(
+        "/api/pos/checkout",
+        json={
+            "member_id": "M200",
+            "items": [{"batch_id": "B-TRACE", "quantity": "2.000"}],
+        },
+    )
+    checkout_payload = checkout_response.get_json()
+    assert checkout_response.status_code == 201
+    assert checkout_payload["appliedPromotions"][0]["strategyId"] == "PROMO-TRACE"
+    order_id = checkout_payload["orderId"]
+
+    void_request = client.post(
+        f"/sales/{order_id}/void-request",
+        json={"reason": "Customer cancelled"},
+    )
+    assert void_request.status_code == 200
+
+    client.post("/logout")
+    _login(client, "admin")
+
+    approve_void = client.post(
+        f"/sales/{order_id}/void-approve",
+        json={"reason": "Approved after reconciliation"},
+    )
+    assert approve_void.status_code == 200
+
+    alerts_response = client.get("/alerts", headers={"Accept": "application/json"})
+    alerts_payload = alerts_response.get_json()
+    assert alerts_response.status_code == 200
+    categories = {(item["batchId"], item["category"]) for item in alerts_payload["alerts"]}
+    assert ("B-LOW", "low_stock") in categories
+    assert ("B-OLD", "expired") in categories
+
+    traceability_response = client.get(
+        "/traceability/B-TRACE",
+        headers={"Accept": "application/json"},
+    )
+    traceability_payload = traceability_response.get_json()
+    assert traceability_response.status_code == 200
+    operation_types = [item["operationType"] for item in traceability_payload["activities"]]
+    assert "stock.inbound" in operation_types
+    assert "stock.putaway" in operation_types
+    assert "stock.sale" in operation_types
+    assert "stock.rollback_sale" in operation_types
+
+    client.post("/logout")
+    _login(client, "finance")
+
+    sales_report = client.get("/reports/sales", headers={"Accept": "application/json"})
+    sales_payload = sales_report.get_json()
+    assert sales_report.status_code == 200
+    assert sales_payload["summary"]["voidedOrders"] == 1
+    assert sales_payload["summary"]["netSales"] == "0.00"
+    assert sales_payload["orders"][0]["orderId"] == order_id
+    assert sales_payload["orders"][0]["countedInSales"] is False
+
+    inventory_report = client.get("/reports/inventory", headers={"Accept": "application/json"})
+    inventory_payload = inventory_report.get_json()
+    assert inventory_report.status_code == 200
+    reported_batch_ids = {item["batchId"] for item in inventory_payload["batches"]}
+    assert {"B-TRACE", "B-LOW", "B-OLD"} <= reported_batch_ids
+
+    export_response = client.get("/reports/export", query_string={"report": "sales"})
+    assert export_response.status_code == 200
+    assert (
+        export_response.headers["Content-Type"]
+        == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    assert len(export_response.data) > 100
+
+    help_as_finance = client.get("/api/help/reports")
+    assert help_as_finance.status_code == 200
+    finance_payload = help_as_finance.get_json()
+    assert finance_payload["role"] == "finance"
+
+    client.post("/logout")
+    _login(client, "warehouse")
+    help_as_warehouse = client.get("/api/help/reports")
+    warehouse_payload = help_as_warehouse.get_json()
+    assert help_as_warehouse.status_code == 200
+    assert warehouse_payload["role"] == "warehouse"
+    assert warehouse_payload["roleGuidance"] != finance_payload["roleGuidance"]
+
+    client.post("/logout")
+    _login(client, "admin")
+
+    backup_response = client.post("/system/backup", json={"reason": "US4 verification"})
+    backup_payload = backup_response.get_json()
+    assert backup_response.status_code == 201
+
+    restore_response = client.post(
+        "/system/restore",
+        json={"backup_path": backup_payload["backupPath"], "reason": "Recovery rehearsal"},
+    )
+    assert restore_response.status_code == 200
+
+    logs_response = client.get(
+        "/system/logs",
+        query_string={"operation_type": "system.restore"},
+        headers={"Accept": "application/json"},
+    )
+    logs_payload = logs_response.get_json()
+    assert logs_response.status_code == 200
+    assert logs_payload["logs"][0]["operationType"] == "system.restore"
+    assert logs_payload["logs"][0]["metadata"]["backup_path"] == backup_payload["backupPath"]
+    assert inbound_payload["recordId"].startswith("INB-")

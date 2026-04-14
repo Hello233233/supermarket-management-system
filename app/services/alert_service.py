@@ -1,0 +1,93 @@
+"""Inventory alert query workflows."""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload
+
+from app.models.product import Product
+from app.models.product_batch import ProductBatch
+
+
+class AlertService:
+    LOW_STOCK_THRESHOLD = Decimal("2.000")
+    NEAR_EXPIRY_DAYS = 3
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def list_alerts(self, _payload) -> dict[str, object]:
+        today = date.today()
+        alerts = []
+        for batch in self._list_batches():
+            alert = self._classify(batch, today=today)
+            if alert is not None:
+                alerts.append(alert)
+
+        severity_rank = {"high": 0, "medium": 1, "low": 2}
+        alerts.sort(key=lambda item: (severity_rank[item["severity"]], item["batchId"]))
+
+        return {
+            "summary": {
+                "total": len(alerts),
+                "high": sum(1 for item in alerts if item["severity"] == "high"),
+                "medium": sum(1 for item in alerts if item["severity"] == "medium"),
+                "sellable": sum(1 for item in alerts if item["sellableState"] == "sellable"),
+                "alert": sum(1 for item in alerts if item["sellableState"] == "alert"),
+                "not_sellable": sum(
+                    1 for item in alerts if item["sellableState"] == "not_sellable"
+                ),
+            },
+            "alerts": alerts,
+        }
+
+    def _list_batches(self) -> list[ProductBatch]:
+        statement = (
+            select(ProductBatch)
+            .options(joinedload(ProductBatch.product).joinedload(Product.supplier))
+            .order_by(ProductBatch.batch_id)
+        )
+        return list(self.session.scalars(statement))
+
+    def _classify(self, batch: ProductBatch, *, today: date) -> dict[str, object] | None:
+        product = batch.product
+        if product is None:
+            return None
+
+        days_to_expiry = (batch.expiry_date - today).days
+        if batch.expiry_date < today:
+            category = "expired"
+            severity = "high"
+            sellable_state = "not_sellable"
+        elif batch.shelf_stock <= 0 or not product.is_active:
+            category = "not_sellable"
+            severity = "high"
+            sellable_state = "not_sellable"
+        elif batch.shelf_stock <= self.LOW_STOCK_THRESHOLD:
+            category = "low_stock"
+            severity = "medium"
+            sellable_state = "alert"
+        elif days_to_expiry <= self.NEAR_EXPIRY_DAYS:
+            category = "near_expiry"
+            severity = "medium"
+            sellable_state = "alert"
+        else:
+            return None
+
+        return {
+            "batchId": batch.batch_id,
+            "productId": batch.product_id,
+            "productName": product.product_name,
+            "supplierId": product.supplier_id,
+            "category": category,
+            "severity": severity,
+            "sellableState": sellable_state,
+            "warehouseStock": f"{batch.warehouse_stock:.3f}",
+            "shelfStock": f"{batch.shelf_stock:.3f}",
+            "expiryDate": batch.expiry_date.isoformat(),
+            "daysToExpiry": days_to_expiry,
+            "shelfLocation": batch.shelf_location,
+        }

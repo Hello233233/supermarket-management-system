@@ -1,0 +1,71 @@
+<div class="card shadow-sm">
+  <div class="card-body">
+    <h2 class="h5 mb-3">{{ form_title or "Create Promotion" }}</h2>
+    <form method="post" action="{{ form_action or url_for('promotions.create_promotion') }}" class="row g-3">
+      {% if strategy %}
+      <input type="hidden" name="_method" value="PATCH">
+      {% endif %}
+      <div class="col-md-4">
+        <label class="form-label" for="strategy_id">Strategy ID</label>
+        <input class="form-control" id="strategy_id" name="strategy_id" value="{{ strategy.strategy_id if strategy else '' }}" {% if strategy %}readonly{% endif %}>
+      </div>
+      <div class="col-md-8">
+        <label class="form-label" for="strategy_name">Strategy Name</label>
+        <input class="form-control" id="strategy_name" name="strategy_name" value="{{ strategy.strategy_name if strategy else '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="discount_type">Discount Type</label>
+        <select class="form-select" id="discount_type" name="discount_type">
+          <option value="discount" {% if strategy and strategy.discount_type == 'discount' %}selected{% endif %}>discount</option>
+          <option value="reduction" {% if strategy and strategy.discount_type == 'reduction' %}selected{% endif %}>reduction</option>
+          <option value="bogo" {% if strategy and strategy.discount_type == 'bogo' %}selected{% endif %}>bogo</option>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="discount_value">Discount Value</label>
+        <input class="form-control" id="discount_value" name="discount_value" value="{{ strategy.discount_value if strategy and strategy.discount_value is not none else '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="threshold_amount">Threshold Amount</label>
+        <input class="form-control" id="threshold_amount" name="threshold_amount" value="{{ strategy.threshold_amount if strategy and strategy.threshold_amount is not none else '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="member_level_req">Member Level</label>
+        <input class="form-control" id="member_level_req" name="member_level_req" value="{{ strategy.member_level_req if strategy else '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="product_id">Product</label>
+        <select class="form-select" id="product_id" name="product_id">
+          <option value="">All eligible products</option>
+          {% for product in products %}
+          <option value="{{ product.product_id }}" {% if strategy and strategy.product_id == product.product_id %}selected{% endif %}>
+            {{ product.product_id }} - {{ product.product_name }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="status">Status</label>
+        <select class="form-select" id="status" name="status">
+          <option value="1" {% if not strategy or strategy.status == 1 %}selected{% endif %}>Active</option>
+          <option value="0" {% if strategy and strategy.status == 0 %}selected{% endif %}>Inactive</option>
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="start_time">Start Time</label>
+        <input class="form-control" id="start_time" name="start_time" value="{{ strategy.start_time.isoformat() if strategy else '' }}">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="end_time">End Time</label>
+        <input class="form-control" id="end_time" name="end_time" value="{{ strategy.end_time.isoformat() if strategy else '' }}">
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="remarks">Remarks</label>
+        <textarea class="form-control" id="remarks" name="remarks" rows="2">{{ strategy.remarks if strategy else '' }}</textarea>
+      </div>
+      <div class="col-12">
+        <button type="submit" class="btn btn-primary">{{ submit_label or "Save Promotion" }}</button>
+      </div>
+    </form>
+  </div>
+</div>

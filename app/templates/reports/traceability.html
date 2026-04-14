@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 class="h3 mb-3">Batch Traceability</h1>
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-md-3"><strong>Batch:</strong> {{ batchId }}</div>
+      <div class="col-md-3"><strong>Product:</strong> {{ productName }}</div>
+      <div class="col-md-3"><strong>Warehouse Stock:</strong> {{ currentStock.warehouseStock }}</div>
+      <div class="col-md-3"><strong>Shelf Stock:</strong> {{ currentStock.shelfStock }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="card shadow-sm">
+  <div class="card-body">
+    <h2 class="h5 mb-3">Lifecycle Activities</h2>
+    <ul class="list-group list-group-flush">
+      {% for item in activities %}
+      <li class="list-group-item">
+        <div class="fw-semibold">{{ item.operationType }}</div>
+        <div class="small text-muted">{{ item.timestamp }}</div>
+        <div>{{ item.message }}</div>
+      </li>
+      {% else %}
+      <li class="list-group-item text-muted">No lifecycle activities captured yet.</li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% endblock %}

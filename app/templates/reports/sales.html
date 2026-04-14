@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 class="h3 mb-3">Sales Report</h1>
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="card shadow-sm"><div class="card-body"><div class="text-muted small">Orders</div><div class="h4 mb-0">{{ summary.orderCount }}</div></div></div>
+  </div>
+  <div class="col-md-3">
+    <div class="card shadow-sm"><div class="card-body"><div class="text-muted small">Counted Orders</div><div class="h4 mb-0">{{ summary.countedOrders }}</div></div></div>
+  </div>
+  <div class="col-md-3">
+    <div class="card shadow-sm"><div class="card-body"><div class="text-muted small">Gross Sales</div><div class="h4 mb-0">{{ summary.grossSales }}</div></div></div>
+  </div>
+  <div class="col-md-3">
+    <div class="card shadow-sm"><div class="card-body"><div class="text-muted small">Net Sales</div><div class="h4 mb-0">{{ summary.netSales }}</div></div></div>
+  </div>
+</div>
+
+<div class="table-responsive">
+  <table class="table table-striped">
+    <thead>
+      <tr>
+        <th>Order</th>
+        <th>Time</th>
+        <th>Staff</th>
+        <th>Status</th>
+        <th>Total</th>
+        <th>Actual</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for order in orders %}
+      <tr>
+        <td>{{ order.orderId }}</td>
+        <td>{{ order.transactionTime }}</td>
+        <td>{{ order.staffName }}</td>
+        <td>{{ order.orderStatus.label }}</td>
+        <td>{{ order.totalAmount }}</td>
+        <td>{{ order.actualAmount }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="text-center text-muted py-4">No report rows match the selected filters.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

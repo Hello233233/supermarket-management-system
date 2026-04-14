@@ -304,13 +304,13 @@
 
 > 先编写这些测试，并确保在功能实现前处于失败状态。
 
-- [ ] T038 [P] [US4] Create reporting and system contract tests in `tests/contract/test_reporting_system_contract.py`
+- [X] T038 [P] [US4] Create reporting and system contract tests in `tests/contract/test_reporting_system_contract.py`
   模块: `US4 / Contract Tests`
   输入依赖: `T011`, `specs/001-supermarket-system/contracts/http-interface.md`
   输出产物: 促销、预警、报表、日志、备份与帮助接口契约测试
   验收标准: 覆盖 `/promotions`、`/promotions/active`、`/alerts`、`/traceability/{batchId}`、`/reports/sales`、`/reports/inventory`、`/reports/export`、`/system/logs`、`/system/backup`、`/system/restore`、`/api/help/{moduleName}`。
 
-- [ ] T039 [P] [US4] Create reporting and system integration tests in `tests/integration/test_reporting_system_flow.py`
+- [X] T039 [P] [US4] Create reporting and system integration tests in `tests/integration/test_reporting_system_flow.py`
   模块: `US4 / Integration Tests`
   输入依赖: `T024`, `T028`, `T031`, `T036`, `specs/001-supermarket-system/quickstart.md`
   输出产物: 促销管理、预警追溯、导出与日志集成测试
@@ -318,37 +318,37 @@
 
 ### Implementation for User Story 4
 
-- [ ] T040 [US4] Implement promotion administration in `app/blueprints/promotions/routes.py`, `app/services/promotion_admin_service.py`, `app/templates/promotions/list.html`, `app/templates/promotions/form.html`
+- [X] T040 [US4] Implement promotion administration in `app/blueprints/promotions/routes.py`, `app/services/promotion_admin_service.py`, `app/templates/promotions/list.html`, `app/templates/promotions/form.html`
   模块: `US4 / Promotion Admin`
   输入依赖: `T028`, `T038`, `T039`
   输出产物: 促销策略管理页面、时间与状态校验、会员等级限制维护
   验收标准: 财务和管理员可维护促销策略生效期、适用商品、会员等级与策略状态，且不会破坏既定促销执行顺序。
 
-- [ ] T041 [US4] Implement alert queries in `app/blueprints/reports/routes.py`, `app/services/alert_service.py`, `app/templates/reports/alerts.html`
+- [X] T041 [US4] Implement alert queries in `app/blueprints/reports/routes.py`, `app/services/alert_service.py`, `app/templates/reports/alerts.html`
   模块: `US4 / Alerts`
   输入依赖: `T024`, `T038`, `T039`
   输出产物: 库存预警页面与查询服务
   验收标准: 低库存、临期、过期与不可售批次能按紧急程度展示，并区分“可售”“预警”“不可售”三种业务含义。
 
-- [ ] T042 [US4] Implement batch traceability aggregation in `app/blueprints/reports/routes.py`, `app/services/traceability_service.py`, `app/templates/reports/traceability.html`
+- [X] T042 [US4] Implement batch traceability aggregation in `app/blueprints/reports/routes.py`, `app/services/traceability_service.py`, `app/templates/reports/traceability.html`
   模块: `US4 / Traceability`
   输入依赖: `T022`, `T023`, `T024`, `T031`, `T036`, `T038`, `T039`
   输出产物: 批次生命周期查询页与聚合服务
   验收标准: 输入 `BatchID` 后可串起入库、上架、转移、销售、报废、作废回滚等动作，并能从日志中还原数量变化与来源单据。
 
-- [ ] T043 [US4] Implement report queries and Excel export in `app/blueprints/reports/routes.py`, `app/services/report_service.py`, `app/services/export_service.py`, `app/templates/reports/sales.html`, `app/templates/reports/inventory.html`
+- [X] T043 [US4] Implement report queries and Excel export in `app/blueprints/reports/routes.py`, `app/services/report_service.py`, `app/services/export_service.py`, `app/templates/reports/sales.html`, `app/templates/reports/inventory.html`
   模块: `US4 / Reporting`
   输入依赖: `T031`, `T036`, `T038`, `T039`
   输出产物: 销售报表、库存报表、Excel 导出服务
   验收标准: 支持按日期、商品、供应商、批次、员工和订单状态筛选，且 `已作废` 订单不计入有效销售报表口径，导出结果与页面查询一致。
 
-- [ ] T044 [US4] Implement system logs and backup/restore supervision in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`
+- [X] T044 [US4] Implement system logs and backup/restore supervision in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`
   模块: `US4 / System Supervision`
   输入依赖: `T016`, `T038`, `T039`
   输出产物: 系统日志查询页、日志导出、备份与恢复服务入口
   验收标准: 管理员和财务可按日期与操作员筛选日志，备份/恢复动作本身也会被记录到 `SystemLogs`，并保留下载或导出路径。
 
-- [ ] T045 [US4] Implement role-sensitive help delivery in `app/blueprints/help/routes.py`, `app/services/help_service.py`, `app/templates/help/panel.html`
+- [X] T045 [US4] Implement role-sensitive help delivery in `app/blueprints/help/routes.py`, `app/services/help_service.py`, `app/templates/help/panel.html`
   模块: `US4 / Help`
   输入依赖: `T015`, `T038`, `T039`
   输出产物: 在线帮助接口、帮助渲染面板、帮助读取服务

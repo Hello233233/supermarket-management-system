@@ -12,6 +12,17 @@ from app.repositories.base import BaseRepository
 
 
 class PromotionRepository(BaseRepository):
+    def list_all(self) -> list[PromotionStrategy]:
+        statement = select(PromotionStrategy).order_by(
+            PromotionStrategy.start_time.desc(),
+            PromotionStrategy.strategy_id,
+        )
+        return list(self.session.scalars(statement))
+
+    def get_by_id(self, strategy_id: str) -> PromotionStrategy | None:
+        statement = select(PromotionStrategy).where(PromotionStrategy.strategy_id == strategy_id)
+        return self.session.scalar(statement)
+
     def list_active(self, *, when: datetime | None = None) -> list[PromotionStrategy]:
         current_time = when or datetime.utcnow()
         statement = (
