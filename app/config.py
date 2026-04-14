@@ -44,20 +44,29 @@ class BaseConfig:
     TEMPLATES_AUTO_RELOAD = True
 
     @classmethod
+    def build_odbc_connection_string(cls) -> str:
+        """Build the exact PyODBC connection string used by successful probes."""
+        server = cls.SQL_SERVER_HOST
+        if cls.SQL_SERVER_PORT and cls.SQL_SERVER_PORT != 1433:
+            server = f"tcp:{server},{cls.SQL_SERVER_PORT}"
+
+        return ";".join(
+            [
+                f"DRIVER={{{cls.SQL_SERVER_DRIVER}}}",
+                f"SERVER={server}",
+                f"DATABASE={cls.SQL_SERVER_DATABASE}",
+                f"UID={cls.SQL_SERVER_USERNAME}",
+                f"PWD={cls.SQL_SERVER_PASSWORD}",
+            ]
+        )
+
+    @classmethod
     def build_database_url(cls) -> str:
         if cls.DATABASE_URL:
             return cls.DATABASE_URL
 
-        username = quote_plus(cls.SQL_SERVER_USERNAME)
-        password = quote_plus(cls.SQL_SERVER_PASSWORD)
-        driver = quote_plus(cls.SQL_SERVER_DRIVER)
-        return (
-            "mssql+pyodbc://"
-            f"{username}:{password}"
-            f"@{cls.SQL_SERVER_HOST}:{cls.SQL_SERVER_PORT}/{cls.SQL_SERVER_DATABASE}"
-            f"?driver={driver}"
-            f"&TrustServerCertificate={'yes' if cls.SQL_SERVER_TRUST_SERVER_CERTIFICATE else 'no'}"
-        )
+        connection_string = cls.build_odbc_connection_string()
+        return f"mssql+pyodbc:///?odbc_connect={quote_plus(connection_string)}"
 
 
 class DevelopmentConfig(BaseConfig):
