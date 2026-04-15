@@ -30,7 +30,7 @@ class UnitOfWork:
     def __enter__(self) -> UnitOfWork:
         if self.session is None:
             if self._session_factory is None:
-                raise RuntimeError("A session or session factory is required.")
+                raise RuntimeError("必须提供会话或会话工厂。")
             self.session = self._session_factory()
 
         self.staffs = StaffRepository(self.session)
@@ -46,7 +46,7 @@ class UnitOfWork:
 
     def commit(self) -> None:
         if self.session is None:
-            raise RuntimeError("UnitOfWork session is not initialized.")
+            raise RuntimeError("UnitOfWork 会话尚未初始化。")
         self.session.commit()
 
     def rollback(self) -> None:

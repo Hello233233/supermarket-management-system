@@ -71,7 +71,7 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         if g.current_staff is None:
             session.clear()
             return redirect(url_for("auth.login"))
-        return render_template("dashboard.html", page_title="Dashboard")
+        return render_template("dashboard.html", page_title="工作台")
 
     @app.context_processor
     def inject_navigation():

@@ -17,7 +17,7 @@ pos_bp = Blueprint("pos", __name__)
 @pos_bp.get("/pos")
 @roles_required(StaffRole.ADMIN, StaffRole.CASHIER)
 def pos_page():
-    return render_template("pos/index.html", page_title="Point of Sale")
+    return render_template("pos/index.html", page_title="收银台")
 
 
 @pos_bp.get("/api/pos/products")
@@ -25,7 +25,7 @@ def pos_page():
 def lookup_product():
     product_id = str(request.args.get("product_id") or request.args.get("productId") or "").strip()
     if not product_id:
-        raise ValidationError("Product ID is required.")
+        raise ValidationError("商品编号不能为空。")
     return jsonify(PosCatalogService(get_session()).lookup_product(product_id))
 
 
@@ -47,4 +47,4 @@ def checkout():
 @roles_required(StaffRole.ADMIN, StaffRole.CASHIER)
 def checkout_result(order_id: str):
     order = CheckoutService(get_session()).get_order(order_id)
-    return render_template("pos/checkout_result.html", page_title="Receipt Summary", order=order)
+    return render_template("pos/checkout_result.html", page_title="小票摘要", order=order)

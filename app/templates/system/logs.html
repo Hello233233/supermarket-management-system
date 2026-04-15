@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1 class="h3 mb-3">System Logs</h1>
+<h1 class="h3 mb-3">系统日志</h1>
 <div class="table-responsive">
   <table class="table table-striped">
     <thead>
       <tr>
-        <th>Time</th>
-        <th>Operator</th>
-        <th>Operation</th>
-        <th>Message</th>
+        <th>时间</th>
+        <th>操作人</th>
+        <th>操作类型</th>
+        <th>内容</th>
       </tr>
     </thead>
     <tbody>
@@ -17,11 +17,11 @@
       <tr>
         <td>{{ log.operationTime }}</td>
         <td>{{ log.staffId }}</td>
-        <td>{{ log.operationType }}</td>
+        <td>{{ log.operationTypeLabel }}</td>
         <td>{{ log.message }}</td>
       </tr>
       {% else %}
-      <tr><td colspan="4" class="text-center text-muted py-4">No log entries match the selected filters.</td></tr>
+      <tr><td colspan="4" class="text-center text-muted py-4">没有符合当前筛选条件的日志记录。</td></tr>
       {% endfor %}
     </tbody>
   </table>

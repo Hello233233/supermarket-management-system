@@ -237,9 +237,9 @@ class ReportService:
     @staticmethod
     def _serialize_batch(batch: ProductBatch) -> dict[str, object]:
         if batch.expiry_date < date.today() or batch.shelf_stock <= 0:
-            sellable_state = "not_sellable"
+            sellable_state = "不可售"
         else:
-            sellable_state = "sellable"
+            sellable_state = "可售"
         return {
             "batchId": batch.batch_id,
             "productId": batch.product_id,
@@ -265,5 +265,7 @@ class ReportService:
                 return datetime.fromisoformat(text)
             parsed_date = date.fromisoformat(text)
         except ValueError as exc:
-            raise ValidationError(f"{field_name.title()} time is invalid.") from exc
+            field_labels = {"start": "开始时间", "end": "结束时间"}
+            label = field_labels.get(field_name, field_name)
+            raise ValidationError(f"{label}格式不正确。") from exc
         return datetime.combine(parsed_date, time.max if is_end else time.min)

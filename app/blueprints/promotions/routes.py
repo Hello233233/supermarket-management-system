@@ -54,7 +54,7 @@ def list_promotions():
         return jsonify({"strategies": [_serialize_strategy(item) for item in strategies]})
     return render_template(
         "promotions/list.html",
-        page_title="Promotions",
+        page_title="促销策略",
         strategies=strategies,
         products=products,
     )
@@ -69,7 +69,7 @@ def create_promotion():
     )
     if _wants_json():
         return jsonify({"strategyId": strategy.strategy_id, "status": "created"}), 201
-    flash(f"Created promotion {strategy.strategy_id}.", "success")
+    flash(f"已创建促销策略 {strategy.strategy_id}。", "success")
     return redirect(url_for("promotions.list_promotions"))
 
 
@@ -83,7 +83,7 @@ def update_promotion(strategy_id: str):
     )
     if _wants_json() or request.method == "PATCH":
         return jsonify({"strategyId": strategy.strategy_id, "status": "updated"})
-    flash(f"Updated promotion {strategy.strategy_id}.", "success")
+    flash(f"已更新促销策略 {strategy.strategy_id}。", "success")
     return redirect(url_for("promotions.list_promotions"))
 
 

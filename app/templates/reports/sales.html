@@ -1,19 +1,19 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1 class="h3 mb-3">Sales Report</h1>
+<h1 class="h3 mb-3">销售报表</h1>
 <div class="row g-3 mb-4">
   <div class="col-md-3">
-    <div class="card shadow-sm"><div class="card-body"><div class="text-muted small">Orders</div><div class="h4 mb-0">{{ summary.orderCount }}</div></div></div>
+    <div class="card shadow-sm"><div class="card-body"><div class="text-muted small">订单数</div><div class="h4 mb-0">{{ summary.orderCount }}</div></div></div>
   </div>
   <div class="col-md-3">
-    <div class="card shadow-sm"><div class="card-body"><div class="text-muted small">Counted Orders</div><div class="h4 mb-0">{{ summary.countedOrders }}</div></div></div>
+    <div class="card shadow-sm"><div class="card-body"><div class="text-muted small">计入口径订单</div><div class="h4 mb-0">{{ summary.countedOrders }}</div></div></div>
   </div>
   <div class="col-md-3">
-    <div class="card shadow-sm"><div class="card-body"><div class="text-muted small">Gross Sales</div><div class="h4 mb-0">{{ summary.grossSales }}</div></div></div>
+    <div class="card shadow-sm"><div class="card-body"><div class="text-muted small">销售总额</div><div class="h4 mb-0">{{ summary.grossSales }}</div></div></div>
   </div>
   <div class="col-md-3">
-    <div class="card shadow-sm"><div class="card-body"><div class="text-muted small">Net Sales</div><div class="h4 mb-0">{{ summary.netSales }}</div></div></div>
+    <div class="card shadow-sm"><div class="card-body"><div class="text-muted small">实收净额</div><div class="h4 mb-0">{{ summary.netSales }}</div></div></div>
   </div>
 </div>
 
@@ -21,12 +21,12 @@
   <table class="table table-striped">
     <thead>
       <tr>
-        <th>Order</th>
-        <th>Time</th>
-        <th>Staff</th>
-        <th>Status</th>
-        <th>Total</th>
-        <th>Actual</th>
+        <th>订单号</th>
+        <th>时间</th>
+        <th>员工</th>
+        <th>状态</th>
+        <th>原始金额</th>
+        <th>实收金额</th>
       </tr>
     </thead>
     <tbody>
@@ -40,7 +40,7 @@
         <td>{{ order.actualAmount }}</td>
       </tr>
       {% else %}
-      <tr><td colspan="6" class="text-center text-muted py-4">No report rows match the selected filters.</td></tr>
+      <tr><td colspan="6" class="text-center text-muted py-4">没有符合当前筛选条件的报表数据。</td></tr>
       {% endfor %}
     </tbody>
   </table>

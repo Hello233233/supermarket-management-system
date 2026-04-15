@@ -25,15 +25,15 @@ class SupplierService:
     def get_supplier(self, supplier_id: str) -> Supplier:
         supplier = self.suppliers.get_by_id(supplier_id)
         if supplier is None:
-            raise NotFoundError(f"Supplier '{supplier_id}' was not found.")
+            raise NotFoundError(f"未找到供应商 {supplier_id}。")
         return supplier
 
     def create_supplier(self, payload: Mapping[str, object], *, actor_id: str) -> Supplier:
         supplier_id = str(payload.get("supplier_id", "")).strip()
         if not supplier_id:
-            raise ValidationError("Supplier ID is required.")
+            raise ValidationError("供应商编号不能为空。")
         if self.suppliers.get_by_id(supplier_id):
-            raise ConflictError(f"Supplier '{supplier_id}' already exists.")
+            raise ConflictError(f"供应商 {supplier_id} 已存在。")
 
         supplier = Supplier(
             supplier_id=supplier_id,
@@ -48,7 +48,7 @@ class SupplierService:
         self.system.add_log(
             staff_id=actor_id,
             operation_type="supplier.create",
-            operation_description=f"Created supplier {supplier.supplier_id}",
+            operation_description=f"已创建供应商 {supplier.supplier_id}",
         )
         self.session.commit()
         return supplier
@@ -72,7 +72,7 @@ class SupplierService:
         self.system.add_log(
             staff_id=actor_id,
             operation_type="supplier.update",
-            operation_description=f"Updated supplier {supplier.supplier_id}",
+            operation_description=f"已更新供应商 {supplier.supplier_id}",
         )
         self.session.commit()
         return supplier
@@ -83,15 +83,15 @@ class SupplierService:
         self.system.add_log(
             staff_id=actor_id,
             operation_type="supplier.disable",
-            operation_description=f"Disabled supplier {supplier.supplier_id}",
+            operation_description=f"已停用供应商 {supplier.supplier_id}",
         )
         self.session.commit()
         return supplier
 
     def _validate_supplier(self, supplier: Supplier) -> None:
         if not supplier.company_name:
-            raise ValidationError("Company name is required.")
+            raise ValidationError("公司名称不能为空。")
         if not supplier.contact_person:
-            raise ValidationError("Contact person is required.")
+            raise ValidationError("联系人不能为空。")
         if not supplier.contact_phone:
-            raise ValidationError("Contact phone is required.")
+            raise ValidationError("联系电话不能为空。")

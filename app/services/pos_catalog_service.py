@@ -17,16 +17,16 @@ class PosCatalogService:
     def lookup_product(self, product_id: str) -> dict[str, object]:
         product_key = product_id.strip()
         if not product_key:
-            raise ValidationError("Product ID is required.")
+            raise ValidationError("商品编号不能为空。")
         product = self.products.get_by_id(product_key)
         if product is None:
-            raise NotFoundError(f"Product '{product_key}' was not found.")
+            raise NotFoundError(f"未找到商品 {product_key}。")
         if not product.is_active:
-            raise ConflictError("Inactive products cannot be sold.")
+            raise ConflictError("已停用商品不可销售。")
 
         sellable_batches = self.batches.list_sellable_batches(product.product_id)
         if not sellable_batches:
-            raise ConflictError("No sellable batches are available for this product.")
+            raise ConflictError("该商品当前没有可售批次。")
 
         return {
             "productId": product.product_id,
@@ -48,12 +48,12 @@ class PosCatalogService:
     def lookup_batch(self, batch_id: str) -> dict[str, object]:
         batch_key = batch_id.strip()
         if not batch_key:
-            raise ValidationError("Batch ID is required.")
+            raise ValidationError("批次号不能为空。")
         batch = self.batches.get_by_id(batch_key)
         if batch is None:
-            raise NotFoundError(f"Batch '{batch_key}' was not found.")
+            raise NotFoundError(f"未找到批次 {batch_key}。")
         if batch.product is None or not batch.product.is_active or not batch.is_sellable():
-            raise ConflictError("This batch is not sellable.")
+            raise ConflictError("该批次当前不可售。")
 
         return {
             "batchId": batch.batch_id,

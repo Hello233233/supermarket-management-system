@@ -3,8 +3,8 @@
 {% block content %}
 <div class="card shadow-sm">
   <div class="card-body p-4">
-    <h1 class="h4 mb-2">Shelf Management</h1>
-    <p class="text-muted mb-4">Move stock between warehouse and shelf locations while preserving one active shelf location per batch.</p>
+    <h1 class="h4 mb-2">货架管理</h1>
+    <p class="text-muted mb-4">在仓库与货架位置之间流转库存，并保持每个批次仅有一个有效货架位置。</p>
     <div class="row g-3 small text-muted">
       {% for product in products %}
       <div class="col-md-6">
@@ -13,7 +13,7 @@
         </div>
       </div>
       {% else %}
-      <div class="col-12">No products available.</div>
+      <div class="col-12">暂无商品可展示。</div>
       {% endfor %}
     </div>
   </div>

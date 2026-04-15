@@ -1,18 +1,20 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1 class="h3 mb-3">Inventory Alerts</h1>
-<p class="text-muted">Current alerts: {{ summary.total }} total, {{ summary.high }} high severity, {{ summary.medium }} medium severity.</p>
+<h1 class="h3 mb-3">库存预警</h1>
+<p class="text-muted">
+  当前共有 {{ summary.total }} 条预警，其中高优先级 {{ summary.high }} 条，中优先级 {{ summary.medium }} 条。
+</p>
 <div class="table-responsive">
   <table class="table table-striped">
     <thead>
       <tr>
-        <th>Batch</th>
-        <th>Product</th>
-        <th>Category</th>
-        <th>Severity</th>
-        <th>Shelf Stock</th>
-        <th>Expiry</th>
+        <th>批次号</th>
+        <th>商品</th>
+        <th>预警类别</th>
+        <th>严重级别</th>
+        <th>货架库存</th>
+        <th>到期日期</th>
       </tr>
     </thead>
     <tbody>
@@ -24,13 +26,13 @@
           </a>
         </td>
         <td>{{ alert.productName }}</td>
-        <td>{{ alert.category }}</td>
-        <td>{{ alert.severity }}</td>
+        <td>{{ alert.categoryLabel }}</td>
+        <td>{{ alert.severityLabel }}</td>
         <td>{{ alert.shelfStock }}</td>
         <td>{{ alert.expiryDate }}</td>
       </tr>
       {% else %}
-      <tr><td colspan="6" class="text-center text-muted py-4">No active alerts.</td></tr>
+      <tr><td colspan="6" class="text-center text-muted py-4">当前没有预警记录。</td></tr>
       {% endfor %}
     </tbody>
   </table>

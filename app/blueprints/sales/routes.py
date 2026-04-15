@@ -100,7 +100,7 @@ def list_sales():
         )
     return render_template(
         "sales/list.html",
-        page_title="Sales",
+        page_title="销售订单",
         orders=orders,
         filters=filters,
         OrderStatus=OrderStatus,
@@ -115,7 +115,7 @@ def sales_detail(order_id: str):
         return jsonify(_serialize_order_detail(order))
     return render_template(
         "sales/detail.html",
-        page_title=f"Sales Order {order.order_id}",
+        page_title=f"订单 {order.order_id}",
         order=order,
         OrderStatus=OrderStatus,
         StaffRole=StaffRole,
@@ -135,7 +135,7 @@ def request_void(order_id: str):
     )
     if _wants_json():
         return jsonify(result)
-    flash(f"Submitted {order_id} for void review.", "warning")
+    flash(f"订单 {order_id} 已提交作废审批。", "warning")
     return redirect(url_for("sales.sales_detail", order_id=order_id))
 
 
@@ -149,7 +149,7 @@ def approve_void(order_id: str):
     )
     if _wants_json():
         return jsonify(result)
-    flash(f"Approved void for {order_id}.", "success")
+    flash(f"已批准订单 {order_id} 作废。", "success")
     return redirect(url_for("sales.sales_detail", order_id=order_id))
 
 
@@ -163,5 +163,5 @@ def reject_void(order_id: str):
     )
     if _wants_json():
         return jsonify(result)
-    flash(f"Rejected void for {order_id}.", "success")
+    flash(f"已驳回订单 {order_id} 的作废申请。", "success")
     return redirect(url_for("sales.sales_detail", order_id=order_id))

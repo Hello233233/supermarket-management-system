@@ -12,72 +12,72 @@ ALL_ROLES = tuple(StaffRole)
 
 ROLE_WORKSPACE = {
     StaffRole.ADMIN: {
-        "title": "Administrator Workspace",
-        "summary": "Manage master data, supervise cross-role operations, and review store-wide exceptions.",
+        "title": "管理员工作台",
+        "summary": "统一维护基础资料，监督跨角色流程，并处理全店级异常情况。",
         "capabilities": [
-            "Maintain staff accounts, supplier records, and product availability.",
-            "Operate inventory flows, approve whole-order voids, and inspect system-level activity.",
-            "Access every role-facing page when coordinating end-to-end verification.",
+            "维护员工账号、供应商资料和商品启停状态。",
+            "参与库存流转、审批整单作废，并查看系统级操作记录。",
+            "在联调或验收时访问各角色页面，完成端到端核查。",
         ],
     },
     StaffRole.CASHIER: {
-        "title": "Cashier Workspace",
-        "summary": "Complete checkout quickly, maintain member data at the counter, and submit abnormal orders for review.",
+        "title": "收银工作台",
+        "summary": "快速完成结账，在收银台维护会员资料，并提交异常订单供审批。",
         "capabilities": [
-            "Use the POS page for batch-based checkout and receipt confirmation.",
-            "Search, create, and update member profiles during checkout.",
-            "Review sales history and submit whole-order void requests when needed.",
+            "通过收银台完成按批次结账并查看小票结果。",
+            "在结账过程中查询、新增和修改会员资料。",
+            "查看销售历史，并在需要时提交整单作废申请。",
         ],
     },
     StaffRole.WAREHOUSE: {
-        "title": "Warehouse Workspace",
-        "summary": "Keep batch stock accurate from inbound through shelf movement, alerts, and lifecycle tracing.",
+        "title": "仓库工作台",
+        "summary": "从入库、上架流转到预警和追溯，持续维护批次库存的准确性。",
         "capabilities": [
-            "Manage inbound, putaway, transfer, shelf removal, and scrap operations.",
-            "Maintain products and verify supplier status before stock movements.",
-            "Track alerts, inventory balances, and batch traceability details.",
+            "处理入库、上架、移位、下架和报废等库存动作。",
+            "维护商品资料，并在库存操作前核验供应商状态。",
+            "跟踪库存预警、库存余额和批次追溯明细。",
         ],
     },
     StaffRole.FINANCE: {
-        "title": "Finance Workspace",
-        "summary": "Monitor promotions, inspect sales and inventory reports, and audit operational logs.",
+        "title": "财务工作台",
+        "summary": "查看促销策略、核对销售与库存报表，并审计关键操作日志。",
         "capabilities": [
-            "Maintain promotion strategies and review currently effective pricing rules.",
-            "Analyze sales and inventory reports, then export financial evidence.",
-            "Inspect supplier data, traceability records, and system logs for reconciliation.",
+            "维护促销策略，并查看当前生效的价格规则。",
+            "分析销售和库存报表，并导出财务留痕资料。",
+            "核对供应商资料、批次追溯记录和系统日志。",
         ],
     },
 }
 
 NAVIGATION_SPEC = (
     {
-        "title": "Overview",
+        "title": "概览",
         "items": (
             {
-                "label": "Dashboard",
+                "label": "工作台",
                 "endpoint": "dashboard",
                 "roles": ALL_ROLES,
-                "description": "Start from a role-aware overview with shortcuts to your daily pages.",
+                "description": "从角色感知的总览页开始，快速进入日常高频页面。",
                 "role_hints": {
-                    StaffRole.ADMIN: "Review every module from a single control point.",
-                    StaffRole.CASHIER: "Jump straight to checkout, members, and order review.",
-                    StaffRole.WAREHOUSE: "Open inbound, shelf operations, alerts, and stock tracing.",
-                    StaffRole.FINANCE: "Reach promotions, reports, and logs without hunting for routes.",
+                    StaffRole.ADMIN: "从统一入口巡检各模块运行情况。",
+                    StaffRole.CASHIER: "快速进入收银、会员与订单复核页面。",
+                    StaffRole.WAREHOUSE: "直接打开入库、货架作业、预警和追溯页面。",
+                    StaffRole.FINANCE: "无需逐个找路由，直接进入促销、报表与日志。",
                 },
                 "related_endpoints": {"dashboard", "index"},
             },
         ),
     },
     {
-        "title": "Administration",
+        "title": "基础资料",
         "items": (
             {
-                "label": "Staff",
+                "label": "员工管理",
                 "endpoint": "staff.list_staff",
                 "roles": (StaffRole.ADMIN,),
-                "description": "Manage employee accounts, roles, and employment status.",
+                "description": "维护员工账号、角色权限和在职状态。",
                 "role_hints": {
-                    StaffRole.ADMIN: "Create staff accounts, adjust permissions, and deactivate employees.",
+                    StaffRole.ADMIN: "新增员工、调整权限并维护在职状态。",
                 },
                 "related_endpoints": {
                     "staff.list_staff",
@@ -88,14 +88,14 @@ NAVIGATION_SPEC = (
                 },
             },
             {
-                "label": "Suppliers",
+                "label": "供应商管理",
                 "endpoint": "suppliers.list_suppliers",
                 "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE, StaffRole.FINANCE),
-                "description": "Review supplier records and business status used by purchasing and analysis.",
+                "description": "查看采购与分析流程使用的供应商资料和经营状态。",
                 "role_hints": {
-                    StaffRole.ADMIN: "Create, edit, and disable supplier records.",
-                    StaffRole.WAREHOUSE: "Check supplier availability before inbound operations.",
-                    StaffRole.FINANCE: "Audit supplier information referenced by reports and promotions.",
+                    StaffRole.ADMIN: "新增、编辑并停用供应商资料。",
+                    StaffRole.WAREHOUSE: "在入库前确认供应商是否可用。",
+                    StaffRole.FINANCE: "核对报表和促销关联到的供应商信息。",
                 },
                 "related_endpoints": {
                     "suppliers.list_suppliers",
@@ -108,16 +108,16 @@ NAVIGATION_SPEC = (
         ),
     },
     {
-        "title": "Storefront",
+        "title": "收银业务",
         "items": (
             {
-                "label": "Point of Sale",
+                "label": "收银台",
                 "endpoint": "pos.pos_page",
                 "roles": (StaffRole.ADMIN, StaffRole.CASHIER),
-                "description": "Run batch-based checkout, member binding, and receipt confirmation.",
+                "description": "完成按批次结账、会员绑定和小票确认。",
                 "role_hints": {
-                    StaffRole.ADMIN: "Validate checkout flows end-to-end or assist counter staff.",
-                    StaffRole.CASHIER: "Add sellable batches, bind members, and complete checkout.",
+                    StaffRole.ADMIN: "联调收银流程，或协助前台处理异常。",
+                    StaffRole.CASHIER: "添加可售批次、绑定会员并完成结账。",
                 },
                 "related_endpoints": {
                     "pos.pos_page",
@@ -128,13 +128,13 @@ NAVIGATION_SPEC = (
                 },
             },
             {
-                "label": "Members",
+                "label": "会员管理",
                 "endpoint": "members.list_members",
                 "roles": (StaffRole.ADMIN, StaffRole.CASHIER),
-                "description": "Maintain member profiles used by checkout and loyalty points.",
+                "description": "维护结账和积分体系使用的会员资料。",
                 "role_hints": {
-                    StaffRole.ADMIN: "Manage member data and validate deletion guards.",
-                    StaffRole.CASHIER: "Search, create, and edit member profiles at the counter.",
+                    StaffRole.ADMIN: "统一维护会员资料并验证删除限制。",
+                    StaffRole.CASHIER: "在收银时查询、新建和修改会员资料。",
                 },
                 "related_endpoints": {
                     "members.list_members",
@@ -146,14 +146,14 @@ NAVIGATION_SPEC = (
                 },
             },
             {
-                "label": "Sales Orders",
+                "label": "销售订单",
                 "endpoint": "sales.list_sales",
                 "roles": (StaffRole.ADMIN, StaffRole.CASHIER, StaffRole.FINANCE),
-                "description": "Browse order history, inspect details, and handle role-specific void actions.",
+                "description": "查看订单历史、明细内容和各角色可执行的作废动作。",
                 "role_hints": {
-                    StaffRole.ADMIN: "Review and approve or reject whole-order void requests.",
-                    StaffRole.CASHIER: "Inspect order details and submit void requests when required.",
-                    StaffRole.FINANCE: "Query order history for reconciliation without changing order state.",
+                    StaffRole.ADMIN: "审核整单作废申请并执行批准或驳回。",
+                    StaffRole.CASHIER: "查看订单明细，并在必要时提交作废申请。",
+                    StaffRole.FINANCE: "查询订单历史用于对账，但不改变订单状态。",
                 },
                 "related_endpoints": {
                     "sales.list_sales",
@@ -166,16 +166,16 @@ NAVIGATION_SPEC = (
         ),
     },
     {
-        "title": "Inventory",
+        "title": "库存作业",
         "items": (
             {
-                "label": "Products & Batches",
+                "label": "商品与批次",
                 "endpoint": "products.list_products",
                 "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE),
-                "description": "Maintain sellable products, batch metadata, and QR-ready batch records.",
+                "description": "维护可售商品、批次资料及二维码关联信息。",
                 "role_hints": {
-                    StaffRole.ADMIN: "Control product availability and batch metadata across the store.",
-                    StaffRole.WAREHOUSE: "Maintain batch details used by inbound, shelf, and alert flows.",
+                    StaffRole.ADMIN: "统一控制商品启停和批次主数据。",
+                    StaffRole.WAREHOUSE: "维护入库、上架和预警流程依赖的批次信息。",
                 },
                 "related_endpoints": {
                     "products.list_products",
@@ -186,13 +186,13 @@ NAVIGATION_SPEC = (
                 },
             },
             {
-                "label": "Inbound",
+                "label": "入库登记",
                 "endpoint": "inventory.inbound_page",
                 "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE),
-                "description": "Record stock receipt and revert inbound entries while warehouse stock remains intact.",
+                "description": "登记到货入库，并在需要时回滚错误入库记录。",
                 "role_hints": {
-                    StaffRole.ADMIN: "Audit and correct inbound operations directly.",
-                    StaffRole.WAREHOUSE: "Receive stock, verify batch IDs, and revert mistaken inbound records.",
+                    StaffRole.ADMIN: "直接核查并纠正入库操作。",
+                    StaffRole.WAREHOUSE: "接收入库、核对批次号并回退误操作。",
                 },
                 "related_endpoints": {
                     "inventory.inbound_page",
@@ -202,13 +202,13 @@ NAVIGATION_SPEC = (
                 },
             },
             {
-                "label": "Shelf Management",
+                "label": "货架管理",
                 "endpoint": "inventory.shelf_page",
                 "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE),
-                "description": "Move stock between warehouse and shelf locations with explicit batch tracking.",
+                "description": "在仓库与货架位置之间流转库存，并保持批次级追踪。",
                 "role_hints": {
-                    StaffRole.ADMIN: "Inspect or intervene in shelf allocation issues.",
-                    StaffRole.WAREHOUSE: "Put away stock, transfer shelf locations, and remove batches from shelves.",
+                    StaffRole.ADMIN: "排查货架分配问题并必要时介入处理。",
+                    StaffRole.WAREHOUSE: "完成上架、移位和下架等货架作业。",
                 },
                 "related_endpoints": {
                     "inventory.shelf_page",
@@ -218,53 +218,53 @@ NAVIGATION_SPEC = (
                 },
             },
             {
-                "label": "Alerts",
+                "label": "库存预警",
                 "endpoint": "reports.alerts",
                 "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE),
-                "description": "Watch low-stock, near-expiry, and unsellable batch conditions.",
+                "description": "关注低库存、临期和不可售批次等风险状态。",
                 "role_hints": {
-                    StaffRole.ADMIN: "Monitor inventory risk across the store.",
-                    StaffRole.WAREHOUSE: "Prioritize urgent batch handling from live inventory alerts.",
+                    StaffRole.ADMIN: "从全店视角监控库存风险。",
+                    StaffRole.WAREHOUSE: "根据实时预警优先处理紧急批次。",
                 },
                 "related_endpoints": {"reports.alerts"},
             },
             {
-                "label": "Traceability",
+                "label": "批次追溯",
                 "endpoint": "reports.traceability_lookup",
                 "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE, StaffRole.FINANCE),
-                "description": "Look up a batch and follow its lifecycle across inbound, shelf, sales, and rollback events.",
+                "description": "查询批次并追踪其入库、货架、销售和回滚全过程。",
                 "role_hints": {
-                    StaffRole.ADMIN: "Investigate disputes or unusual stock movements at batch level.",
-                    StaffRole.WAREHOUSE: "Trace a batch from receipt to shelf operations and downstream outcomes.",
-                    StaffRole.FINANCE: "Trace batch history when reconciling exceptions or report variances.",
+                    StaffRole.ADMIN: "按批次排查争议单据或异常库存流转。",
+                    StaffRole.WAREHOUSE: "追踪批次从到货到货架及后续结果的全链路。",
+                    StaffRole.FINANCE: "在对账异常或报表差异时回查批次历史。",
                 },
                 "related_endpoints": {"reports.traceability_lookup", "reports.traceability"},
             },
             {
-                "label": "Inventory Report",
+                "label": "库存报表",
                 "endpoint": "reports.inventory_report",
                 "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE, StaffRole.FINANCE),
-                "description": "Inspect stock balances by batch, supplier, and sellable state.",
+                "description": "按批次、供应商和可售状态查看库存余额。",
                 "role_hints": {
-                    StaffRole.ADMIN: "Review current stock posture across operational and reporting lenses.",
-                    StaffRole.WAREHOUSE: "Check warehouse and shelf totals before physical handling.",
-                    StaffRole.FINANCE: "Compare stock balances with purchasing and sales outcomes.",
+                    StaffRole.ADMIN: "从运营和报表两个视角查看当前库存状态。",
+                    StaffRole.WAREHOUSE: "在实物处理前核对仓库与货架库存总量。",
+                    StaffRole.FINANCE: "结合采购和销售结果核对库存余额。",
                 },
                 "related_endpoints": {"reports.inventory_report"},
             },
         ),
     },
     {
-        "title": "Finance",
+        "title": "财务分析",
         "items": (
             {
-                "label": "Promotions",
+                "label": "促销策略",
                 "endpoint": "promotions.list_promotions",
                 "roles": (StaffRole.ADMIN, StaffRole.FINANCE),
-                "description": "Maintain promotion rules, scopes, and validity windows.",
+                "description": "维护促销规则、适用范围和生效时间窗口。",
                 "role_hints": {
-                    StaffRole.ADMIN: "Review promotion setup and cross-check store behavior.",
-                    StaffRole.FINANCE: "Create and maintain promotion strategies used during checkout.",
+                    StaffRole.ADMIN: "核查促销配置是否与门店运行一致。",
+                    StaffRole.FINANCE: "创建并维护结账时使用的促销策略。",
                 },
                 "related_endpoints": {
                     "promotions.list_promotions",
@@ -274,24 +274,24 @@ NAVIGATION_SPEC = (
                 },
             },
             {
-                "label": "Sales Report",
+                "label": "销售报表",
                 "endpoint": "reports.sales_report",
                 "roles": (StaffRole.ADMIN, StaffRole.FINANCE),
-                "description": "Analyze gross, net, and counted sales after void-state adjustments.",
+                "description": "分析作废调整后的销售总额、实收和有效销售口径。",
                 "role_hints": {
-                    StaffRole.ADMIN: "Validate whether operational events are reflected in the reporting view.",
-                    StaffRole.FINANCE: "Review sales performance and confirm counted-versus-voided order totals.",
+                    StaffRole.ADMIN: "确认关键运营动作是否已反映到报表视图。",
+                    StaffRole.FINANCE: "复核销售表现和有效订单统计口径。",
                 },
                 "related_endpoints": {"reports.sales_report", "reports.export_report"},
             },
             {
-                "label": "System Logs",
+                "label": "系统日志",
                 "endpoint": "system.system_logs",
                 "roles": (StaffRole.ADMIN, StaffRole.FINANCE),
-                "description": "Audit structured activity logs and inspect backup or restore registrations.",
+                "description": "审计结构化操作日志，并查看备份与恢复登记记录。",
                 "role_hints": {
-                    StaffRole.ADMIN: "Audit critical operations and execute backup or restore endpoints.",
-                    StaffRole.FINANCE: "Review logs related to approval, reporting, and operational reconciliation.",
+                    StaffRole.ADMIN: "审计关键操作，并执行备份或恢复接口。",
+                    StaffRole.FINANCE: "查看与审批、报表和对账相关的操作日志。",
                 },
                 "related_endpoints": {
                     "system.system_logs",
@@ -345,7 +345,7 @@ def build_navigation(role: StaffRole, *, active_endpoint: str | None) -> list[di
 def build_dashboard_sections(role: StaffRole) -> list[dict[str, object]]:
     sections: list[dict[str, object]] = []
     for section in NAVIGATION_SPEC:
-        if section["title"] == "Overview":
+        if section["title"] == "概览":
             continue
         items: list[dict[str, object]] = []
         for item in section["items"]:

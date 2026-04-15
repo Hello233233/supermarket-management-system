@@ -27,7 +27,7 @@ def alerts():
     payload = AlertService(get_session()).list_alerts(request.args)
     if _wants_json():
         return jsonify(payload)
-    return render_template("reports/alerts.html", page_title="Alerts", **payload)
+    return render_template("reports/alerts.html", page_title="库存预警", **payload)
 
 
 @reports_bp.get("/traceability/<batch_id>")
@@ -38,7 +38,7 @@ def traceability(batch_id: str):
         return jsonify(payload)
     return render_template(
         "reports/traceability.html",
-        page_title=f"Traceability {batch_id}",
+        page_title=f"批次追溯 {batch_id}",
         **payload,
     )
 
@@ -51,7 +51,7 @@ def traceability_lookup():
         return redirect(url_for("reports.traceability", batch_id=batch_id))
     return render_template(
         "reports/traceability_lookup.html",
-        page_title="Traceability Lookup",
+        page_title="批次追溯查询",
     )
 
 
@@ -61,7 +61,7 @@ def sales_report():
     payload = ReportService(get_session()).sales_report(request.args)
     if _wants_json():
         return jsonify(payload)
-    return render_template("reports/sales.html", page_title="Sales Report", **payload)
+    return render_template("reports/sales.html", page_title="销售报表", **payload)
 
 
 @reports_bp.get("/reports/inventory")
@@ -70,7 +70,7 @@ def inventory_report():
     payload = ReportService(get_session()).inventory_report(request.args)
     if _wants_json():
         return jsonify(payload)
-    return render_template("reports/inventory.html", page_title="Inventory Report", **payload)
+    return render_template("reports/inventory.html", page_title="库存报表", **payload)
 
 
 @reports_bp.get("/reports/export")

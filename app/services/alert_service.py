@@ -11,6 +11,25 @@ from sqlalchemy.orm import Session, joinedload
 from app.models.product import Product
 from app.models.product_batch import ProductBatch
 
+CATEGORY_LABELS = {
+    "expired": "已过期",
+    "unsellable": "不可售",
+    "low_stock": "低库存",
+    "near_expiry": "临期",
+}
+
+SEVERITY_LABELS = {
+    "high": "高",
+    "medium": "中",
+    "low": "低",
+}
+
+SELLABLE_STATE_LABELS = {
+    "sellable": "可售",
+    "alert": "预警",
+    "not_sellable": "不可售",
+}
+
 
 class AlertService:
     LOW_STOCK_THRESHOLD = Decimal("2.000")
@@ -63,7 +82,7 @@ class AlertService:
             severity = "high"
             sellable_state = "not_sellable"
         elif batch.shelf_stock <= 0 or not product.is_active:
-            category = "not_sellable"
+            category = "unsellable"
             severity = "high"
             sellable_state = "not_sellable"
         elif batch.shelf_stock <= self.LOW_STOCK_THRESHOLD:
@@ -83,8 +102,11 @@ class AlertService:
             "productName": product.product_name,
             "supplierId": product.supplier_id,
             "category": category,
+            "categoryLabel": CATEGORY_LABELS[category],
             "severity": severity,
+            "severityLabel": SEVERITY_LABELS[severity],
             "sellableState": sellable_state,
+            "sellableStateLabel": SELLABLE_STATE_LABELS[sellable_state],
             "warehouseStock": f"{batch.warehouse_stock:.3f}",
             "shelfStock": f"{batch.shelf_stock:.3f}",
             "expiryDate": batch.expiry_date.isoformat(),

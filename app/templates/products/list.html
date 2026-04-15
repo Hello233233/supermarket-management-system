@@ -3,10 +3,10 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
   <div>
-    <h1 class="h3 mb-1">Products & Batches</h1>
-    <p class="text-muted mb-0">Maintain sellable products, batches, and QR label metadata.</p>
+    <h1 class="h3 mb-1">商品与批次</h1>
+    <p class="text-muted mb-0">维护可售商品、批次信息和二维码标签数据。</p>
   </div>
-  <a class="btn btn-primary" href="{{ url_for('products.new_product') }}">New Product</a>
+  <a class="btn btn-primary" href="{{ url_for('products.new_product') }}">新增商品</a>
 </div>
 
 {% for product in products %}
@@ -15,28 +15,28 @@
     <div class="d-flex justify-content-between align-items-start gap-3">
       <div>
         <h2 class="h5 mb-1">{{ product.product_name }} <span class="text-muted">({{ product.product_id }})</span></h2>
-        <p class="text-muted mb-2">{{ product.category }} · {{ product.unit }} · ¥{{ product.retail_price }}</p>
+        <p class="text-muted mb-2">{{ product.category }} / {{ product.unit }} / {{ product.retail_price }}</p>
         <div class="small">
-          Status:
+          状态：
           {% if product.product_status == ProductStatus.ACTIVE.value %}
-          <span class="badge text-bg-success">Active</span>
+          <span class="badge text-bg-success">启用</span>
           {% else %}
-          <span class="badge text-bg-secondary">Inactive</span>
+          <span class="badge text-bg-secondary">停用</span>
           {% endif %}
         </div>
       </div>
-      <a class="btn btn-sm btn-outline-primary" href="{{ url_for('products.edit_product', product_id=product.product_id) }}">Edit</a>
+      <a class="btn btn-sm btn-outline-primary" href="{{ url_for('products.edit_product', product_id=product.product_id) }}">编辑</a>
     </div>
 
     <div class="table-responsive mt-3">
       <table class="table table-sm align-middle mb-0">
         <thead>
           <tr>
-            <th>Batch</th>
-            <th>Expiry</th>
-            <th>Warehouse</th>
-            <th>Shelf</th>
-            <th>Location</th>
+            <th>批次号</th>
+            <th>到期日</th>
+            <th>仓库库存</th>
+            <th>货架库存</th>
+            <th>货架位置</th>
           </tr>
         </thead>
         <tbody>
@@ -50,7 +50,7 @@
           </tr>
           {% else %}
           <tr>
-            <td colspan="5" class="text-muted">No batches yet.</td>
+            <td colspan="5" class="text-muted">暂无批次记录。</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -60,7 +60,7 @@
 </div>
 {% else %}
 <div class="card shadow-sm">
-  <div class="card-body text-muted">No products found.</div>
+  <div class="card-body text-muted">暂无商品记录。</div>
 </div>
 {% endfor %}
 {% endblock %}

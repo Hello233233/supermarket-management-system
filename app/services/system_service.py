@@ -26,6 +26,45 @@ from app.repositories.system_repository import SystemRepository
 from app.services.unit_of_work import UnitOfWork
 from app.utils.errors import NotFoundError, ValidationError
 
+OPERATION_TYPE_LABELS = {
+    "auth.login_failed": "登录失败",
+    "auth.login_blocked": "登录被阻止",
+    "auth.login": "登录系统",
+    "auth.logout": "退出系统",
+    "checkout.complete": "完成结账",
+    "inventory.inbound_note": "登记入库备注",
+    "inventory.scrap_reason": "登记报废原因",
+    "inventory.shelf_remove_reason": "登记下架原因",
+    "member.create": "创建会员",
+    "member.update": "更新会员",
+    "member.delete": "删除会员",
+    "points.accrue": "增加积分",
+    "points.rollback": "回退积分",
+    "product.create": "创建商品",
+    "product.update": "更新商品",
+    "promotion.create": "创建促销策略",
+    "promotion.update": "更新促销策略",
+    "staff.create": "创建员工",
+    "staff.update": "更新员工",
+    "stock.inbound": "增加仓库库存",
+    "stock.inbound_revert": "回退入库库存",
+    "stock.putaway": "商品上架",
+    "stock.transfer": "货架移位",
+    "stock.shelf_remove": "商品下架",
+    "stock.scrap": "库存报废",
+    "stock.rollback_sale": "回退销售库存",
+    "stock.sale": "扣减销售库存",
+    "supplier.create": "创建供应商",
+    "supplier.update": "更新供应商",
+    "supplier.disable": "停用供应商",
+    "system.backup": "创建系统备份",
+    "system.restore": "登记系统恢复",
+    "void.approve": "批准作废申请",
+    "void.reject": "驳回作废申请",
+    "void.request": "提交作废申请",
+    "void.pending_review": "作废申请进入待审",
+}
+
 
 class SystemService:
     def __init__(self, session: Session) -> None:
@@ -81,7 +120,7 @@ class SystemService:
             uow.audit_logs.record(
                 actor_id=actor_id,
                 operation_type="system.backup",
-                message="Created system backup manifest",
+                message="已生成系统备份清单。",
                 metadata={"backup_path": str(backup_path), "reason": reason},
             )
 
@@ -94,10 +133,10 @@ class SystemService:
     def restore_backup(self, payload: Mapping[str, object], *, actor_id: str) -> dict[str, object]:
         backup_path = str(payload.get("backup_path") or payload.get("backupPath") or "").strip()
         if not backup_path:
-            raise ValidationError("Backup path is required.")
+            raise ValidationError("备份路径不能为空。")
         path = Path(backup_path)
         if not path.exists():
-            raise NotFoundError(f"Backup file '{backup_path}' was not found.")
+            raise NotFoundError(f"未找到备份文件 {backup_path}。")
         reason = str(payload.get("reason") or "").strip() or None
         manifest = json.loads(path.read_text(encoding="utf-8"))
 
@@ -105,7 +144,7 @@ class SystemService:
             uow.audit_logs.record(
                 actor_id=actor_id,
                 operation_type="system.restore",
-                message="Recorded system restore operation",
+                message="已登记系统恢复操作。",
                 metadata={"backup_path": str(path), "reason": reason},
             )
 
@@ -125,6 +164,7 @@ class SystemService:
             "logId": log.log_id,
             "staffId": log.staff_id,
             "operationType": log.operation_type,
+            "operationTypeLabel": OPERATION_TYPE_LABELS.get(log.operation_type, log.operation_type),
             "message": parsed.get("message") or log.operation_description,
             "metadata": parsed.get("metadata", {}),
             "operationTime": log.operation_time.isoformat(),
@@ -152,5 +192,7 @@ class SystemService:
                 return datetime.fromisoformat(text)
             parsed_date = date.fromisoformat(text)
         except ValueError as exc:
-            raise ValidationError(f"{field_name.title()} time is invalid.") from exc
+            field_labels = {"start": "开始时间", "end": "结束时间"}
+            label = field_labels.get(field_name, field_name)
+            raise ValidationError(f"{label}格式不正确。") from exc
         return datetime.combine(parsed_date, time.max if is_end else time.min)

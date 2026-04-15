@@ -19,7 +19,7 @@ def login_required(view):
     def wrapped(*args, **kwargs):
         if not session.get("staff_id"):
             if _wants_json():
-                return jsonify({"error": "Authentication is required."}), 401
+                return jsonify({"error": "请先登录后再访问。"}), 401
             return redirect(url_for("auth.login"))
         return view(*args, **kwargs)
 
@@ -35,7 +35,7 @@ def roles_required(*roles: StaffRole):
         def wrapped(*args, **kwargs):
             current_staff = getattr(g, "current_staff", None)
             if current_staff is None or int(current_staff.staff_auth) not in allowed:
-                raise AuthorizationError("You do not have permission to access this resource.")
+                raise AuthorizationError("你没有权限访问此资源。")
             return view(*args, **kwargs)
 
         return wrapped

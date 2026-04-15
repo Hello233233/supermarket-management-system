@@ -25,24 +25,24 @@ class AuthService:
                 self.system_repository.add_log(
                     staff_id=staff.staff_id,
                     operation_type="auth.login_failed",
-                    operation_description=f"Login failed from {actor_ip or 'unknown'}",
+                    operation_description=f"登录失败，来源 {actor_ip or 'unknown'}",
                 )
                 self.session.commit()
-            raise AuthenticationError("Invalid account or password.")
+            raise AuthenticationError("账号或密码错误。")
 
         if staff.employment_status != int(EmploymentStatus.ACTIVE):
             self.system_repository.add_log(
                 staff_id=staff.staff_id,
                 operation_type="auth.login_blocked",
-                operation_description="Attempted login by inactive staff.",
+                operation_description="离职员工尝试登录。",
             )
             self.session.commit()
-            raise AuthenticationError("This account is inactive and cannot sign in.")
+            raise AuthenticationError("该账号已停用，无法登录。")
 
         self.system_repository.add_log(
             staff_id=staff.staff_id,
             operation_type="auth.login",
-            operation_description=f"Successful login from {actor_ip or 'unknown'}",
+            operation_description=f"登录成功，来源 {actor_ip or 'unknown'}",
         )
         self.session.commit()
         return staff
@@ -53,6 +53,6 @@ class AuthService:
         self.system_repository.add_log(
             staff_id=staff.staff_id,
             operation_type="auth.logout",
-            operation_description="User signed out.",
+            operation_description="用户已退出登录。",
         )
         self.session.commit()

@@ -25,7 +25,7 @@ class TraceabilityService:
             .where(ProductBatch.batch_id == batch_id)
         )
         if batch is None:
-            raise NotFoundError(f"Batch '{batch_id}' was not found.")
+            raise NotFoundError(f"未找到批次 {batch_id}。")
 
         return {
             "batchId": batch.batch_id,

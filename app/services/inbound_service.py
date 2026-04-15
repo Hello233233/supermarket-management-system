@@ -23,10 +23,10 @@ class InboundService:
     def create_inbound(self, payload: Mapping[str, object], *, actor_id: str) -> dict[str, str]:
         batch_id = str(payload.get("batch_id", "")).strip()
         if not batch_id:
-            raise ValidationError("Batch ID is required.")
+            raise ValidationError("批次号不能为空。")
         quantity = payload.get("quantity")
         if quantity in (None, ""):
-            raise ValidationError("Quantity is required.")
+            raise ValidationError("数量不能为空。")
 
         record_id = f"INB-{uuid4().hex[:10].upper()}"
         remark = str(payload.get("remark", "")).strip() or None
@@ -36,16 +36,16 @@ class InboundService:
             stock.add_warehouse_stock(batch_id, quantity, actor_id=actor_id, source=record_id)
             batch = uow.product_batches.get_by_id(batch_id)
             if batch is None:
-                raise NotFoundError(f"Batch '{batch_id}' was not found.")
+                raise NotFoundError(f"未找到批次 {batch_id}。")
             if batch.product is None or batch.product.supplier is None:
-                raise ConflictError("Inbound requires a linked product and supplier.")
+                raise ConflictError("入库记录必须关联商品和供应商。")
             if not batch.product.supplier.is_active:
-                raise ConflictError("Disabled suppliers cannot participate in new inbound records.")
+                raise ConflictError("已停用供应商不能参与新的入库记录。")
             if remark:
                 uow.audit_logs.record(
                     actor_id=actor_id,
                     operation_type="inventory.inbound_note",
-                    message=f"Remark for inbound {record_id}",
+                    message=f"入库单 {record_id} 的备注",
                     metadata={"record_id": record_id, "remark": remark},
                 )
             return {
@@ -61,7 +61,7 @@ class InboundService:
             metadata_value=record_id,
         )
         if inbound_log is None:
-            raise NotFoundError(f"Inbound record '{record_id}' was not found.")
+            raise NotFoundError(f"未找到入库记录 {record_id}。")
 
         reverted_log = self.system.find_log_by_metadata(
             operation_type="stock.inbound_revert",
@@ -69,28 +69,28 @@ class InboundService:
             metadata_value=record_id,
         )
         if reverted_log is not None:
-            raise ConflictError("This inbound record has already been reverted.")
+            raise ConflictError("该入库记录已回退，不能重复回退。")
 
         payload = json.loads(inbound_log.operation_description)
         metadata = payload.get("metadata", {})
         batch_id = str(metadata.get("batch_id", "")).strip()
         quantity = Decimal(str(metadata.get("quantity", "0")))
         if not batch_id or quantity <= 0:
-            raise ConflictError("Inbound log metadata is invalid and cannot be reverted.")
+            raise ConflictError("入库日志元数据无效，无法回退。")
 
         with UnitOfWork.from_session(self.session) as uow:
             batch = uow.product_batches.get_by_id_for_update(batch_id)
             if batch is None:
-                raise NotFoundError(f"Batch '{batch_id}' was not found.")
+                raise NotFoundError(f"未找到批次 {batch_id}。")
             if batch.warehouse_stock < quantity:
                 raise ConflictError(
-                    "Inbound cannot be reverted after the warehouse stock has been consumed."
+                    "该入库记录关联的仓库库存已被消耗，无法回退。"
                 )
             batch.warehouse_stock -= quantity
             uow.audit_logs.record(
                 actor_id=actor_id,
                 operation_type="stock.inbound_revert",
-                message=f"Reverted inbound {record_id}",
+                message=f"已回退入库记录 {record_id}",
                 metadata={
                     "record_id": record_id,
                     "batch_id": batch_id,

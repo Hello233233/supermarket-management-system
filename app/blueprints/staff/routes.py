@@ -29,7 +29,7 @@ def list_staff():
     service = StaffService(get_session())
     return render_template(
         "staff/list.html",
-        page_title="Staff Administration",
+        page_title="员工管理",
         staff_members=service.list_staff(),
     )
 
@@ -39,7 +39,7 @@ def list_staff():
 def new_staff():
     return render_template(
         "staff/form.html",
-        page_title="Create Staff",
+        page_title="新增员工",
         form_mode="create",
         form=StaffCreateForm(),
         staff_member=None,
@@ -53,7 +53,7 @@ def edit_staff(staff_id: str):
     staff_member = service.get_staff(staff_id)
     return render_template(
         "staff/form.html",
-        page_title=f"Edit {staff_id}",
+        page_title=f"编辑员工 {staff_id}",
         form_mode="edit",
         form=StaffUpdateForm(),
         staff_member=staff_member,
@@ -68,7 +68,7 @@ def create_staff():
     staff = service.create_staff(payload, actor_id=g.current_staff.staff_id)
     if request.is_json:
         return jsonify({"staffId": staff.staff_id, "status": "created"}), 201
-    flash(f"Created staff member {staff.staff_id}.", "success")
+    flash(f"已创建员工 {staff.staff_id}。", "success")
     return redirect(url_for("staff.list_staff"))
 
 
@@ -80,5 +80,5 @@ def update_staff(staff_id: str):
     staff = service.update_staff(staff_id, payload, actor_id=g.current_staff.staff_id)
     if request.is_json or request.method == "PATCH":
         return jsonify({"staffId": staff.staff_id, "status": "updated"})
-    flash(f"Updated staff member {staff.staff_id}.", "success")
+    flash(f"已更新员工 {staff.staff_id}。", "success")
     return redirect(url_for("staff.list_staff"))

@@ -28,7 +28,7 @@ def system_logs():
     payload = SystemService(get_session()).list_logs(request.args)
     if _wants_json():
         return jsonify(payload)
-    return render_template("system/logs.html", page_title="System Logs", **payload)
+    return render_template("system/logs.html", page_title="系统日志", **payload)
 
 
 @system_bp.post("/backup")

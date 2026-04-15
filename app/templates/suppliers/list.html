@@ -5,21 +5,21 @@
 <div class="d-flex justify-content-between align-items-center mb-4">
   <div>
     <div class="d-flex align-items-center gap-2">
-      <h1 class="h3 mb-1">Suppliers</h1>
+      <h1 class="h3 mb-1">供应商管理</h1>
       {% if not can_manage_suppliers %}
-      <span class="badge text-bg-secondary">Read only</span>
+      <span class="badge text-bg-secondary">只读</span>
       {% endif %}
     </div>
     <p class="text-muted mb-0">
       {% if can_manage_suppliers %}
-      Maintain supplier master data with disable-only controls.
+      维护供应商主数据，并通过停用替代物理删除。
       {% else %}
-      Review supplier master data and active status used by inventory and finance workflows.
+      查看库存与财务流程依赖的供应商资料和启停状态。
       {% endif %}
     </p>
   </div>
   {% if can_manage_suppliers %}
-  <a class="btn btn-primary" href="{{ url_for('suppliers.new_supplier') }}">New Supplier</a>
+  <a class="btn btn-primary" href="{{ url_for('suppliers.new_supplier') }}">新增供应商</a>
   {% endif %}
 </div>
 
@@ -28,14 +28,14 @@
     <table class="table table-hover align-middle mb-0">
       <thead class="table-light">
         <tr>
-          <th>ID</th>
-          <th>Company</th>
-          <th>Contact</th>
-          <th>Phone</th>
-          <th>Status</th>
-          <th>Address</th>
+          <th>编号</th>
+          <th>公司名称</th>
+          <th>联系人</th>
+          <th>联系电话</th>
+          <th>状态</th>
+          <th>地址</th>
           {% if can_manage_suppliers %}
-          <th class="text-end">Actions</th>
+          <th class="text-end">操作</th>
           {% endif %}
         </tr>
       </thead>
@@ -48,23 +48,23 @@
           <td>{{ supplier.contact_phone }}</td>
           <td>
             {% if supplier.business_status == BusinessStatus.ACTIVE.value %}
-            <span class="badge text-bg-success">Active</span>
+            <span class="badge text-bg-success">启用</span>
             {% else %}
-            <span class="badge text-bg-secondary">Disabled</span>
+            <span class="badge text-bg-secondary">停用</span>
             {% endif %}
           </td>
           <td>{{ supplier.address or "-" }}</td>
           {% if can_manage_suppliers %}
           <td class="text-end">
             <a class="btn btn-sm btn-outline-primary" href="{{ url_for('suppliers.edit_supplier', supplier_id=supplier.supplier_id) }}">
-              Edit
+              编辑
             </a>
           </td>
           {% endif %}
         </tr>
         {% else %}
         <tr>
-          <td colspan="{{ 7 if can_manage_suppliers else 6 }}" class="text-center text-muted py-4">No suppliers found.</td>
+          <td colspan="{{ 7 if can_manage_suppliers else 6 }}" class="text-center text-muted py-4">暂无供应商记录。</td>
         </tr>
         {% endfor %}
       </tbody>

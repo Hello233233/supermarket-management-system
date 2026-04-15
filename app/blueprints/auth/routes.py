@@ -17,7 +17,7 @@ auth_bp = Blueprint("auth", __name__)
 def login():
     form = LoginForm()
     if request.method == "GET":
-        return render_template("auth/login.html", form=form, page_title="Staff Login")
+        return render_template("auth/login.html", form=form, page_title="员工登录")
 
     payload = request.get_json(silent=True) if request.is_json else request.form
     service = AuthService(get_session())
@@ -32,7 +32,7 @@ def login():
             return jsonify({"error": error.message}), 401
         flash(error.message, "danger")
         form.account.data = str(payload.get("account", ""))
-        return render_template("auth/login.html", form=form, page_title="Staff Login"), 401
+        return render_template("auth/login.html", form=form, page_title="员工登录"), 401
 
     login_staff(staff)
     if request.is_json:
@@ -43,7 +43,7 @@ def login():
                 "role": int(staff.staff_auth),
             }
         )
-    flash("Signed in successfully.", "success")
+    flash("登录成功。", "success")
     return redirect(url_for("dashboard"))
 
 
@@ -54,5 +54,5 @@ def logout():
     logout_staff()
     if request.is_json:
         return jsonify({"status": "ok"})
-    flash("Signed out.", "info")
+    flash("已退出登录。", "info")
     return redirect(url_for("auth.login"))

@@ -40,9 +40,9 @@ class CheckoutService:
     def checkout(self, payload: Mapping[str, object], *, actor_id: str) -> dict[str, object]:
         raw_items = payload.get("items")
         if not isinstance(raw_items, Sequence) or isinstance(raw_items, str | bytes):
-            raise ValidationError("Checkout items are required.")
+            raise ValidationError("结账商品不能为空。")
         if not raw_items:
-            raise ValidationError("Checkout items are required.")
+            raise ValidationError("结账商品不能为空。")
 
         order_id = f"ORD-{uuid4().hex[:12].upper()}"
         member_id = str(payload.get("member_id", "")).strip() or None
@@ -51,17 +51,17 @@ class CheckoutService:
         with UnitOfWork.from_session(self.session) as uow:
             member = uow.members.get_by_id(member_id) if member_id else None
             if member_id and member is None:
-                raise NotFoundError(f"Member '{member_id}' was not found.")
+                raise NotFoundError(f"未找到会员 {member_id}。")
 
             lines: list[CartLine] = []
             for batch_id, quantity in aggregated.items():
                 batch = uow.product_batches.get_by_id_for_update(batch_id)
                 if batch is None:
-                    raise NotFoundError(f"Batch '{batch_id}' was not found.")
+                    raise NotFoundError(f"未找到批次 {batch_id}。")
                 if batch.product is None or not batch.product.is_active or not batch.is_sellable():
-                    raise ConflictError(f"Batch '{batch_id}' is not sellable.")
+                    raise ConflictError(f"批次 {batch_id} 当前不可售。")
                 if batch.shelf_stock < quantity:
-                    raise ConflictError("Shelf stock is insufficient for checkout.")
+                    raise ConflictError("货架库存不足，无法完成结账。")
                 lines.append(
                     CartLine(
                         batch_id=batch.batch_id,
@@ -117,7 +117,7 @@ class CheckoutService:
             uow.audit_logs.record(
                 actor_id=actor_id,
                 operation_type="checkout.complete",
-                message=f"Completed checkout {order_id}",
+                message=f"已完成结账 {order_id}",
                 metadata={
                     "order_id": order_id,
                     "member_id": member.member_id if member is not None else None,
@@ -161,7 +161,7 @@ class CheckoutService:
     def get_order(self, order_id: str) -> Order:
         order = self.orders.get_by_id(order_id)
         if order is None:
-            raise NotFoundError(f"Order '{order_id}' was not found.")
+            raise NotFoundError(f"未找到订单 {order_id}。")
         return order
 
     @staticmethod
@@ -169,18 +169,18 @@ class CheckoutService:
         aggregated: dict[str, Decimal] = defaultdict(lambda: Decimal("0.000"))
         for raw_item in raw_items:
             if not isinstance(raw_item, Mapping):
-                raise ValidationError("Each checkout item must be an object.")
+                raise ValidationError("每条结账商品都必须是对象。")
             batch_id = str(raw_item.get("batch_id") or raw_item.get("batchId") or "").strip()
             if not batch_id:
-                raise ValidationError("Batch ID is required for each checkout item.")
+                raise ValidationError("每条结账商品都必须填写批次号。")
             quantity = raw_item.get("quantity")
             if quantity in (None, ""):
-                raise ValidationError("Quantity is required for each checkout item.")
+                raise ValidationError("每条结账商品都必须填写数量。")
             try:
                 amount = Decimal(str(quantity))
             except Exception as exc:  # pragma: no cover
-                raise ValidationError("Quantity is invalid.") from exc
+                raise ValidationError("数量格式不正确。") from exc
             if amount <= 0:
-                raise ValidationError("Quantity must be greater than zero.")
+                raise ValidationError("数量必须大于 0。")
             aggregated[batch_id] += amount
         return aggregated

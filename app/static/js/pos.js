@@ -31,7 +31,7 @@
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new Error(payload.error || "Request failed.");
+      throw new Error(payload.error || "请求失败。");
     }
     return payload;
   }
@@ -59,7 +59,7 @@
     const rows = Array.from(state.cart.values());
     if (!rows.length) {
       elements.cartBody.innerHTML =
-        '<tr><td class="text-muted py-4" colspan="6">The cart is empty.</td></tr>';
+        '<tr><td class="text-muted py-4" colspan="6">购物车为空。</td></tr>';
       updateSummary();
       return;
     }
@@ -80,7 +80,7 @@
             <td>${Number(item.unitPrice).toFixed(2)}</td>
             <td>${lineTotal}</td>
             <td class="text-end">
-              <button class="btn btn-sm btn-outline-danger" type="button" data-batch="${item.batchId}" data-role="remove">Remove</button>
+              <button class="btn btn-sm btn-outline-danger" type="button" data-batch="${item.batchId}" data-role="remove">移除</button>
             </td>
           </tr>
         `;
@@ -116,14 +116,14 @@
                 data-product-id="${resolved.productId}"
                 data-product-name="${resolved.productName}"
                 data-unit-price="${resolved.unitPrice}">
-                Add
+                加入购物车
               </button>
             </header>
             <div class="candidate-meta">
-              <span>Batch ${resolved.batchId}</span>
-              <span>Stock ${resolved.shelfStock}</span>
-              <span>Expiry ${resolved.expiryDate}</span>
-              <span>${resolved.shelfLocation || "No shelf location"}</span>
+              <span>批次 ${resolved.batchId}</span>
+              <span>库存 ${resolved.shelfStock}</span>
+              <span>到期 ${resolved.expiryDate}</span>
+              <span>${resolved.shelfLocation || "未设置货架位置"}</span>
             </div>
           </article>
         `;
@@ -133,7 +133,7 @@
 
   function bindMember(member) {
     state.member = member;
-    elements.memberChip.textContent = `${member.memberName} · ${member.memberPhone} · ${member.memberLevel}`;
+    elements.memberChip.textContent = `${member.memberName} / ${member.memberPhone} / ${member.memberLevel}`;
   }
 
   function addBatchFromDataset(dataset) {
@@ -146,42 +146,42 @@
       quantity: nextQuantity.toFixed(3),
       unitPrice: dataset.unitPrice,
     });
-    setStatus(`Added ${dataset.batchId} to the cart.`);
+    setStatus(`已将批次 ${dataset.batchId} 加入购物车。`);
     renderCart();
   }
 
   async function lookupProduct() {
     const productId = elements.productId.value.trim();
     if (!productId) {
-      setStatus("Enter a product ID first.");
+      setStatus("请先输入商品编号。");
       return;
     }
     const payload = await requestJson(`${config.lookupProductUrl}?product_id=${encodeURIComponent(productId)}`);
     renderCandidates(payload);
-    setStatus(`Loaded ${payload.batches.length} sellable batch(es) for ${payload.productName}.`);
+    setStatus(`已加载商品 ${payload.productName} 的 ${payload.batches.length} 个可售批次。`);
   }
 
   async function lookupBatch() {
     const batchId = elements.batchId.value.trim();
     if (!batchId) {
-      setStatus("Enter a batch ID first.");
+      setStatus("请先输入批次号。");
       return;
     }
     const url = config.lookupBatchBaseUrl.replace("__BATCH__", encodeURIComponent(batchId));
     const payload = await requestJson(url);
     renderCandidates(payload);
-    setStatus(`Loaded batch ${payload.batchId}.`);
+    setStatus(`已加载批次 ${payload.batchId}。`);
   }
 
   async function searchMember() {
     const phone = elements.memberPhone.value.trim();
     if (!phone) {
-      setStatus("Enter a member phone number first.");
+      setStatus("请先输入会员手机号。");
       return;
     }
     const payload = await requestJson(`${config.searchMemberUrl}?phone=${encodeURIComponent(phone)}`);
     bindMember(payload);
-    setStatus(`Bound member ${payload.memberId}.`);
+    setStatus(`已绑定会员 ${payload.memberId}。`);
   }
 
   async function submitCheckout() {
@@ -190,7 +190,7 @@
       quantity: item.quantity,
     }));
     if (!items.length) {
-      setStatus("Add at least one cart item before checkout.");
+      setStatus("请至少添加一项商品后再结账。");
       return;
     }
 
@@ -204,9 +204,9 @@
 
     state.cart.clear();
     state.member = null;
-    elements.memberChip.textContent = "No member bound.";
+    elements.memberChip.textContent = "当前未绑定会员。";
     renderCart();
-    setStatus(`Checkout ${payload.orderId} completed. Actual amount ${payload.totals.actualAmount}.`);
+    setStatus(`订单 ${payload.orderId} 已结账完成，实收金额 ${payload.totals.actualAmount}。`);
     window.location.href = `/pos/checkout-result/${encodeURIComponent(payload.orderId)}`;
   }
 
@@ -230,10 +230,10 @@
       } else if (trigger.dataset.role === "remove") {
         state.cart.delete(trigger.dataset.batch);
         renderCart();
-        setStatus(`Removed ${trigger.dataset.batch} from the cart.`);
+        setStatus(`已将批次 ${trigger.dataset.batch} 从购物车移除。`);
       }
     } catch (error) {
-      setStatus(error.message || "Action failed.");
+      setStatus(error.message || "操作失败。");
     }
   });
 
@@ -247,7 +247,7 @@
     if (!Number.isFinite(quantity) || quantity <= 0) {
       state.cart.delete(batchId);
       renderCart();
-      setStatus(`Removed ${batchId} because the quantity was not valid.`);
+      setStatus(`批次 ${batchId} 的数量无效，已从购物车移除。`);
       return;
     }
     const item = state.cart.get(batchId);

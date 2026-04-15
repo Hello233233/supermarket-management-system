@@ -4,9 +4,9 @@
 {% set status = OrderStatus(order.order_status) %}
 <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
   <div>
-    <a class="text-decoration-none small" href="{{ url_for('sales.list_sales') }}">← Back to sales list</a>
-    <h1 class="h3 mt-2 mb-1">Order {{ order.order_id }}</h1>
-    <p class="text-muted mb-0">Completed at {{ order.transaction_time.strftime("%Y-%m-%d %H:%M:%S") }}</p>
+    <a class="text-decoration-none small" href="{{ url_for('sales.list_sales') }}">返回销售订单列表</a>
+    <h1 class="h3 mt-2 mb-1">订单 {{ order.order_id }}</h1>
+    <p class="text-muted mb-0">完成时间：{{ order.transaction_time.strftime("%Y-%m-%d %H:%M:%S") }}</p>
   </div>
   <span class="badge fs-6 text-bg-{% if status == OrderStatus.COMPLETED %}success{% elif status == OrderStatus.PENDING_VOID %}warning{% elif status == OrderStatus.VOIDED %}secondary{% else %}danger{% endif %}">
     {{ status.label }}
@@ -17,18 +17,18 @@
   <div class="col-lg-6">
     <div class="card shadow-sm border-0 h-100">
       <div class="card-body">
-        <h2 class="h5">Order Summary</h2>
+        <h2 class="h5">订单摘要</h2>
         <dl class="row mb-0">
-          <dt class="col-sm-4">Cashier</dt>
+          <dt class="col-sm-4">收银员</dt>
           <dd class="col-sm-8">{{ order.staff.staff_name if order.staff else order.staff_id }}</dd>
-          <dt class="col-sm-4">Member</dt>
-          <dd class="col-sm-8">{{ order.member.member_name if order.member else "Walk-in customer" }}</dd>
-          <dt class="col-sm-4">Total</dt>
+          <dt class="col-sm-4">会员</dt>
+          <dd class="col-sm-8">{{ order.member.member_name if order.member else "散客" }}</dd>
+          <dt class="col-sm-4">原始金额</dt>
           <dd class="col-sm-8">{{ "%.2f"|format(order.total_amount) }}</dd>
-          <dt class="col-sm-4">Actual</dt>
+          <dt class="col-sm-4">实收金额</dt>
           <dd class="col-sm-8">{{ "%.2f"|format(order.actual_amount) }}</dd>
-          <dt class="col-sm-4">Counted in sales</dt>
-          <dd class="col-sm-8">{{ "Yes" if counted_in_sales else "No" }}</dd>
+          <dt class="col-sm-4">是否计入销售</dt>
+          <dd class="col-sm-8">{{ "是" if counted_in_sales else "否" }}</dd>
         </dl>
       </div>
     </div>
@@ -36,26 +36,26 @@
   <div class="col-lg-6">
     <div class="card shadow-sm border-0 h-100">
       <div class="card-body">
-        <h2 class="h5">Review Actions</h2>
+        <h2 class="h5">审批操作</h2>
         {% if can_request_void and g.current_staff and g.current_staff.staff_auth in [StaffRole.ADMIN.value, StaffRole.CASHIER.value] %}
         <form method="post" action="{{ url_for('sales.request_void', order_id=order.order_id) }}" class="mb-3">
-          <label class="form-label" for="void-request-reason">Void request note</label>
-          <textarea class="form-control" id="void-request-reason" name="reason" rows="3" placeholder="Describe why this order should be voided."></textarea>
-          <button class="btn btn-warning mt-3" type="submit">Submit Void Request</button>
+          <label class="form-label" for="void-request-reason">作废申请说明</label>
+          <textarea class="form-control" id="void-request-reason" name="reason" rows="3" placeholder="请说明该订单需要作废的原因。"></textarea>
+          <button class="btn btn-warning mt-3" type="submit">提交作废申请</button>
         </form>
         {% elif can_review_void and g.current_staff and g.current_staff.staff_auth == StaffRole.ADMIN.value %}
         <form method="post" action="{{ url_for('sales.approve_void', order_id=order.order_id) }}" class="mb-3">
-          <label class="form-label" for="void-approve-reason">Approval note</label>
-          <textarea class="form-control" id="void-approve-reason" name="reason" rows="2" placeholder="Optional approval note"></textarea>
-          <button class="btn btn-success mt-3" type="submit">Approve Void</button>
+          <label class="form-label" for="void-approve-reason">批准说明</label>
+          <textarea class="form-control" id="void-approve-reason" name="reason" rows="2" placeholder="可选，填写审批说明"></textarea>
+          <button class="btn btn-success mt-3" type="submit">批准作废</button>
         </form>
         <form method="post" action="{{ url_for('sales.reject_void', order_id=order.order_id) }}">
-          <label class="form-label" for="void-reject-reason">Rejection note</label>
-          <textarea class="form-control" id="void-reject-reason" name="reason" rows="2" placeholder="Optional rejection note"></textarea>
-          <button class="btn btn-outline-danger mt-3" type="submit">Reject Void</button>
+          <label class="form-label" for="void-reject-reason">驳回说明</label>
+          <textarea class="form-control" id="void-reject-reason" name="reason" rows="2" placeholder="可选，填写驳回原因"></textarea>
+          <button class="btn btn-outline-danger mt-3" type="submit">驳回作废</button>
         </form>
         {% else %}
-        <p class="text-muted mb-0">No review action is available for this order in its current state.</p>
+        <p class="text-muted mb-0">当前状态下没有可执行的审批操作。</p>
         {% endif %}
       </div>
     </div>
@@ -64,16 +64,16 @@
 
 <div class="card shadow-sm border-0 mb-4">
   <div class="card-body">
-    <h2 class="h5">Items</h2>
+    <h2 class="h5">商品明细</h2>
     <div class="table-responsive">
       <table class="table align-middle mb-0">
         <thead class="table-light">
           <tr>
-            <th>Batch</th>
-            <th>Product</th>
-            <th class="text-end">Quantity</th>
-            <th class="text-end">Price</th>
-            <th class="text-end">Line Total</th>
+            <th>批次号</th>
+            <th>商品</th>
+            <th class="text-end">数量</th>
+            <th class="text-end">单价</th>
+            <th class="text-end">小计</th>
           </tr>
         </thead>
         <tbody>
@@ -94,14 +94,14 @@
 
 <div class="card shadow-sm border-0">
   <div class="card-body">
-    <h2 class="h5">Applied Promotions</h2>
+    <h2 class="h5">已命中促销</h2>
     {% if order.promotion_relations %}
     <div class="table-responsive">
       <table class="table align-middle mb-0">
         <thead class="table-light">
           <tr>
-            <th>Strategy</th>
-            <th class="text-end">Discount</th>
+            <th>策略</th>
+            <th class="text-end">优惠金额</th>
           </tr>
         </thead>
         <tbody>
@@ -115,7 +115,7 @@
       </table>
     </div>
     {% else %}
-    <p class="text-muted mb-0">No promotions were applied to this order.</p>
+    <p class="text-muted mb-0">本订单未命中任何促销。</p>
     {% endif %}
   </div>
 </div>

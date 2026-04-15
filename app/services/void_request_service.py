@@ -27,18 +27,18 @@ class VoidRequestService:
         with UnitOfWork.from_session(self.session) as uow:
             order = uow.orders.get_by_id(order_id)
             if order is None:
-                raise NotFoundError(f"Order '{order_id}' was not found.")
+                raise NotFoundError(f"未找到订单 {order_id}。")
             ensure_transition(
                 order.order_status,
                 OrderStatus.PENDING_VOID,
-                failure_message="Only completed orders can be submitted for void review.",
+                failure_message="只有已完成订单才能提交作废审批。",
             )
 
             order.order_status = int(OrderStatus.PENDING_VOID)
             uow.audit_logs.record(
                 actor_id=actor_id,
                 operation_type="void.request",
-                message=f"Submitted order {order_id} for void review",
+                message=f"订单 {order_id} 已提交作废审批",
                 metadata={
                     "order_id": order_id,
                     "reason": reason,
@@ -48,7 +48,7 @@ class VoidRequestService:
             uow.audit_logs.record(
                 actor_id=actor_id,
                 operation_type="void.pending_review",
-                message=f"Order {order_id} is awaiting manager review",
+                message=f"订单 {order_id} 正在等待管理员审批",
                 metadata={"order_id": order_id, "reason": reason},
             )
             return {
@@ -62,4 +62,4 @@ class VoidRequestService:
         for key in PARTIAL_VOID_KEYS:
             value = payload.get(key)
             if value not in (None, "", [], {}):
-                raise ValidationError("Only whole-order void is supported.")
+                raise ValidationError("当前仅支持整单作废。")

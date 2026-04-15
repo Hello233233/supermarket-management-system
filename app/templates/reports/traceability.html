@@ -3,27 +3,27 @@
 {% block content %}
 <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3">
   <div>
-    <h1 class="h3 mb-1">Batch Traceability</h1>
-    <p class="text-muted mb-0">Follow one batch across inbound, shelf operations, sales, and rollback events.</p>
+    <h1 class="h3 mb-1">批次追溯</h1>
+    <p class="text-muted mb-0">查看单个批次在入库、货架、销售和回滚中的完整轨迹。</p>
   </div>
-  <a class="btn btn-outline-primary" href="{{ url_for('reports.traceability_lookup') }}">Look Up Another Batch</a>
+  <a class="btn btn-outline-primary" href="{{ url_for('reports.traceability_lookup') }}">查询其他批次</a>
 </div>
 
 <div class="card shadow-sm border-0 mb-4">
   <div class="card-body">
     <form class="row g-3" method="get" action="{{ url_for('reports.traceability_lookup') }}">
       <div class="col-md-9">
-        <label class="form-label" for="batch_id">Batch ID</label>
+        <label class="form-label" for="batch_id">批次号</label>
         <input
           class="form-control"
           id="batch_id"
           name="batch_id"
           value="{{ batchId }}"
-          placeholder="Enter a batch ID such as B001"
+          placeholder="请输入批次号，例如 B001"
         >
       </div>
       <div class="col-md-3 d-flex align-items-end">
-        <button class="btn btn-primary w-100" type="submit">Open Traceability</button>
+        <button class="btn btn-primary w-100" type="submit">打开追溯记录</button>
       </div>
     </form>
   </div>
@@ -32,17 +32,17 @@
 <div class="card shadow-sm mb-4">
   <div class="card-body">
     <div class="row g-3">
-      <div class="col-md-3"><strong>Batch:</strong> {{ batchId }}</div>
-      <div class="col-md-3"><strong>Product:</strong> {{ productName }}</div>
-      <div class="col-md-3"><strong>Warehouse Stock:</strong> {{ currentStock.warehouseStock }}</div>
-      <div class="col-md-3"><strong>Shelf Stock:</strong> {{ currentStock.shelfStock }}</div>
+      <div class="col-md-3"><strong>批次号：</strong> {{ batchId }}</div>
+      <div class="col-md-3"><strong>商品：</strong> {{ productName }}</div>
+      <div class="col-md-3"><strong>仓库库存：</strong> {{ currentStock.warehouseStock }}</div>
+      <div class="col-md-3"><strong>货架库存：</strong> {{ currentStock.shelfStock }}</div>
     </div>
   </div>
 </div>
 
 <div class="card shadow-sm">
   <div class="card-body">
-    <h2 class="h5 mb-3">Lifecycle Activities</h2>
+    <h2 class="h5 mb-3">生命周期活动</h2>
     <ul class="list-group list-group-flush">
       {% for item in activities %}
       <li class="list-group-item">
@@ -51,7 +51,7 @@
         <div>{{ item.message }}</div>
       </li>
       {% else %}
-      <li class="list-group-item text-muted">No lifecycle activities captured yet.</li>
+      <li class="list-group-item text-muted">当前还没有可展示的生命周期记录。</li>
       {% endfor %}
     </ul>
   </div>

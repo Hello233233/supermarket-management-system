@@ -38,7 +38,7 @@ class SalesQueryService:
     def list_orders(self, payload: Mapping[str, object]) -> tuple[SalesFilters, list[Order]]:
         filters = self.parse_filters(payload)
         if filters.start and filters.end and filters.start > filters.end:
-            raise ValidationError("Start time must be earlier than end time.")
+            raise ValidationError("开始时间必须早于结束时间。")
         orders = self.orders.list_filtered(
             status=filters.status,
             staff_id=filters.staff_id,
@@ -50,7 +50,7 @@ class SalesQueryService:
     def get_order(self, order_id: str) -> Order:
         order = self.orders.get_by_id(order_id)
         if order is None:
-            raise NotFoundError(f"Order '{order_id}' was not found.")
+            raise NotFoundError(f"未找到订单 {order_id}。")
         return order
 
     @staticmethod
@@ -79,10 +79,10 @@ class SalesQueryService:
         try:
             parsed = int(text)
         except ValueError as exc:
-            raise ValidationError("Order status filter is invalid.") from exc
+            raise ValidationError("订单状态筛选条件不正确。") from exc
 
         if parsed not in {int(item) for item in OrderStatus}:
-            raise ValidationError("Order status filter is invalid.")
+            raise ValidationError("订单状态筛选条件不正确。")
         return parsed
 
     @staticmethod
@@ -96,7 +96,8 @@ class SalesQueryService:
                 return datetime.fromisoformat(text)
             parsed_date = date.fromisoformat(text)
         except ValueError as exc:
-            raise ValidationError(f"{field_name.title()} time is invalid.") from exc
+            label = "开始时间" if field_name == "start" else "结束时间"
+            raise ValidationError(f"{label}格式不正确。") from exc
 
         boundary = time.max if is_end else time.min
         return datetime.combine(parsed_date, boundary)

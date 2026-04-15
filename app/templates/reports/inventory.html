@@ -1,19 +1,19 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1 class="h3 mb-3">Inventory Report</h1>
-<p class="text-muted">Batches: {{ summary.batchCount }}, Warehouse Stock: {{ summary.warehouseStock }}, Shelf Stock: {{ summary.shelfStock }}</p>
+<h1 class="h3 mb-3">库存报表</h1>
+<p class="text-muted">批次数：{{ summary.batchCount }}，仓库库存：{{ summary.warehouseStock }}，货架库存：{{ summary.shelfStock }}</p>
 <div class="table-responsive">
   <table class="table table-striped">
     <thead>
       <tr>
-        <th>Batch</th>
-        <th>Product</th>
-        <th>Supplier</th>
-        <th>Warehouse</th>
-        <th>Shelf</th>
-        <th>Expiry</th>
-        <th>State</th>
+        <th>批次号</th>
+        <th>商品</th>
+        <th>供应商</th>
+        <th>仓库库存</th>
+        <th>货架库存</th>
+        <th>到期日</th>
+        <th>状态</th>
       </tr>
     </thead>
     <tbody>
@@ -32,7 +32,7 @@
         <td>{{ batch.sellableState }}</td>
       </tr>
       {% else %}
-      <tr><td colspan="7" class="text-center text-muted py-4">No batches found.</td></tr>
+      <tr><td colspan="7" class="text-center text-muted py-4">没有符合条件的批次记录。</td></tr>
       {% endfor %}
     </tbody>
   </table>

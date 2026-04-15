@@ -1,42 +1,42 @@
 <div class="card shadow-sm">
   <div class="card-body">
-    <h2 class="h5 mb-3">{{ form_title or "Create Promotion" }}</h2>
+    <h2 class="h5 mb-3">{{ form_title or "新增促销策略" }}</h2>
     <form method="post" action="{{ form_action or url_for('promotions.create_promotion') }}" class="row g-3">
       {% if strategy %}
       <input type="hidden" name="_method" value="PATCH">
       {% endif %}
       <div class="col-md-4">
-        <label class="form-label" for="strategy_id">Strategy ID</label>
+        <label class="form-label" for="strategy_id">策略编号</label>
         <input class="form-control" id="strategy_id" name="strategy_id" value="{{ strategy.strategy_id if strategy else '' }}" {% if strategy %}readonly{% endif %}>
       </div>
       <div class="col-md-8">
-        <label class="form-label" for="strategy_name">Strategy Name</label>
+        <label class="form-label" for="strategy_name">策略名称</label>
         <input class="form-control" id="strategy_name" name="strategy_name" value="{{ strategy.strategy_name if strategy else '' }}">
       </div>
       <div class="col-md-4">
-        <label class="form-label" for="discount_type">Discount Type</label>
+        <label class="form-label" for="discount_type">优惠类型</label>
         <select class="form-select" id="discount_type" name="discount_type">
-          <option value="discount" {% if strategy and strategy.discount_type == 'discount' %}selected{% endif %}>discount</option>
-          <option value="reduction" {% if strategy and strategy.discount_type == 'reduction' %}selected{% endif %}>reduction</option>
-          <option value="bogo" {% if strategy and strategy.discount_type == 'bogo' %}selected{% endif %}>bogo</option>
+          <option value="discount" {% if strategy and strategy.discount_type == 'discount' %}selected{% endif %}>折扣</option>
+          <option value="reduction" {% if strategy and strategy.discount_type == 'reduction' %}selected{% endif %}>满减</option>
+          <option value="bogo" {% if strategy and strategy.discount_type == 'bogo' %}selected{% endif %}>买赠</option>
         </select>
       </div>
       <div class="col-md-4">
-        <label class="form-label" for="discount_value">Discount Value</label>
+        <label class="form-label" for="discount_value">优惠值</label>
         <input class="form-control" id="discount_value" name="discount_value" value="{{ strategy.discount_value if strategy and strategy.discount_value is not none else '' }}">
       </div>
       <div class="col-md-4">
-        <label class="form-label" for="threshold_amount">Threshold Amount</label>
+        <label class="form-label" for="threshold_amount">门槛金额</label>
         <input class="form-control" id="threshold_amount" name="threshold_amount" value="{{ strategy.threshold_amount if strategy and strategy.threshold_amount is not none else '' }}">
       </div>
       <div class="col-md-4">
-        <label class="form-label" for="member_level_req">Member Level</label>
+        <label class="form-label" for="member_level_req">会员等级</label>
         <input class="form-control" id="member_level_req" name="member_level_req" value="{{ strategy.member_level_req if strategy else '' }}">
       </div>
       <div class="col-md-4">
-        <label class="form-label" for="product_id">Product</label>
+        <label class="form-label" for="product_id">商品</label>
         <select class="form-select" id="product_id" name="product_id">
-          <option value="">All eligible products</option>
+          <option value="">所有符合条件的商品</option>
           {% for product in products %}
           <option value="{{ product.product_id }}" {% if strategy and strategy.product_id == product.product_id %}selected{% endif %}>
             {{ product.product_id }} - {{ product.product_name }}
@@ -45,26 +45,26 @@
         </select>
       </div>
       <div class="col-md-4">
-        <label class="form-label" for="status">Status</label>
+        <label class="form-label" for="status">状态</label>
         <select class="form-select" id="status" name="status">
-          <option value="1" {% if not strategy or strategy.status == 1 %}selected{% endif %}>Active</option>
-          <option value="0" {% if strategy and strategy.status == 0 %}selected{% endif %}>Inactive</option>
+          <option value="1" {% if not strategy or strategy.status == 1 %}selected{% endif %}>启用</option>
+          <option value="0" {% if strategy and strategy.status == 0 %}selected{% endif %}>停用</option>
         </select>
       </div>
       <div class="col-md-6">
-        <label class="form-label" for="start_time">Start Time</label>
+        <label class="form-label" for="start_time">开始时间</label>
         <input class="form-control" id="start_time" name="start_time" value="{{ strategy.start_time.isoformat() if strategy else '' }}">
       </div>
       <div class="col-md-6">
-        <label class="form-label" for="end_time">End Time</label>
+        <label class="form-label" for="end_time">结束时间</label>
         <input class="form-control" id="end_time" name="end_time" value="{{ strategy.end_time.isoformat() if strategy else '' }}">
       </div>
       <div class="col-12">
-        <label class="form-label" for="remarks">Remarks</label>
+        <label class="form-label" for="remarks">备注</label>
         <textarea class="form-control" id="remarks" name="remarks" rows="2">{{ strategy.remarks if strategy else '' }}</textarea>
       </div>
       <div class="col-12">
-        <button type="submit" class="btn btn-primary">{{ submit_label or "Save Promotion" }}</button>
+        <button type="submit" class="btn btn-primary">{{ submit_label or "保存策略" }}</button>
       </div>
     </form>
   </div>

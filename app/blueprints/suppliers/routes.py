@@ -41,7 +41,7 @@ def list_suppliers():
         return jsonify({"suppliers": [_supplier_to_dict(item) for item in suppliers]})
     return render_template(
         "suppliers/list.html",
-        page_title="Suppliers",
+        page_title="供应商管理",
         suppliers=suppliers,
         BusinessStatus=BusinessStatus,
     )
@@ -50,14 +50,14 @@ def list_suppliers():
 @suppliers_bp.get("/new")
 @roles_required(StaffRole.ADMIN)
 def new_supplier():
-    return render_template("suppliers/form.html", page_title="Create Supplier", supplier=None)
+    return render_template("suppliers/form.html", page_title="新增供应商", supplier=None)
 
 
 @suppliers_bp.get("/<supplier_id>/edit")
 @roles_required(StaffRole.ADMIN)
 def edit_supplier(supplier_id: str):
     supplier = SupplierService(get_session()).get_supplier(supplier_id)
-    return render_template("suppliers/form.html", page_title="Edit Supplier", supplier=supplier)
+    return render_template("suppliers/form.html", page_title="编辑供应商", supplier=supplier)
 
 
 @suppliers_bp.post("")
@@ -68,7 +68,7 @@ def create_supplier():
     )
     if request.is_json:
         return jsonify({"supplierId": supplier.supplier_id, "status": "created"}), 201
-    flash(f"Created supplier {supplier.supplier_id}.", "success")
+    flash(f"已创建供应商 {supplier.supplier_id}。", "success")
     return redirect(url_for("suppliers.list_suppliers"))
 
 
@@ -83,5 +83,5 @@ def update_supplier(supplier_id: str):
         supplier = service.update_supplier(supplier_id, payload, actor_id=g.current_staff.staff_id)
     if request.is_json or request.method == "PATCH":
         return jsonify({"supplierId": supplier.supplier_id, "status": "updated"})
-    flash(f"Updated supplier {supplier.supplier_id}.", "success")
+    flash(f"已更新供应商 {supplier.supplier_id}。", "success")
     return redirect(url_for("suppliers.list_suppliers"))

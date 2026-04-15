@@ -14,7 +14,7 @@
   <div class="col-lg-5">
     <div class="card shadow-sm border-0 h-100">
       <div class="card-body p-4">
-        <h2 class="h5 mb-3">What You Can Do</h2>
+        <h2 class="h5 mb-3">当前可执行操作</h2>
         <ul class="mb-0 workspace-capability">
           {% for capability in workspace.capabilities %}
           <li class="mb-2">{{ capability }}</li>
@@ -29,7 +29,7 @@
 <section class="mb-4">
   <div class="mb-3">
     <h2 class="h5 mb-1">{{ section["title"] }}</h2>
-    <p class="text-muted mb-0">Pages available to your current role in this area.</p>
+    <p class="text-muted mb-0">以下页面会根据你当前角色显示可访问范围。</p>
   </div>
   <div class="row g-3">
     {% for item in section["items"] %}
@@ -39,7 +39,7 @@
           <h3 class="h5 mb-2">{{ item["label"] }}</h3>
           <p class="text-muted mb-3">{{ item["description"] }}</p>
           <p class="small text-secondary mb-4">{{ item["role_hint"] }}</p>
-          <a class="btn btn-outline-primary mt-auto" href="{{ item["href"] }}">Open {{ item["label"] }}</a>
+          <a class="btn btn-outline-primary mt-auto" href="{{ item["href"] }}">进入{{ item["label"] }}</a>
         </div>
       </div>
     </div>

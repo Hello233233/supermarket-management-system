@@ -26,18 +26,18 @@ class VoidRejectionService:
         with UnitOfWork.from_session(self.session) as uow:
             order = uow.orders.get_by_id(order_id)
             if order is None:
-                raise NotFoundError(f"Order '{order_id}' was not found.")
+                raise NotFoundError(f"未找到订单 {order_id}。")
             ensure_transition(
                 order.order_status,
                 OrderStatus.VOID_REJECTED,
-                failure_message="Only orders pending void review can be rejected.",
+                failure_message="只有待作废审批的订单才能驳回。",
             )
 
             order.order_status = int(OrderStatus.VOID_REJECTED)
             uow.audit_logs.record(
                 actor_id=actor_id,
                 operation_type="void.reject",
-                message=f"Rejected void for order {order_id}",
+                message=f"已驳回订单 {order_id} 的作废申请",
                 metadata={
                     "order_id": order_id,
                     "reason": reason,
@@ -55,4 +55,4 @@ class VoidRejectionService:
         for key in PARTIAL_VOID_KEYS:
             value = payload.get(key)
             if value not in (None, "", [], {}):
-                raise ValidationError("Only whole-order void is supported.")
+                raise ValidationError("当前仅支持整单作废。")

@@ -25,26 +25,26 @@ class ExportService:
         elif normalized == "inventory":
             report = self.reports.inventory_report(payload)
         else:
-            raise ValidationError("Report type must be either 'sales' or 'inventory'.")
+            raise ValidationError("报表类型只能是销售报表或库存报表。")
 
         workbook = Workbook()
         summary_sheet = workbook.active
-        summary_sheet.title = "Summary"
-        summary_sheet.append(["Metric", "Value"])
+        summary_sheet.title = "汇总"
+        summary_sheet.append(["指标", "数值"])
         for key, value in report["summary"].items():
             summary_sheet.append([key, value])
 
-        details_sheet = workbook.create_sheet("Details")
+        details_sheet = workbook.create_sheet("明细")
         if normalized == "sales":
             details_sheet.append(
                 [
-                    "Order ID",
-                    "Transaction Time",
-                    "Staff",
-                    "Status",
-                    "Total",
-                    "Actual",
-                    "Counted In Sales",
+                    "订单号",
+                    "交易时间",
+                    "员工",
+                    "状态",
+                    "原始金额",
+                    "实收金额",
+                    "是否计入销售",
                 ]
             )
             for order in report["orders"]:
@@ -56,19 +56,19 @@ class ExportService:
                         order["orderStatus"]["label"],
                         order["totalAmount"],
                         order["actualAmount"],
-                        "yes" if order["countedInSales"] else "no",
+                        "是" if order["countedInSales"] else "否",
                     ]
                 )
         else:
             details_sheet.append(
                 [
-                    "Batch ID",
-                    "Product",
-                    "Supplier",
-                    "Warehouse Stock",
-                    "Shelf Stock",
-                    "Expiry Date",
-                    "State",
+                    "批次号",
+                    "商品",
+                    "供应商",
+                    "仓库库存",
+                    "货架库存",
+                    "到期日期",
+                    "状态",
                 ]
             )
             for batch in report["batches"]:

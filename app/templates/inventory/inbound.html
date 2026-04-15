@@ -3,24 +3,24 @@
 {% block content %}
 <div class="card shadow-sm">
   <div class="card-body p-4">
-    <h1 class="h4 mb-2">Inbound Registration</h1>
-    <p class="text-muted mb-4">Record warehouse stock increases for existing batches.</p>
+    <h1 class="h4 mb-2">入库登记</h1>
+    <p class="text-muted mb-4">为现有批次登记入库数量，增加仓库库存。</p>
     <form method="post" action="{{ url_for('inventory.create_inbound') }}">
       <div class="row g-3">
         <div class="col-md-4">
-          <label class="form-label" for="batch_id">Batch ID</label>
+          <label class="form-label" for="batch_id">批次号</label>
           <input class="form-control" id="batch_id" name="batch_id" required>
         </div>
         <div class="col-md-4">
-          <label class="form-label" for="quantity">Quantity</label>
+          <label class="form-label" for="quantity">数量</label>
           <input class="form-control" id="quantity" name="quantity" required>
         </div>
         <div class="col-md-4">
-          <label class="form-label" for="remark">Remark</label>
+          <label class="form-label" for="remark">备注</label>
           <input class="form-control" id="remark" name="remark">
         </div>
       </div>
-      <button class="btn btn-primary mt-4" type="submit">Submit Inbound</button>
+      <button class="btn btn-primary mt-4" type="submit">提交入库</button>
     </form>
   </div>
 </div>

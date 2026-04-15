@@ -55,7 +55,7 @@ def register_error_handlers(app) -> None:
         return (
             render_template(
                 "base.html",
-                page_title="Error",
+                page_title="错误",
                 error_message=error.message,
             ),
             int(error.status_code),
@@ -63,7 +63,7 @@ def register_error_handlers(app) -> None:
 
     @app.errorhandler(404)
     def handle_not_found(_error):
-        message = "The requested page could not be found."
+        message = "未找到请求的页面。"
         if _expects_json():
             return jsonify({"error": message}), 404
-        return render_template("base.html", page_title="Not Found", error_message=message), 404
+        return render_template("base.html", page_title="页面不存在", error_message=message), 404

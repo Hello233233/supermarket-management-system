@@ -3,27 +3,27 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
   <div>
-    <h1 class="h3 mb-1">Promotion Administration</h1>
-    <p class="text-muted mb-0">Maintain strategy validity windows, scope, and execution parameters.</p>
+    <h1 class="h3 mb-1">促销策略管理</h1>
+    <p class="text-muted mb-0">维护策略的生效时间、适用范围和执行参数。</p>
   </div>
 </div>
 
-{% with strategy=None, form_title="Create Promotion", submit_label="Create Promotion", form_action=url_for('promotions.create_promotion') %}
+{% with strategy=None, form_title="新增促销策略", submit_label="创建策略", form_action=url_for('promotions.create_promotion') %}
   {% include "promotions/form.html" %}
 {% endwith %}
 
 <div class="card shadow-sm mt-4">
   <div class="card-body">
-    <h2 class="h5 mb-3">Configured Strategies</h2>
+    <h2 class="h5 mb-3">已配置策略</h2>
     <div class="table-responsive">
       <table class="table table-striped align-middle">
         <thead>
           <tr>
-            <th>Strategy</th>
-            <th>Type</th>
-            <th>Scope</th>
-            <th>Window</th>
-            <th>Status</th>
+            <th>策略</th>
+            <th>类型</th>
+            <th>适用范围</th>
+            <th>生效时间</th>
+            <th>状态</th>
           </tr>
         </thead>
         <tbody>
@@ -33,14 +33,24 @@
               <div class="fw-semibold">{{ strategy.strategy_name }}</div>
               <div class="text-muted small">{{ strategy.strategy_id }}</div>
             </td>
-            <td>{{ strategy.discount_type }}</td>
-            <td>{{ strategy.product_id or strategy.member_level_req or strategy.threshold_amount or "Global" }}</td>
-            <td>{{ strategy.start_time }} to {{ strategy.end_time }}</td>
-            <td>{{ "Active" if strategy.status == 1 else "Inactive" }}</td>
+            <td>
+              {% if strategy.discount_type == "discount" %}
+              折扣
+              {% elif strategy.discount_type == "reduction" %}
+              满减
+              {% elif strategy.discount_type == "bogo" %}
+              买赠
+              {% else %}
+              {{ strategy.discount_type }}
+              {% endif %}
+            </td>
+            <td>{{ strategy.product_id or strategy.member_level_req or strategy.threshold_amount or "全局" }}</td>
+            <td>{{ strategy.start_time }} 至 {{ strategy.end_time }}</td>
+            <td>{{ "启用" if strategy.status == 1 else "停用" }}</td>
           </tr>
           {% else %}
           <tr>
-            <td colspan="5" class="text-center text-muted py-4">No promotions configured yet.</td>
+            <td colspan="5" class="text-center text-muted py-4">暂无促销策略。</td>
           </tr>
           {% endfor %}
         </tbody>

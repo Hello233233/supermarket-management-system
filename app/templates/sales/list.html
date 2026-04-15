@@ -3,8 +3,8 @@
 {% block content %}
 <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
   <div>
-    <h1 class="h3 mb-1">Sales Orders</h1>
-    <p class="text-muted mb-0">Query orders by time, cashier, and review status.</p>
+    <h1 class="h3 mb-1">销售订单</h1>
+    <p class="text-muted mb-0">按时间、收银员和审批状态查询订单。</p>
   </div>
 </div>
 
@@ -12,7 +12,7 @@
   <div class="card-body">
     <form class="row g-3" method="get">
       <div class="col-md-3">
-        <label class="form-label" for="start">Start</label>
+        <label class="form-label" for="start">开始日期</label>
         <input
           class="form-control"
           id="start"
@@ -22,7 +22,7 @@
         >
       </div>
       <div class="col-md-3">
-        <label class="form-label" for="end">End</label>
+        <label class="form-label" for="end">结束日期</label>
         <input
           class="form-control"
           id="end"
@@ -32,19 +32,19 @@
         >
       </div>
       <div class="col-md-3">
-        <label class="form-label" for="staff_id">Staff ID</label>
+        <label class="form-label" for="staff_id">员工编号</label>
         <input
           class="form-control"
           id="staff_id"
           name="staff_id"
           value="{{ filters.staff_id or '' }}"
-          placeholder="e.g. C001"
+          placeholder="例如 C001"
         >
       </div>
       <div class="col-md-3">
-        <label class="form-label" for="status">Status</label>
+        <label class="form-label" for="status">订单状态</label>
         <select class="form-select" id="status" name="status">
-          <option value="">All statuses</option>
+          <option value="">全部状态</option>
           {% for status in OrderStatus %}
           <option value="{{ status.value }}" {% if filters.status == status.value %}selected{% endif %}>
             {{ status.label }}
@@ -53,8 +53,8 @@
         </select>
       </div>
       <div class="col-12 d-flex gap-2">
-        <button class="btn btn-primary" type="submit">Filter</button>
-        <a class="btn btn-outline-secondary" href="{{ url_for('sales.list_sales') }}">Reset</a>
+        <button class="btn btn-primary" type="submit">筛选</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('sales.list_sales') }}">重置</a>
       </div>
     </form>
   </div>
@@ -65,12 +65,12 @@
     <table class="table align-middle mb-0">
       <thead class="table-light">
         <tr>
-          <th>Order</th>
-          <th>Time</th>
-          <th>Staff</th>
-          <th>Member</th>
-          <th>Status</th>
-          <th class="text-end">Actual Amount</th>
+          <th>订单号</th>
+          <th>时间</th>
+          <th>员工</th>
+          <th>会员</th>
+          <th>状态</th>
+          <th class="text-end">实收金额</th>
           <th></th>
         </tr>
       </thead>
@@ -81,7 +81,7 @@
           <td class="fw-semibold">{{ order.order_id }}</td>
           <td>{{ order.transaction_time.strftime("%Y-%m-%d %H:%M:%S") }}</td>
           <td>{{ order.staff.staff_name if order.staff else order.staff_id }}</td>
-          <td>{{ order.member.member_name if order.member else "Walk-in" }}</td>
+          <td>{{ order.member.member_name if order.member else "散客" }}</td>
           <td>
             <span class="badge text-bg-{% if status == OrderStatus.COMPLETED %}success{% elif status == OrderStatus.PENDING_VOID %}warning{% elif status == OrderStatus.VOIDED %}secondary{% else %}danger{% endif %}">
               {{ status.label }}
@@ -90,13 +90,13 @@
           <td class="text-end">{{ "%.2f"|format(order.actual_amount) }}</td>
           <td class="text-end">
             <a class="btn btn-sm btn-outline-primary" href="{{ url_for('sales.sales_detail', order_id=order.order_id) }}">
-              Details
+              查看详情
             </a>
           </td>
         </tr>
         {% else %}
         <tr>
-          <td class="text-center text-muted py-4" colspan="7">No orders matched the current filters.</td>
+          <td class="text-center text-muted py-4" colspan="7">没有符合当前筛选条件的订单。</td>
         </tr>
         {% endfor %}
       </tbody>

@@ -16,7 +16,7 @@ class PointsService:
     def _normalize(points: Decimal | int | float | str) -> Decimal:
         amount = Decimal(str(points))
         if amount < 0:
-            raise ValidationError("Points must not be negative.")
+            raise ValidationError("积分不能为负数。")
         return amount
 
     def accrue(
@@ -25,12 +25,12 @@ class PointsService:
         amount = self._normalize(points)
         member = self.uow.members.get_by_id(member_id)
         if member is None:
-            raise NotFoundError(f"Member '{member_id}' was not found.")
+            raise NotFoundError(f"未找到会员 {member_id}。")
         member.points += amount
         self.uow.audit_logs.record(
             actor_id=actor_id,
             operation_type="points.accrue",
-            message=f"Accrued points for {member_id}",
+            message=f"已为会员 {member_id} 增加积分。",
             metadata={"member_id": member_id, "points": str(amount), "source": source},
         )
 
@@ -40,11 +40,11 @@ class PointsService:
         amount = self._normalize(points)
         member = self.uow.members.get_by_id(member_id)
         if member is None:
-            raise NotFoundError(f"Member '{member_id}' was not found.")
+            raise NotFoundError(f"未找到会员 {member_id}。")
         member.points = max(Decimal("0.00"), member.points - amount)
         self.uow.audit_logs.record(
             actor_id=actor_id,
             operation_type="points.rollback",
-            message=f"Rolled back points for {member_id}",
+            message=f"已回退会员 {member_id} 的积分。",
             metadata={"member_id": member_id, "points": str(amount), "source": source},
         )

@@ -25,7 +25,7 @@ class StaffService:
     def get_staff(self, staff_id: str) -> Staff:
         staff = self.staff_repository.get_by_id(staff_id)
         if staff is None:
-            raise NotFoundError(f"Staff '{staff_id}' was not found.")
+            raise NotFoundError(f"未找到员工 {staff_id}。")
         return staff
 
     def create_staff(self, payload: Mapping[str, object], *, actor_id: str) -> Staff:
@@ -34,15 +34,15 @@ class StaffService:
         phone = str(payload["staff_phone"]) if payload.get("staff_phone") else None
 
         if self.staff_repository.get_by_id(staff_id):
-            raise ConflictError(f"Staff ID '{staff_id}' already exists.")
+            raise ConflictError(f"员工编号 {staff_id} 已存在。")
         if self.staff_repository.account_exists(account):
-            raise ConflictError(f"Account '{account}' already exists.")
+            raise ConflictError(f"账号 {account} 已存在。")
         if phone and self.staff_repository.phone_exists(phone):
-            raise ConflictError(f"Phone number '{phone}' already exists.")
+            raise ConflictError(f"手机号 {phone} 已存在。")
 
         password = str(payload["password"])
         if len(password) < 8:
-            raise ValidationError("Passwords must be at least 8 characters long.")
+            raise ValidationError("密码长度至少为 8 位。")
 
         staff = Staff(
             staff_id=staff_id,
@@ -57,7 +57,7 @@ class StaffService:
         self.system_repository.add_log(
             staff_id=actor_id,
             operation_type="staff.create",
-            operation_description=f"Created staff {staff.staff_id}",
+            operation_description=f"已创建员工 {staff.staff_id}",
         )
         self.session.commit()
         return staff
@@ -65,7 +65,7 @@ class StaffService:
     def update_staff(self, staff_id: str, payload: Mapping[str, object], *, actor_id: str) -> Staff:
         staff = self.staff_repository.get_by_id(staff_id)
         if staff is None:
-            raise NotFoundError(f"Staff '{staff_id}' was not found.")
+            raise NotFoundError(f"未找到员工 {staff_id}。")
 
         if "staff_name" in payload and payload["staff_name"]:
             staff.staff_name = str(payload["staff_name"])
@@ -76,18 +76,18 @@ class StaffService:
         if "staff_phone" in payload:
             phone = str(payload["staff_phone"]) if payload["staff_phone"] else None
             if phone and self.staff_repository.phone_exists(phone, exclude_staff_id=staff_id):
-                raise ConflictError(f"Phone number '{phone}' already exists.")
+                raise ConflictError(f"手机号 {phone} 已存在。")
             staff.staff_phone = phone
         if "password" in payload and payload["password"]:
             password = str(payload["password"])
             if len(password) < 8:
-                raise ValidationError("Passwords must be at least 8 characters long.")
+                raise ValidationError("密码长度至少为 8 位。")
             staff.password = hash_password(password)
 
         self.system_repository.add_log(
             staff_id=actor_id,
             operation_type="staff.update",
-            operation_description=f"Updated staff {staff.staff_id}",
+            operation_description=f"已更新员工 {staff.staff_id}",
         )
         self.session.commit()
         return staff

@@ -34,7 +34,7 @@ class ProductService:
     def get_product(self, product_id: str) -> Product:
         product = self.products.get_by_id(product_id)
         if product is None:
-            raise NotFoundError(f"Product '{product_id}' was not found.")
+            raise NotFoundError(f"未找到商品 {product_id}。")
         return product
 
     def create_product(
@@ -42,23 +42,23 @@ class ProductService:
     ) -> tuple[Product, ProductBatch | None]:
         product_id = str(payload.get("product_id", "")).strip()
         if not product_id:
-            raise ValidationError("Product ID is required.")
+            raise ValidationError("商品编号不能为空。")
         if self.products.get_by_id(product_id):
-            raise ConflictError(f"Product '{product_id}' already exists.")
+            raise ConflictError(f"商品 {product_id} 已存在。")
 
         supplier_id = str(payload.get("supplier_id", "")).strip()
         supplier = self.suppliers.get_by_id(supplier_id)
         if supplier is None:
-            raise NotFoundError(f"Supplier '{supplier_id}' was not found.")
+            raise NotFoundError(f"未找到供应商 {supplier_id}。")
         if supplier.business_status != int(BusinessStatus.ACTIVE):
-            raise ConflictError("Disabled suppliers cannot be used for new products.")
+            raise ConflictError("已停用的供应商不能用于新建商品。")
 
         product = Product(
             product_id=product_id,
             supplier_id=supplier_id,
             product_name=str(payload.get("product_name", "")).strip(),
             unit=str(payload.get("unit", "")).strip(),
-            retail_price=self._decimal(payload.get("retail_price"), field_name="Retail price"),
+            retail_price=self._decimal(payload.get("retail_price"), field_name="零售价"),
             product_status=int(payload.get("product_status", ProductStatus.ACTIVE.value)),
             category=str(payload.get("category", "")).strip(),
         )
@@ -72,7 +72,7 @@ class ProductService:
         self.system.add_log(
             staff_id=actor_id,
             operation_type="product.create",
-            operation_description=f"Created product {product.product_id}",
+            operation_description=f"已创建商品 {product.product_id}",
         )
         self.session.commit()
         return product, batch
@@ -85,18 +85,16 @@ class ProductService:
         if "supplier_id" in payload and payload.get("supplier_id"):
             supplier = self.suppliers.get_by_id(str(payload["supplier_id"]).strip())
             if supplier is None:
-                raise NotFoundError(f"Supplier '{payload['supplier_id']}' was not found.")
+                raise NotFoundError(f"未找到供应商 {payload['supplier_id']}。")
             if supplier.business_status != int(BusinessStatus.ACTIVE):
-                raise ConflictError("Disabled suppliers cannot be assigned to products.")
+                raise ConflictError("已停用的供应商不能分配给商品。")
             product.supplier_id = supplier.supplier_id
         if "product_name" in payload:
             product.product_name = str(payload.get("product_name", "")).strip()
         if "unit" in payload:
             product.unit = str(payload.get("unit", "")).strip()
         if "retail_price" in payload and payload.get("retail_price") not in (None, ""):
-            product.retail_price = self._decimal(
-                payload.get("retail_price"), field_name="Retail price"
-            )
+            product.retail_price = self._decimal(payload.get("retail_price"), field_name="零售价")
         if "product_status" in payload and payload.get("product_status") is not None:
             product.product_status = int(payload.get("product_status"))
         if "category" in payload:
@@ -115,19 +113,22 @@ class ProductService:
                     self.batches.add(batch)
             else:
                 if existing_batch.product_id != product.product_id:
-                    raise ConflictError("Batch already belongs to another product.")
+                    raise ConflictError("该批次已属于其他商品。")
                 batch = existing_batch
                 if payload.get("manufacture_date"):
                     batch.manufacture_date = self._date(
-                        payload.get("manufacture_date"), field_name="Manufacture date"
+                        payload.get("manufacture_date"),
+                        field_name="生产日期",
                     )
                 if payload.get("expiry_date"):
                     batch.expiry_date = self._date(
-                        payload.get("expiry_date"), field_name="Expiry date"
+                        payload.get("expiry_date"),
+                        field_name="到期日期",
                     )
                 if payload.get("purchase_price") not in (None, ""):
                     batch.purchase_price = self._decimal(
-                        payload.get("purchase_price"), field_name="Purchase price"
+                        payload.get("purchase_price"),
+                        field_name="采购价",
                     )
                 if "shelf_location" in payload:
                     batch.shelf_location = str(payload.get("shelf_location", "")).strip() or None
@@ -136,7 +137,7 @@ class ProductService:
         self.system.add_log(
             staff_id=actor_id,
             operation_type="product.update",
-            operation_description=f"Updated product {product.product_id}",
+            operation_description=f"已更新商品 {product.product_id}",
         )
         self.session.commit()
         return product, batch
@@ -151,24 +152,20 @@ class ProductService:
         if not batch_id:
             return None
         if self.batches.get_by_id(batch_id):
-            raise ConflictError(f"Batch '{batch_id}' already exists.")
+            raise ConflictError(f"批次 {batch_id} 已存在。")
         batch = ProductBatch(
             batch_id=batch_id,
             product_id=product_id,
-            manufacture_date=self._date(
-                payload.get("manufacture_date"), field_name="Manufacture date"
-            ),
-            expiry_date=self._date(payload.get("expiry_date"), field_name="Expiry date"),
-            purchase_price=self._decimal(
-                payload.get("purchase_price"),
-                field_name="Purchase price",
-            ),
+            manufacture_date=self._date(payload.get("manufacture_date"), field_name="生产日期"),
+            expiry_date=self._date(payload.get("expiry_date"), field_name="到期日期"),
+            purchase_price=self._decimal(payload.get("purchase_price"), field_name="采购价"),
             warehouse_stock=self._decimal(
-                payload.get("warehouse_stock", "0.000"), field_name="Warehouse stock"
+                payload.get("warehouse_stock", "0.000"),
+                field_name="仓库库存",
             ),
             shelf_stock=self._decimal(
                 payload.get("shelf_stock", "0.000"),
-                field_name="Shelf stock",
+                field_name="货架库存",
             ),
             shelf_location=str(payload.get("shelf_location", "")).strip() or None,
         )
@@ -177,36 +174,36 @@ class ProductService:
 
     def _validate_product(self, product: Product) -> None:
         if not product.product_name:
-            raise ValidationError("Product name is required.")
+            raise ValidationError("商品名称不能为空。")
         if not product.unit:
-            raise ValidationError("Unit is required.")
+            raise ValidationError("单位不能为空。")
         if not product.category:
-            raise ValidationError("Category is required.")
+            raise ValidationError("分类不能为空。")
         if product.retail_price < 0:
-            raise ValidationError("Retail price must not be negative.")
+            raise ValidationError("零售价不能为负数。")
 
     def _validate_batch(self, batch: ProductBatch) -> None:
         if batch.purchase_price < 0:
-            raise ValidationError("Purchase price must not be negative.")
+            raise ValidationError("采购价不能为负数。")
         if batch.warehouse_stock < 0 or batch.shelf_stock < 0:
-            raise ValidationError("Batch stock must not be negative.")
+            raise ValidationError("批次库存不能为负数。")
         if batch.manufacture_date > batch.expiry_date:
-            raise ValidationError("Manufacture date must not be later than expiry date.")
+            raise ValidationError("生产日期不能晚于到期日期。")
 
     @staticmethod
     def _decimal(raw: object, *, field_name: str) -> Decimal:
         if raw in (None, ""):
-            raise ValidationError(f"{field_name} is required.")
+            raise ValidationError(f"{field_name}不能为空。")
         try:
             return Decimal(str(raw))
         except Exception as exc:  # pragma: no cover
-            raise ValidationError(f"{field_name} is invalid.") from exc
+            raise ValidationError(f"{field_name}格式不正确。") from exc
 
     @staticmethod
     def _date(raw: object, *, field_name: str) -> date:
         if raw in (None, ""):
-            raise ValidationError(f"{field_name} is required.")
+            raise ValidationError(f"{field_name}不能为空。")
         try:
             return date.fromisoformat(str(raw))
         except ValueError as exc:
-            raise ValidationError(f"{field_name} must use YYYY-MM-DD format.") from exc
+            raise ValidationError(f"{field_name}必须使用 YYYY-MM-DD 格式。") from exc

@@ -54,7 +54,7 @@ def list_products():
         return jsonify({"products": [_product_to_dict(product) for product in products]})
     return render_template(
         "products/list.html",
-        page_title="Products",
+        page_title="商品与批次",
         products=products,
         ProductStatus=ProductStatus,
     )
@@ -63,14 +63,14 @@ def list_products():
 @products_bp.get("/new")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def new_product():
-    return render_template("products/form.html", page_title="Create Product", product=None)
+    return render_template("products/form.html", page_title="新增商品", product=None)
 
 
 @products_bp.get("/<product_id>/edit")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def edit_product(product_id: str):
     product = ProductService(get_session()).get_product(product_id)
-    return render_template("products/form.html", page_title="Edit Product", product=product)
+    return render_template("products/form.html", page_title="编辑商品", product=product)
 
 
 @products_bp.post("")
@@ -84,7 +84,7 @@ def create_product():
             response["batchId"] = batch.batch_id
             response["qrLabel"] = service.build_qr_label(batch.batch_id)
         return jsonify(response), 201
-    flash(f"Created product {product.product_id}.", "success")
+    flash(f"已创建商品 {product.product_id}。", "success")
     return redirect(url_for("products.list_products"))
 
 
@@ -103,5 +103,5 @@ def update_product(product_id: str):
             response["batchId"] = batch.batch_id
             response["qrLabel"] = service.build_qr_label(batch.batch_id)
         return jsonify(response)
-    flash(f"Updated product {product.product_id}.", "success")
+    flash(f"已更新商品 {product.product_id}。", "success")
     return redirect(url_for("products.list_products"))

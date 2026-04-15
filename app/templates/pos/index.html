@@ -8,24 +8,24 @@
 <div class="pos-hero p-4 p-lg-5 mb-4">
   <div class="row g-4 align-items-start">
     <div class="col-lg-6">
-      <span class="eyebrow">Cashier Workspace</span>
-      <h1 class="display-6 fw-semibold mt-2">Batch-accurate checkout built for quick scanning and clear totals.</h1>
+      <span class="eyebrow">收银工作区</span>
+      <h1 class="display-6 fw-semibold mt-2">按批次精准结账，适合快速扫描，也方便核对金额。</h1>
       <p class="lead text-secondary mb-0">
-        Search by product ID for FEFO candidates, scan a batch directly when needed, and keep discounts visible before the order is submitted.
+        可按商品编号查找 FEFO 候选批次，也可直接扫码指定批次，并在提交订单前清楚看到优惠结果。
       </p>
     </div>
     <div class="col-lg-6">
       <div class="pos-summary-card">
         <div class="summary-row">
-          <span>Cart Lines</span>
+          <span>购物车行数</span>
           <strong data-cart-lines>0</strong>
         </div>
         <div class="summary-row">
-          <span>Total Quantity</span>
+          <span>总数量</span>
           <strong data-cart-quantity>0.000</strong>
         </div>
         <div class="summary-row">
-          <span>Estimated Total</span>
+          <span>预计金额</span>
           <strong data-cart-total>0.00</strong>
         </div>
       </div>
@@ -37,25 +37,25 @@
   <div class="col-xl-4">
     <div class="card shadow-sm h-100">
       <div class="card-body">
-        <h2 class="h5 mb-3">Lookup</h2>
+        <h2 class="h5 mb-3">商品查询</h2>
         <div class="mb-3">
-          <label class="form-label" for="product-id">Product ID</label>
+          <label class="form-label" for="product-id">商品编号</label>
           <div class="input-group">
             <input class="form-control" id="product-id" placeholder="PRD1">
-            <button class="btn btn-outline-primary" type="button" data-action="lookup-product">Find Product</button>
+            <button class="btn btn-outline-primary" type="button" data-action="lookup-product">查询商品</button>
           </div>
         </div>
         <div class="mb-4">
-          <label class="form-label" for="batch-id">Batch ID</label>
+          <label class="form-label" for="batch-id">批次号</label>
           <div class="input-group">
             <input class="form-control" id="batch-id" placeholder="B001">
-            <button class="btn btn-outline-primary" type="button" data-action="lookup-batch">Scan Batch</button>
+            <button class="btn btn-outline-primary" type="button" data-action="lookup-batch">扫描批次</button>
           </div>
         </div>
 
-        <h3 class="h6 text-uppercase text-muted mb-2">Candidate Batches</h3>
+        <h3 class="h6 text-uppercase text-muted mb-2">候选批次</h3>
         <div class="candidate-list" data-candidate-list>
-          <p class="text-muted mb-0">Lookup results will appear here.</p>
+          <p class="text-muted mb-0">查询结果会显示在这里。</p>
         </div>
       </div>
     </div>
@@ -65,20 +65,20 @@
     <div class="card shadow-sm">
       <div class="card-body">
         <div class="d-flex justify-content-between align-items-center mb-3">
-          <h2 class="h5 mb-0">Cart</h2>
-          <span class="text-muted small" data-cart-status>Ready for a new sale.</span>
+          <h2 class="h5 mb-0">购物车</h2>
+          <span class="text-muted small" data-cart-status>可以开始新的收银单。</span>
         </div>
 
         <div class="row g-3 align-items-end mb-4">
           <div class="col-md-6">
-            <label class="form-label" for="member-phone">Member Phone</label>
+            <label class="form-label" for="member-phone">会员手机号</label>
             <div class="input-group">
               <input class="form-control" id="member-phone" placeholder="13900000001">
-              <button class="btn btn-outline-secondary" type="button" data-action="search-member">Bind Member</button>
+              <button class="btn btn-outline-secondary" type="button" data-action="search-member">绑定会员</button>
             </div>
           </div>
           <div class="col-md-6">
-            <div class="member-chip" data-member-chip>No member bound.</div>
+            <div class="member-chip" data-member-chip>当前未绑定会员。</div>
           </div>
         </div>
 
@@ -86,17 +86,17 @@
           <table class="table align-middle">
             <thead>
               <tr>
-                <th>Item</th>
-                <th>Batch</th>
-                <th>Qty</th>
-                <th>Unit Price</th>
-                <th>Line Total</th>
+                <th>商品</th>
+                <th>批次</th>
+                <th>数量</th>
+                <th>单价</th>
+                <th>小计</th>
                 <th></th>
               </tr>
             </thead>
             <tbody data-cart-body>
               <tr>
-                <td class="text-muted py-4" colspan="6">The cart is empty.</td>
+                <td class="text-muted py-4" colspan="6">购物车为空。</td>
               </tr>
             </tbody>
           </table>
@@ -104,10 +104,10 @@
 
         <div class="pos-totals mt-4">
           <div>
-            <span class="text-muted d-block">Estimated Total</span>
+            <span class="text-muted d-block">预计金额</span>
             <strong class="fs-4" data-cart-total-large>0.00</strong>
           </div>
-          <button class="btn btn-primary btn-lg" type="button" data-action="checkout">Complete Checkout</button>
+          <button class="btn btn-primary btn-lg" type="button" data-action="checkout">提交结账</button>
         </div>
       </div>
     </div>

@@ -23,12 +23,12 @@ def validate_phone(_form, field) -> None:
     value = field.data or ""
     allowed = set("0123456789+-() ")
     if any(character not in allowed for character in value):
-        raise ValidationError("Phone numbers may only contain digits and basic separators.")
+        raise ValidationError("手机号只能包含数字和常见分隔符。")
 
 
 def validate_date_order(manufacture_date: date, expiry_date: date) -> None:
     if manufacture_date > expiry_date:
-        raise ValidationError("Manufacture date must not be later than expiry date.")
+        raise ValidationError("生产日期不能晚于到期日期。")
 
 
 class BaseAppForm(FlaskForm):
@@ -38,39 +38,39 @@ class BaseAppForm(FlaskForm):
 
 class LoginForm(BaseAppForm):
     account = StringField(
-        "Account", validators=[DataRequired(), Length(max=50)], filters=[strip_filter]
+        "账号", validators=[DataRequired(), Length(max=50)], filters=[strip_filter]
     )
-    password = PasswordField("Password", validators=[DataRequired(), Length(max=128)])
+    password = PasswordField("密码", validators=[DataRequired(), Length(max=128)])
 
 
 class StaffCreateForm(BaseAppForm):
     staff_id = StringField(
-        "Staff ID", validators=[DataRequired(), Length(max=32)], filters=[strip_filter]
+        "员工编号", validators=[DataRequired(), Length(max=32)], filters=[strip_filter]
     )
     staff_name = StringField(
-        "Staff Name", validators=[DataRequired(), Length(max=100)], filters=[strip_filter]
+        "员工姓名", validators=[DataRequired(), Length(max=100)], filters=[strip_filter]
     )
     account = StringField(
-        "Account", validators=[DataRequired(), Length(max=50)], filters=[strip_filter]
+        "账号", validators=[DataRequired(), Length(max=50)], filters=[strip_filter]
     )
-    password = PasswordField("Password", validators=[DataRequired(), Length(min=8, max=128)])
+    password = PasswordField("密码", validators=[DataRequired(), Length(min=8, max=128)])
     role = SelectField(
-        "Role",
+        "角色",
         choices=[(role.value, role.label) for role in StaffRole],
         coerce=int,
         validators=[DataRequired()],
     )
     employment_status = SelectField(
-        "Employment Status",
+        "在职状态",
         choices=[
-            (status.value, "Active" if status.value == 1 else "Inactive")
+            (status.value, "在职" if status.value == 1 else "离职")
             for status in EmploymentStatus
         ],
         coerce=int,
         validators=[DataRequired()],
     )
     staff_phone = TelField(
-        "Phone",
+        "电话",
         validators=[Optional(), Length(max=20), validate_phone],
         filters=[strip_filter],
     )
@@ -78,26 +78,26 @@ class StaffCreateForm(BaseAppForm):
 
 class StaffUpdateForm(BaseAppForm):
     staff_name = StringField(
-        "Staff Name", validators=[Optional(), Length(max=100)], filters=[strip_filter]
+        "员工姓名", validators=[Optional(), Length(max=100)], filters=[strip_filter]
     )
-    password = PasswordField("Password", validators=optional_password())
+    password = PasswordField("密码", validators=optional_password())
     role = SelectField(
-        "Role",
+        "角色",
         choices=[(role.value, role.label) for role in StaffRole],
         coerce=int,
         validators=[Optional()],
     )
     employment_status = SelectField(
-        "Employment Status",
+        "在职状态",
         choices=[
-            (status.value, "Active" if status.value == 1 else "Inactive")
+            (status.value, "在职" if status.value == 1 else "离职")
             for status in EmploymentStatus
         ],
         coerce=int,
         validators=[Optional()],
     )
     staff_phone = TelField(
-        "Phone",
+        "电话",
         validators=[Optional(), Length(max=20), validate_phone],
         filters=[strip_filter],
     )

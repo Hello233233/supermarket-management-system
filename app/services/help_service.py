@@ -9,25 +9,24 @@ from app.repositories.system_repository import SystemRepository
 
 DEFAULT_HELP: dict[str, dict[str, str]] = {
     "reports": {
-        "title": "Reporting and Analysis",
+        "title": "报表与分析",
         "content": (
-            "Use the reports area to review sales totals, inventory balances, export Excel files, "
-            "and confirm whether voided orders are excluded from effective sales."
+            "在报表区域查看销售汇总、库存余额、导出 Excel 文件，"
+            "并确认已作废订单是否已从有效销售口径中剔除。"
         ),
     },
     "promotions": {
-        "title": "Promotion Administration",
+        "title": "促销策略管理",
         "content": (
-            "Create time-bounded product, member-level, or order-threshold promotions. "
-            "Keep the execution order stable: product promotion, "
-            "member discount, then order reduction."
+            "可创建按时间生效的商品促销、会员等级促销或整单门槛促销。"
+            "请保持执行顺序稳定：商品促销、会员折扣、整单满减。"
         ),
     },
     "system": {
-        "title": "System Supervision",
+        "title": "系统监督",
         "content": (
-            "Use system supervision to filter audit logs, generate backup manifests, "
-            "and record restore drills for compliance tracking."
+            "可在系统监督中筛选审计日志、生成备份清单，"
+            "并登记恢复演练记录，满足留痕要求。"
         ),
     },
 }
@@ -35,58 +34,46 @@ DEFAULT_HELP: dict[str, dict[str, str]] = {
 ROLE_GUIDANCE: dict[StaffRole, dict[str, str]] = {
     StaffRole.ADMIN: {
         "reports": (
-            "Administrators can review every report, inspect logs, "
-            "and perform backup or restore drills."
+            "管理员可以查看所有报表、检查日志，并执行备份或恢复演练。"
         ),
         "promotions": (
-            "Administrators can create or adjust strategies "
-            "when finance needs operational help."
+            "当财务需要业务支持时，管理员可以创建或调整促销策略。"
         ),
         "system": (
-            "Administrators are the only role allowed to create "
-            "backups and record restores."
+            "只有管理员可以创建备份并登记恢复操作。"
         ),
     },
     StaffRole.FINANCE: {
         "reports": (
-            "Finance should use sales reports to validate net revenue "
-            "and confirm voided orders are excluded."
+            "财务应通过销售报表核对实收净额，并确认作废订单已被剔除。"
         ),
         "promotions": (
-            "Finance can manage strategy validity windows "
-            "and verify the resulting discount structure."
+            "财务可以维护促销策略的生效时间，并核对优惠结构是否正确。"
         ),
         "system": (
-            "Finance can audit logs and exported evidence "
-            "but cannot trigger backup or restore operations."
+            "财务可以审计日志和导出留痕资料，但不能触发备份或恢复。"
         ),
     },
     StaffRole.WAREHOUSE: {
         "reports": (
-            "Warehouse staff should focus on inventory reports, alerts, "
-            "and batch traceability before restocking."
+            "仓库人员在补货前应重点查看库存报表、预警和批次追溯。"
         ),
         "promotions": (
-            "Warehouse staff can review active promotions indirectly "
-            "through sell-through and near-expiry analysis."
+            "仓库人员可通过动销和临期分析间接了解当前生效促销。"
         ),
         "system": (
-            "Warehouse staff can reference help content "
-            "but do not have access to system supervision routes."
+            "仓库人员可以查看帮助内容，但不能访问系统监督路由。"
         ),
     },
     StaffRole.CASHIER: {
         "reports": (
-            "Cashiers can review promotion visibility through active promotions "
-            "and order outcomes, not finance reports."
+            "收银员可通过生效促销和订单结果了解优惠效果，而非财务报表。"
         ),
         "promotions": (
-            "Cashiers can only read active promotions "
-            "that affect checkout behavior."
+            "收银员只能查看会影响结账行为的当前促销。"
         ),
         "system": (
-            "Cashiers can access contextual help "
-            "but not administrative supervision features."
+            "收银员可以查看上下文帮助，但不能访问管理类监督功能。"
         ),
     },
 }
@@ -102,10 +89,9 @@ class HelpService:
         default = DEFAULT_HELP.get(
             normalized,
             {
-                "title": f"{normalized.title()} Help",
+                "title": f"{normalized.title()} 帮助",
                 "content": (
-                    "Contextual help for this module is available "
-                    "to authenticated staff."
+                    "已登录员工可以查看该模块的上下文帮助。"
                 ),
             },
         )
@@ -114,8 +100,7 @@ class HelpService:
         role_guidance = ROLE_GUIDANCE[role].get(
             normalized,
             (
-                f"{role.label} staff can access this help panel "
-                f"for the {normalized} module."
+                f"{role.label}可查看 {normalized} 模块的帮助面板。"
             ),
         )
         return {
@@ -123,5 +108,6 @@ class HelpService:
             "title": title,
             "content": content,
             "role": role.name.lower(),
+            "role_label": role.label,
             "roleGuidance": role_guidance,
         }

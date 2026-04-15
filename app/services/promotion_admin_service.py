@@ -28,9 +28,9 @@ class PromotionAdminService:
     def create_strategy(self, payload: Mapping[str, object], *, actor_id: str) -> PromotionStrategy:
         strategy_id = str(payload.get("strategy_id") or payload.get("strategyId") or "").strip()
         if not strategy_id:
-            raise ValidationError("Strategy ID is required.")
+            raise ValidationError("策略编号不能为空。")
         if self.promotions.get_by_id(strategy_id) is not None:
-            raise ConflictError(f"Promotion strategy '{strategy_id}' already exists.")
+            raise ConflictError(f"促销策略 {strategy_id} 已存在。")
 
         strategy = PromotionStrategy(strategy_id=strategy_id)
         self._apply_payload(strategy, payload, require_full_payload=True)
@@ -40,7 +40,7 @@ class PromotionAdminService:
             uow.audit_logs.record(
                 actor_id=actor_id,
                 operation_type="promotion.create",
-                message=f"Created promotion {strategy.strategy_id}",
+                message=f"已创建促销策略 {strategy.strategy_id}",
                 metadata={
                     "strategy_id": strategy.strategy_id,
                     "discount_type": strategy.discount_type,
@@ -60,12 +60,12 @@ class PromotionAdminService:
         with UnitOfWork.from_session(self.session) as uow:
             strategy = uow.promotions.get_by_id(strategy_id)
             if strategy is None:
-                raise NotFoundError(f"Promotion strategy '{strategy_id}' was not found.")
+                raise NotFoundError(f"未找到促销策略 {strategy_id}。")
             self._apply_payload(strategy, payload, require_full_payload=False)
             uow.audit_logs.record(
                 actor_id=actor_id,
                 operation_type="promotion.update",
-                message=f"Updated promotion {strategy.strategy_id}",
+                message=f"已更新促销策略 {strategy.strategy_id}",
                 metadata={
                     "strategy_id": strategy.strategy_id,
                     "discount_type": strategy.discount_type,
@@ -85,18 +85,18 @@ class PromotionAdminService:
         if require_full_payload or "strategy_name" in payload or "strategyName" in payload:
             strategy.strategy_name = self._text(
                 payload.get("strategy_name") or payload.get("strategyName"),
-                field_name="Strategy name",
+                field_name="策略名称",
             )
 
         if require_full_payload or "discount_type" in payload or "discountType" in payload:
             raw_discount_type = self._text(
                 payload.get("discount_type") or payload.get("discountType"),
-                field_name="Discount type",
+                field_name="优惠类型",
             ).lower()
             try:
                 strategy.discount_type = PromotionType(raw_discount_type).value
             except ValueError as exc:
-                raise ValidationError("Discount type is invalid.") from exc
+                raise ValidationError("优惠类型不正确。") from exc
 
         if require_full_payload or "discount_value" in payload or "discountValue" in payload:
             strategy.discount_value = self._optional_decimal(
@@ -120,17 +120,17 @@ class PromotionAdminService:
                 str(payload.get("product_id") or payload.get("productId") or "").strip() or None
             )
             if product_id is not None and self.products.get_by_id(product_id) is None:
-                raise NotFoundError(f"Product '{product_id}' was not found.")
+                raise NotFoundError(f"未找到商品 {product_id}。")
             strategy.product_id = product_id
         if require_full_payload or "start_time" in payload or "startTime" in payload:
             strategy.start_time = self._datetime(
                 payload.get("start_time") or payload.get("startTime"),
-                field_name="Start time",
+                field_name="开始时间",
             )
         if require_full_payload or "end_time" in payload or "endTime" in payload:
             strategy.end_time = self._datetime(
                 payload.get("end_time") or payload.get("endTime"),
-                field_name="End time",
+                field_name="结束时间",
             )
         if require_full_payload or "status" in payload:
             strategy.status = self._status(payload.get("status", RecordStatus.ACTIVE.value))
@@ -140,41 +140,41 @@ class PromotionAdminService:
     @staticmethod
     def _validate(strategy: PromotionStrategy) -> None:
         if not strategy.strategy_name:
-            raise ValidationError("Strategy name is required.")
+            raise ValidationError("策略名称不能为空。")
         if strategy.start_time > strategy.end_time:
-            raise ValidationError("Start time must be earlier than end time.")
+            raise ValidationError("开始时间必须早于结束时间。")
         if (
             strategy.product_id is None
             and strategy.member_level_req is None
             and strategy.threshold_amount is None
         ):
             raise ValidationError(
-                "Promotion must target a product, a member level, or an order threshold."
+                "促销策略必须至少指定商品、会员等级或整单门槛中的一种。"
             )
         if strategy.discount_type in {
             PromotionType.DISCOUNT.value,
             PromotionType.REDUCTION.value,
             PromotionType.BOGO.value,
         } and strategy.discount_value in (None, Decimal("0")):
-            raise ValidationError("Discount value is required for this promotion type.")
+            raise ValidationError("当前优惠类型必须填写优惠值。")
         if (
             strategy.discount_type == PromotionType.DISCOUNT.value
             and strategy.discount_value is not None
             and (strategy.discount_value <= 0 or strategy.discount_value > 1)
         ):
-            raise ValidationError("Percentage discount must be between 0 and 1.")
+            raise ValidationError("折扣值必须在 0 到 1 之间。")
         if (
             strategy.discount_type in {PromotionType.REDUCTION.value, PromotionType.BOGO.value}
             and strategy.discount_value is not None
             and strategy.discount_value <= 0
         ):
-            raise ValidationError("Discount value must be greater than zero.")
+            raise ValidationError("优惠值必须大于 0。")
 
     @staticmethod
     def _text(raw: object, *, field_name: str) -> str:
         value = str(raw or "").strip()
         if not value:
-            raise ValidationError(f"{field_name} is required.")
+            raise ValidationError(f"{field_name}不能为空。")
         return value
 
     @staticmethod
@@ -184,23 +184,23 @@ class PromotionAdminService:
         try:
             return Decimal(str(raw))
         except Exception as exc:  # pragma: no cover
-            raise ValidationError("Decimal field is invalid.") from exc
+            raise ValidationError("数值字段格式不正确。") from exc
 
     @staticmethod
     def _datetime(raw: object, *, field_name: str) -> datetime:
         if raw in (None, ""):
-            raise ValidationError(f"{field_name} is required.")
+            raise ValidationError(f"{field_name}不能为空。")
         try:
             return datetime.fromisoformat(str(raw))
         except ValueError as exc:
-            raise ValidationError(f"{field_name} is invalid.") from exc
+            raise ValidationError(f"{field_name}格式不正确。") from exc
 
     @staticmethod
     def _status(raw: object) -> int:
         try:
             parsed = int(raw)
         except (TypeError, ValueError) as exc:
-            raise ValidationError("Promotion status is invalid.") from exc
+            raise ValidationError("促销状态不正确。") from exc
         if parsed not in {int(RecordStatus.INACTIVE), int(RecordStatus.ACTIVE)}:
-            raise ValidationError("Promotion status is invalid.")
+            raise ValidationError("促销状态不正确。")
         return parsed

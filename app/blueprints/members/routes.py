@@ -40,20 +40,20 @@ def list_members():
     members = MemberService(get_session()).list_members()
     if request.is_json or "application/json" in request.headers.get("Accept", ""):
         return jsonify({"members": [_member_to_dict(item) for item in members]})
-    return render_template("members/list.html", page_title="Members", members=members)
+    return render_template("members/list.html", page_title="会员管理", members=members)
 
 
 @members_bp.get("/members/new")
 @roles_required(StaffRole.ADMIN, StaffRole.CASHIER)
 def new_member():
-    return render_template("members/form.html", page_title="Create Member", member=None)
+    return render_template("members/form.html", page_title="新增会员", member=None)
 
 
 @members_bp.get("/members/<member_id>/edit")
 @roles_required(StaffRole.ADMIN, StaffRole.CASHIER)
 def edit_member(member_id: str):
     member = MemberService(get_session()).get_member(member_id)
-    return render_template("members/form.html", page_title="Edit Member", member=member)
+    return render_template("members/form.html", page_title="编辑会员", member=member)
 
 
 @members_bp.get("/api/members/search")
@@ -61,7 +61,7 @@ def edit_member(member_id: str):
 def search_member():
     phone = str(request.args.get("phone", "")).strip()
     if not phone:
-        raise ValidationError("Phone number is required.")
+        raise ValidationError("请输入会员手机号。")
     member = MemberService(get_session()).find_by_phone(phone)
     return jsonify(_member_to_dict(member))
 
@@ -74,7 +74,7 @@ def create_member():
     )
     if request.is_json:
         return jsonify({"memberId": member.member_id, "status": "created"}), 201
-    flash(f"Created member {member.member_id}.", "success")
+    flash(f"已创建会员 {member.member_id}。", "success")
     return redirect(url_for("members.list_members"))
 
 
@@ -88,11 +88,11 @@ def update_member(member_id: str):
         service.delete_member(member_id, actor_id=g.current_staff.staff_id)
         if request.is_json or request.method == "DELETE":
             return jsonify({"memberId": member_id, "status": "deleted"})
-        flash(f"Deleted member {member_id}.", "success")
+        flash(f"已删除会员 {member_id}。", "success")
         return redirect(url_for("members.list_members"))
 
     member = service.update_member(member_id, payload, actor_id=g.current_staff.staff_id)
     if request.is_json or request.method == "PATCH":
         return jsonify({"memberId": member.member_id, "status": "updated"})
-    flash(f"Updated member {member.member_id}.", "success")
+    flash(f"已更新会员 {member.member_id}。", "success")
     return redirect(url_for("members.list_members"))

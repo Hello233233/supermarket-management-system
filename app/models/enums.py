@@ -14,10 +14,10 @@ class StaffRole(IntEnum):
     @property
     def label(self) -> str:
         return {
-            StaffRole.ADMIN: "Administrator",
-            StaffRole.CASHIER: "Cashier",
-            StaffRole.WAREHOUSE: "Warehouse",
-            StaffRole.FINANCE: "Finance",
+            StaffRole.ADMIN: "管理员",
+            StaffRole.CASHIER: "收银员",
+            StaffRole.WAREHOUSE: "仓库员",
+            StaffRole.FINANCE: "财务",
         }[self]
 
 
@@ -54,10 +54,10 @@ class OrderStatus(IntEnum):
     @property
     def label(self) -> str:
         return {
-            OrderStatus.COMPLETED: "Completed",
-            OrderStatus.PENDING_VOID: "Pending Void Review",
-            OrderStatus.VOIDED: "Voided",
-            OrderStatus.VOID_REJECTED: "Void Rejected",
+            OrderStatus.COMPLETED: "已完成",
+            OrderStatus.PENDING_VOID: "待作废审批",
+            OrderStatus.VOIDED: "已作废",
+            OrderStatus.VOID_REJECTED: "审批驳回",
         }[self]
 
 

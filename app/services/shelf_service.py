@@ -20,11 +20,11 @@ class ShelfService:
         quantity = payload.get("quantity")
         location = str(payload.get("location", "")).strip()
         if not batch_id:
-            raise ValidationError("Batch ID is required.")
+            raise ValidationError("批次号不能为空。")
         if quantity in (None, ""):
-            raise ValidationError("Quantity is required.")
+            raise ValidationError("数量不能为空。")
         if not location:
-            raise ValidationError("Shelf location is required.")
+            raise ValidationError("货架位置不能为空。")
 
         with UnitOfWork.from_session(self.session) as uow:
             stock = StockService(uow)
@@ -47,9 +47,9 @@ class ShelfService:
         batch_id = str(payload.get("batch_id", "")).strip()
         location = str(payload.get("location", "")).strip()
         if not batch_id:
-            raise ValidationError("Batch ID is required.")
+            raise ValidationError("批次号不能为空。")
         if not location:
-            raise ValidationError("Shelf location is required.")
+            raise ValidationError("货架位置不能为空。")
 
         with UnitOfWork.from_session(self.session) as uow:
             stock = StockService(uow)
@@ -66,9 +66,9 @@ class ShelfService:
         quantity = payload.get("quantity")
         reason = str(payload.get("reason", "")).strip()
         if not batch_id:
-            raise ValidationError("Batch ID is required.")
+            raise ValidationError("批次号不能为空。")
         if quantity in (None, ""):
-            raise ValidationError("Quantity is required.")
+            raise ValidationError("数量不能为空。")
 
         with UnitOfWork.from_session(self.session) as uow:
             stock = StockService(uow)
@@ -82,7 +82,7 @@ class ShelfService:
                 uow.audit_logs.record(
                     actor_id=actor_id,
                     operation_type="inventory.shelf_remove_reason",
-                    message=f"Shelf remove reason for {batch_id}",
+                    message=f"批次 {batch_id} 的下架原因",
                     metadata={"batch_id": batch_id, "reason": reason},
                 )
             batch = uow.product_batches.get_by_id(batch_id)
