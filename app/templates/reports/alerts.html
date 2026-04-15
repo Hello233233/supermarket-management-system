@@ -18,7 +18,11 @@
     <tbody>
       {% for alert in alerts %}
       <tr>
-        <td>{{ alert.batchId }}</td>
+        <td>
+          <a class="text-decoration-none" href="{{ url_for('reports.traceability', batch_id=alert.batchId) }}">
+            {{ alert.batchId }}
+          </a>
+        </td>
         <td>{{ alert.productName }}</td>
         <td>{{ alert.category }}</td>
         <td>{{ alert.severity }}</td>

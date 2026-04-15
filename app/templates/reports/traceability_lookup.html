@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8 col-xl-6">
+    <div class="card shadow-sm border-0">
+      <div class="card-body p-4">
+        <h1 class="h3 mb-2">Traceability Lookup</h1>
+        <p class="text-muted mb-4">
+          Enter a batch ID to inspect inbound, shelf movement, sales, scrap, and rollback history.
+        </p>
+        <form method="get">
+          <div class="mb-3">
+            <label class="form-label" for="batch_id">Batch ID</label>
+            <input
+              class="form-control form-control-lg"
+              id="batch_id"
+              name="batch_id"
+              placeholder="e.g. B001"
+              autofocus
+            >
+          </div>
+          <button class="btn btn-primary" type="submit">Open Traceability</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

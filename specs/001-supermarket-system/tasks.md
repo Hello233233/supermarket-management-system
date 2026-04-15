@@ -362,25 +362,25 @@
 
 **Purpose**: 收敛跨故事质量、性能与验收资产，使实现阶段更容易稳定交付。
 
-- [ ] T046 [P] Add unit tests for promotion ordering, order-state transitions, and stock rollback guards in `tests/unit/test_promotion_engine.py`, `tests/unit/test_order_state_machine.py`, `tests/unit/test_stock_service.py`
+- [X] T046 [P] Add unit tests for promotion ordering, order-state transitions, and stock rollback guards in `tests/unit/test_promotion_engine.py`, `tests/unit/test_order_state_machine.py`, `tests/unit/test_stock_service.py`
   模块: `Polish / Unit Tests`
   输入依赖: `T028`, `T031`, `T036`, `T037`
   输出产物: 关键领域规则单元测试
   验收标准: 单元测试覆盖促销顺序、状态机非法迁移、整单作废限制、库存回滚到原始 `BatchID` 等高风险规则。
 
-- [ ] T047 [P] Add performance index and query-tuning script in `sql/003_performance_indexes.sql`
+- [X] T047 [P] Add performance index and query-tuning script in `sql/003_performance_indexes.sql`
   模块: `Polish / Performance`
   输入依赖: `T004`, `T005`, `T034`, `T041`, `T042`, `T043`, `T044`
   输出产物: 关键查询索引与调优脚本
   验收标准: 为订单筛选、`BatchID` 查询、预警视图、日志筛选和导出路径补充必要索引，满足 `plan.md` 中常规查询 2 秒内返回的目标。
 
-- [ ] T048 [P] Write operations guide in `docs/operations.md`
+- [X] T048 [P] Write operations guide in `docs/operations.md`
   模块: `Polish / Operations`
   输入依赖: `T044`, `specs/001-supermarket-system/plan.md`
   输出产物: 运维操作文档
   验收标准: 文档明确软删除/停用策略、备份恢复注意事项、事务一致性约束和作废非退款边界，供开发与验收统一口径。
 
-- [ ] T049 [P] Update validation assets in `specs/001-supermarket-system/quickstart.md` and `docs/verification-checklist.md`
+- [X] T049 [P] Update validation assets in `specs/001-supermarket-system/quickstart.md` and `docs/verification-checklist.md`
   模块: `Polish / Validation`
   输入依赖: `T018`, `T019`, `T025`, `T026`, `T032`, `T033`, `T038`, `T039`
   输出产物: 细化后的 quickstart 与验收证据清单

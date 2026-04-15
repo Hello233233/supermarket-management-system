@@ -7,8 +7,9 @@ from collections.abc import Mapping
 from sqlalchemy.orm import Session
 
 from app.models.enums import OrderStatus
+from app.services.order_state_machine import ensure_transition
 from app.services.unit_of_work import UnitOfWork
-from app.utils.errors import ConflictError, NotFoundError, ValidationError
+from app.utils.errors import NotFoundError, ValidationError
 
 PARTIAL_VOID_KEYS = {"order_detail_id", "orderDetailId", "batch_id", "batchId", "quantity", "items"}
 
@@ -27,8 +28,11 @@ class VoidRequestService:
             order = uow.orders.get_by_id(order_id)
             if order is None:
                 raise NotFoundError(f"Order '{order_id}' was not found.")
-            if order.order_status != int(OrderStatus.COMPLETED):
-                raise ConflictError("Only completed orders can be submitted for void review.")
+            ensure_transition(
+                order.order_status,
+                OrderStatus.PENDING_VOID,
+                failure_message="Only completed orders can be submitted for void review.",
+            )
 
             order.order_status = int(OrderStatus.PENDING_VOID)
             uow.audit_logs.record(

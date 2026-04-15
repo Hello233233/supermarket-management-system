@@ -8,11 +8,12 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.models.enums import OrderStatus
+from app.services.order_state_machine import ensure_transition
 from app.services.points_service import PointsService
 from app.services.stock_service import StockService
 from app.services.unit_of_work import UnitOfWork
 from app.services.void_request_service import PARTIAL_VOID_KEYS
-from app.utils.errors import ConflictError, NotFoundError, ValidationError
+from app.utils.errors import NotFoundError, ValidationError
 
 
 class VoidApprovalService:
@@ -29,8 +30,11 @@ class VoidApprovalService:
             order = uow.orders.get_by_id(order_id)
             if order is None:
                 raise NotFoundError(f"Order '{order_id}' was not found.")
-            if order.order_status != int(OrderStatus.PENDING_VOID):
-                raise ConflictError("Only orders pending void review can be approved.")
+            ensure_transition(
+                order.order_status,
+                OrderStatus.VOIDED,
+                failure_message="Only orders pending void review can be approved.",
+            )
 
             stock = StockService(uow)
             restored_batches: list[dict[str, str]] = []

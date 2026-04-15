@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.models.enums import OrderStatus
 from app.models.order import Order
 from app.repositories.order_repository import OrderRepository
+from app.services.order_state_machine import can_request_void, can_review_void
 from app.utils.errors import NotFoundError, ValidationError
 
 
@@ -58,11 +59,11 @@ class SalesQueryService:
 
     @staticmethod
     def can_request_void(order: Order) -> bool:
-        return order.order_status == int(OrderStatus.COMPLETED)
+        return can_request_void(order.order_status)
 
     @staticmethod
     def can_review_void(order: Order) -> bool:
-        return order.order_status == int(OrderStatus.PENDING_VOID)
+        return can_review_void(order.order_status)
 
     @staticmethod
     def _parse_status(raw_value: object) -> int | None:

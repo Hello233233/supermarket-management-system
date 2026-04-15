@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 """
 Manual SQL Server connection probe.
 
@@ -11,12 +9,13 @@ up automatically. Edit the values below when you want to try different SQL
 Server connection styles by hand.
 """
 
+from __future__ import annotations
+
+import os
 from pathlib import Path
 
 import pyodbc
 from dotenv import load_dotenv
-import os
-
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ENV_FILE = PROJECT_ROOT / ".env"

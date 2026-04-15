@@ -7,9 +7,10 @@ from collections.abc import Mapping
 from sqlalchemy.orm import Session
 
 from app.models.enums import OrderStatus
+from app.services.order_state_machine import ensure_transition
 from app.services.unit_of_work import UnitOfWork
 from app.services.void_request_service import PARTIAL_VOID_KEYS
-from app.utils.errors import ConflictError, NotFoundError, ValidationError
+from app.utils.errors import NotFoundError, ValidationError
 
 
 class VoidRejectionService:
@@ -26,8 +27,11 @@ class VoidRejectionService:
             order = uow.orders.get_by_id(order_id)
             if order is None:
                 raise NotFoundError(f"Order '{order_id}' was not found.")
-            if order.order_status != int(OrderStatus.PENDING_VOID):
-                raise ConflictError("Only orders pending void review can be rejected.")
+            ensure_transition(
+                order.order_status,
+                OrderStatus.VOID_REJECTED,
+                failure_message="Only orders pending void review can be rejected.",
+            )
 
             order.order_status = int(OrderStatus.VOID_REJECTED)
             uow.audit_logs.record(

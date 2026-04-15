@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flask import Flask, g, redirect, render_template, session, url_for
+from flask import Flask, g, redirect, render_template, request, session, url_for
 
 from app.blueprints.auth.routes import auth_bp
 from app.blueprints.help.routes import help_bp
@@ -18,9 +18,16 @@ from app.blueprints.sales.routes import sales_bp
 from app.blueprints.staff.routes import staff_bp
 from app.blueprints.suppliers.routes import suppliers_bp
 from app.blueprints.system.routes import system_bp
+from app.models.enums import StaffRole
 from app.repositories.staff_repository import StaffRepository
 from app.utils.db import close_session, get_session, init_db
 from app.utils.errors import register_error_handlers
+from app.utils.navigation import (
+    build_dashboard_sections,
+    build_navigation,
+    get_workspace,
+    resolve_role,
+)
 
 
 def create_app(config_overrides: dict | None = None) -> Flask:
@@ -54,8 +61,6 @@ def create_app(config_overrides: dict | None = None) -> Flask:
     @app.get("/")
     def index():
         if session.get("staff_id"):
-            if g.current_staff and int(g.current_staff.staff_auth) == 0:
-                return redirect(url_for("staff.list_staff"))
             return redirect(url_for("dashboard"))
         return redirect(url_for("auth.login"))
 
@@ -63,9 +68,27 @@ def create_app(config_overrides: dict | None = None) -> Flask:
     def dashboard():
         if not session.get("staff_id"):
             return redirect(url_for("auth.login"))
-        if g.current_staff and int(g.current_staff.staff_auth) == 0:
-            return redirect(url_for("staff.list_staff"))
+        if g.current_staff is None:
+            session.clear()
+            return redirect(url_for("auth.login"))
         return render_template("dashboard.html", page_title="Dashboard")
+
+    @app.context_processor
+    def inject_navigation():
+        current_staff = getattr(g, "current_staff", None)
+        current_role = resolve_role(current_staff)
+        if current_role is None:
+            return {}
+        return {
+            "StaffRole": StaffRole,
+            "current_role": current_role,
+            "navigation_sections": build_navigation(
+                current_role,
+                active_endpoint=request.endpoint,
+            ),
+            "dashboard_sections": build_dashboard_sections(current_role),
+            "workspace": get_workspace(current_role),
+        }
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(staff_bp)

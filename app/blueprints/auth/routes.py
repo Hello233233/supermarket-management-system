@@ -44,8 +44,6 @@ def login():
             }
         )
     flash("Signed in successfully.", "success")
-    if int(staff.staff_auth) == 0:
-        return redirect(url_for("staff.list_staff"))
     return redirect(url_for("dashboard"))
 
 

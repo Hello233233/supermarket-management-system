@@ -1,12 +1,26 @@
 {% extends "base.html" %}
 
 {% block content %}
+{% set can_manage_suppliers = current_role == StaffRole.ADMIN %}
 <div class="d-flex justify-content-between align-items-center mb-4">
   <div>
-    <h1 class="h3 mb-1">Suppliers</h1>
-    <p class="text-muted mb-0">Maintain supplier master data with disable-only controls.</p>
+    <div class="d-flex align-items-center gap-2">
+      <h1 class="h3 mb-1">Suppliers</h1>
+      {% if not can_manage_suppliers %}
+      <span class="badge text-bg-secondary">Read only</span>
+      {% endif %}
+    </div>
+    <p class="text-muted mb-0">
+      {% if can_manage_suppliers %}
+      Maintain supplier master data with disable-only controls.
+      {% else %}
+      Review supplier master data and active status used by inventory and finance workflows.
+      {% endif %}
+    </p>
   </div>
+  {% if can_manage_suppliers %}
   <a class="btn btn-primary" href="{{ url_for('suppliers.new_supplier') }}">New Supplier</a>
+  {% endif %}
 </div>
 
 <div class="card shadow-sm">
@@ -20,7 +34,9 @@
           <th>Phone</th>
           <th>Status</th>
           <th>Address</th>
+          {% if can_manage_suppliers %}
           <th class="text-end">Actions</th>
+          {% endif %}
         </tr>
       </thead>
       <tbody>
@@ -38,15 +54,17 @@
             {% endif %}
           </td>
           <td>{{ supplier.address or "-" }}</td>
+          {% if can_manage_suppliers %}
           <td class="text-end">
             <a class="btn btn-sm btn-outline-primary" href="{{ url_for('suppliers.edit_supplier', supplier_id=supplier.supplier_id) }}">
               Edit
             </a>
           </td>
+          {% endif %}
         </tr>
         {% else %}
         <tr>
-          <td colspan="7" class="text-center text-muted py-4">No suppliers found.</td>
+          <td colspan="{{ 7 if can_manage_suppliers else 6 }}" class="text-center text-muted py-4">No suppliers found.</td>
         </tr>
         {% endfor %}
       </tbody>

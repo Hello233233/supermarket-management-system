@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flask import Blueprint, jsonify, render_template, request, send_file
+from flask import Blueprint, jsonify, redirect, render_template, request, send_file, url_for
 
 from app.models.enums import StaffRole
 from app.policies.rbac import roles_required
@@ -40,6 +40,18 @@ def traceability(batch_id: str):
         "reports/traceability.html",
         page_title=f"Traceability {batch_id}",
         **payload,
+    )
+
+
+@reports_bp.get("/traceability")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE, StaffRole.FINANCE)
+def traceability_lookup():
+    batch_id = str(request.args.get("batch_id") or request.args.get("batchId") or "").strip()
+    if batch_id:
+        return redirect(url_for("reports.traceability", batch_id=batch_id))
+    return render_template(
+        "reports/traceability_lookup.html",
+        page_title="Traceability Lookup",
     )
 
 

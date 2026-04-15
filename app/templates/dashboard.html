@@ -1,12 +1,50 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="card shadow-sm">
-  <div class="card-body p-4">
-    <h1 class="h4 mb-2">Dashboard</h1>
-    <p class="text-muted mb-0">
-      Foundation modules are available. Additional role-specific workflows will appear as later phases are implemented.
-    </p>
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body p-4">
+        <span class="badge text-bg-primary-subtle text-primary mb-3">{{ g.current_staff.role_label }}</span>
+        <h1 class="h3 mb-2">{{ workspace.title }}</h1>
+        <p class="text-muted mb-0">{{ workspace.summary }}</p>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body p-4">
+        <h2 class="h5 mb-3">What You Can Do</h2>
+        <ul class="mb-0 workspace-capability">
+          {% for capability in workspace.capabilities %}
+          <li class="mb-2">{{ capability }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
   </div>
 </div>
+
+{% for section in dashboard_sections %}
+<section class="mb-4">
+  <div class="mb-3">
+    <h2 class="h5 mb-1">{{ section["title"] }}</h2>
+    <p class="text-muted mb-0">Pages available to your current role in this area.</p>
+  </div>
+  <div class="row g-3">
+    {% for item in section["items"] %}
+    <div class="col-md-6 col-xl-4">
+      <div class="card shadow-sm border-0 h-100 nav-shortcut-card">
+        <div class="card-body d-flex flex-column">
+          <h3 class="h5 mb-2">{{ item["label"] }}</h3>
+          <p class="text-muted mb-3">{{ item["description"] }}</p>
+          <p class="small text-secondary mb-4">{{ item["role_hint"] }}</p>
+          <a class="btn btn-outline-primary mt-auto" href="{{ item["href"] }}">Open {{ item["label"] }}</a>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
 {% endblock %}

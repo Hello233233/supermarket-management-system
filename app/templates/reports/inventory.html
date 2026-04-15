@@ -19,7 +19,11 @@
     <tbody>
       {% for batch in batches %}
       <tr>
-        <td>{{ batch.batchId }}</td>
+        <td>
+          <a class="text-decoration-none" href="{{ url_for('reports.traceability', batch_id=batch.batchId) }}">
+            {{ batch.batchId }}
+          </a>
+        </td>
         <td>{{ batch.productName }}</td>
         <td>{{ batch.supplierName }}</td>
         <td>{{ batch.warehouseStock }}</td>
