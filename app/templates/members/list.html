@@ -1,5 +1,68 @@
 {% extends "base.html" %}
 
+{% block extra_head %}
+<style>
+  .member-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1rem;
+    align-items: center;
+  }
+
+  .member-toolbar__search {
+    min-width: 0;
+  }
+
+  .member-toolbar__search .form-control {
+    font-size: 1.2rem;
+  }
+
+  .member-toolbar__action {
+    flex-shrink: 0;
+  }
+
+  .member-pagination {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .member-pagination__center {
+    justify-self: center;
+  }
+
+  .member-pagination__right {
+    justify-self: end;
+  }
+
+  @media (max-width: 992px) {
+    .member-toolbar {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.75rem;
+    }
+
+    .member-toolbar__search .form-control {
+      font-size: 1rem;
+    }
+  }
+
+  @media (max-width: 576px) {
+    .member-toolbar {
+      grid-template-columns: 1fr;
+    }
+
+    .member-toolbar__action .btn {
+      width: 100%;
+    }
+
+    .member-toolbar__search .form-control {
+      font-size: 0.95rem;
+    }
+  }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
   <div>
@@ -7,6 +70,29 @@
     <p class="text-muted mb-0">维护会员资料，并遵循“有订单历史不可删除”的规则。</p>
   </div>
   <a class="btn btn-primary" href="{{ url_for('members.new_member') }}">新增会员</a>
+</div>
+
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-body">
+    <div class="text-muted small mb-3">当前共 {{ total }} 条会员记录，每页 20 条。</div>
+    <form method="get" class="member-toolbar">
+      <div class="member-toolbar__search">
+        <label class="visually-hidden" for="member-search">搜索会员</label>
+        <input
+          class="form-control form-control-lg"
+          id="member-search"
+          name="q"
+          type="search"
+          value="{{ filters.query }}"
+          placeholder="搜索会员编号、姓名或手机号，支持空格分词"
+        >
+      </div>
+      <div class="member-toolbar__action">
+        <button class="btn btn-primary" type="submit">搜索</button>
+      </div>
+      <input type="hidden" name="page" value="1">
+    </form>
+  </div>
 </div>
 
 <div class="card shadow-sm">
@@ -41,6 +127,30 @@
         {% endfor %}
       </tbody>
     </table>
+  </div>
+</div>
+
+<div class="member-pagination mt-3">
+  <div>
+    <a
+      class="btn btn-outline-secondary {% if not has_previous %}disabled{% endif %}"
+      href="{% if has_previous %}{{ url_for('members.list_members', q=filters.query, page=filters.page - 1) }}{% else %}#{% endif %}"
+      {% if not has_previous %}aria-disabled="true"{% endif %}
+    >
+      上一页
+    </a>
+  </div>
+  <div class="text-muted small member-pagination__center">
+    第 {{ filters.page }} / {{ total_pages }} 页
+  </div>
+  <div class="member-pagination__right">
+    <a
+      class="btn btn-outline-secondary {% if not has_next %}disabled{% endif %}"
+      href="{% if has_next %}{{ url_for('members.list_members', q=filters.query, page=filters.page + 1) }}{% else %}#{% endif %}"
+      {% if not has_next %}aria-disabled="true"{% endif %}
+    >
+      下一页
+    </a>
   </div>
 </div>
 {% endblock %}

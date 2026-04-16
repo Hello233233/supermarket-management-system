@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from datetime import date, datetime, time
+from math import ceil
 from pathlib import Path
 
 from flask import current_app
@@ -78,19 +79,44 @@ class SystemService:
         staff_id = str(payload.get("staff_id") or payload.get("staffId") or "").strip() or None
         start = self._parse_datetime(payload.get("start"), field_name="start", is_end=False)
         end = self._parse_datetime(payload.get("end"), field_name="end", is_end=True)
-        logs = self.system.list_logs(
+        page = self._parse_positive_int(payload.get("page"), default=1)
+        page_size = 60
+
+        logs, total = self.system.list_logs(
             operation_type=operation_type,
             staff_id=staff_id,
             start=start,
             end=end,
+            page=page,
+            page_size=page_size,
         )
+        total_pages = max(1, ceil(total / page_size)) if total else 1
+
+        if total and page > total_pages:
+            page = total_pages
+            logs, total = self.system.list_logs(
+                operation_type=operation_type,
+                staff_id=staff_id,
+                start=start,
+                end=end,
+                page=page,
+                page_size=page_size,
+            )
+            total_pages = max(1, ceil(total / page_size)) if total else 1
+
         return {
             "filters": {
                 "operationType": operation_type,
                 "staffId": staff_id,
                 "start": start.isoformat() if start else None,
                 "end": end.isoformat() if end else None,
+                "page": page,
+                "pageSize": page_size,
             },
+            "total": total,
+            "totalPages": total_pages,
+            "hasPrevious": page > 1,
+            "hasNext": page < total_pages,
             "logs": [self._serialize_log(log) for log in logs],
         }
 
@@ -196,3 +222,15 @@ class SystemService:
             label = field_labels.get(field_name, field_name)
             raise ValidationError(f"{label}格式不正确。") from exc
         return datetime.combine(parsed_date, time.max if is_end else time.min)
+
+    @staticmethod
+    def _parse_positive_int(raw_value: object, *, default: int) -> int:
+        if raw_value in (None, ""):
+            return default
+        try:
+            parsed = int(raw_value)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError("分页参数不正确。") from exc
+        if parsed < 1:
+            raise ValidationError("分页参数不正确。")
+        return parsed

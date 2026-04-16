@@ -1,5 +1,99 @@
 {% extends "base.html" %}
 
+{% block extra_head %}
+<style>
+  .supplier-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1rem;
+    align-items: center;
+  }
+
+  .supplier-toolbar__search {
+    min-width: 0;
+  }
+
+  .supplier-toolbar__search .form-control {
+    font-size: 1.2rem;
+  }
+
+  .supplier-toolbar__switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid #dfe3e8;
+    border-radius: 0.75rem;
+    background: #f8f9fb;
+    white-space: nowrap;
+  }
+
+  .supplier-toolbar__switch .form-check {
+    margin: 0;
+    min-height: 0;
+    padding-left: 0;
+  }
+
+  .supplier-toolbar__switch .form-check-input {
+    width: 2.6rem;
+    height: 1.35rem;
+    margin: 0;
+    cursor: pointer;
+  }
+
+  .supplier-toolbar__switch-label {
+    font-weight: 600;
+    color: #198754;
+  }
+
+  .supplier-toolbar__switch-label.is-inactive {
+    color: #6c757d;
+  }
+
+  .supplier-pagination {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .supplier-pagination__center {
+    justify-self: center;
+  }
+
+  .supplier-pagination__right {
+    justify-self: end;
+  }
+
+  @media (max-width: 1200px) {
+    .supplier-toolbar__switch {
+      justify-content: space-between;
+      width: auto;
+      min-width: 12rem;
+    }
+
+    .supplier-toolbar__search .form-control {
+      font-size: 1rem;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .supplier-toolbar {
+      grid-template-columns: 1fr;
+    }
+
+    .supplier-toolbar__switch {
+      justify-content: space-between;
+      width: 100%;
+    }
+
+    .supplier-toolbar__search .form-control {
+      font-size: 0.95rem;
+    }
+  }
+</style>
+{% endblock %}
+
 {% block content %}
 {% set can_manage_suppliers = current_role == StaffRole.ADMIN %}
 <div class="d-flex justify-content-between align-items-center mb-4">
@@ -21,6 +115,42 @@
   {% if can_manage_suppliers %}
   <a class="btn btn-primary" href="{{ url_for('suppliers.new_supplier') }}">新增供应商</a>
   {% endif %}
+</div>
+
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-body">
+    <div class="text-muted small mb-3">当前共 {{ total }} 条供应商记录，每页 20 条。</div>
+    <form method="get" class="supplier-toolbar">
+      <div class="supplier-toolbar__search">
+        <label class="visually-hidden" for="supplier-search">搜索供应商</label>
+        <input
+          class="form-control form-control-lg"
+          id="supplier-search"
+          name="q"
+          type="search"
+          value="{{ filters.query }}"
+          placeholder="搜索编号、公司名称、联系人或联系电话，支持空格分词"
+        >
+      </div>
+      <label class="supplier-toolbar__switch" for="active_only">
+        <span class="supplier-toolbar__switch-label {% if not filters.active_only %}is-inactive{% endif %}" data-active-only-label>
+          {{ "仅看启用" if filters.active_only else "全部状态" }}
+        </span>
+        <span class="form-check form-switch">
+          <input
+            class="form-check-input"
+            id="active_only"
+            name="active_only"
+            type="checkbox"
+            value="1"
+            {% if filters.active_only %}checked{% endif %}
+            data-active-only-switch
+          >
+        </span>
+      </label>
+      <input type="hidden" name="page" value="1">
+    </form>
+  </div>
 </div>
 
 <div class="card shadow-sm">
@@ -71,4 +201,53 @@
     </table>
   </div>
 </div>
+
+<div class="supplier-pagination mt-3">
+  <div>
+    <a
+      class="btn btn-outline-secondary {% if not has_previous %}disabled{% endif %}"
+      href="{% if has_previous %}{{ url_for('suppliers.list_suppliers', q=filters.query, active_only=1 if filters.active_only else none, page=filters.page - 1) }}{% else %}#{% endif %}"
+      {% if not has_previous %}aria-disabled="true"{% endif %}
+    >
+      上一页
+    </a>
+  </div>
+  <div class="text-muted small supplier-pagination__center">
+    第 {{ filters.page }} / {{ total_pages }} 页
+  </div>
+  <div class="supplier-pagination__right">
+    <a
+      class="btn btn-outline-secondary {% if not has_next %}disabled{% endif %}"
+      href="{% if has_next %}{{ url_for('suppliers.list_suppliers', q=filters.query, active_only=1 if filters.active_only else none, page=filters.page + 1) }}{% else %}#{% endif %}"
+      {% if not has_next %}aria-disabled="true"{% endif %}
+    >
+      下一页
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (() => {
+    const form = document.querySelector(".supplier-toolbar");
+    const switchInput = document.querySelector("[data-active-only-switch]");
+    const label = document.querySelector("[data-active-only-label]");
+    if (!form || !switchInput || !label) {
+      return;
+    }
+
+    const syncLabel = () => {
+      const activeOnly = switchInput.checked;
+      label.textContent = activeOnly ? "仅看启用" : "全部状态";
+      label.classList.toggle("is-inactive", !activeOnly);
+    };
+
+    switchInput.addEventListener("change", syncLabel);
+    switchInput.addEventListener("change", () => {
+      form.requestSubmit();
+    });
+    syncLabel();
+  })();
+</script>
 {% endblock %}

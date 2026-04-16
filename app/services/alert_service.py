@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
+from math import ceil
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
@@ -34,11 +36,12 @@ SELLABLE_STATE_LABELS = {
 class AlertService:
     LOW_STOCK_THRESHOLD = Decimal("2.000")
     NEAR_EXPIRY_DAYS = 3
+    PAGE_SIZE = 20
 
     def __init__(self, session: Session) -> None:
         self.session = session
 
-    def list_alerts(self, _payload) -> dict[str, object]:
+    def list_alerts(self, payload: Mapping[str, object]) -> dict[str, object]:
         today = date.today()
         alerts = []
         for batch in self._list_batches():
@@ -49,9 +52,17 @@ class AlertService:
         severity_rank = {"high": 0, "medium": 1, "low": 2}
         alerts.sort(key=lambda item: (severity_rank[item["severity"]], item["batchId"]))
 
+        page = self._parse_positive_int(payload.get("page"), default=1)
+        total = len(alerts)
+        total_pages = max(1, ceil(total / self.PAGE_SIZE)) if total else 1
+        if total and page > total_pages:
+            page = total_pages
+        start_index = (page - 1) * self.PAGE_SIZE
+        end_index = start_index + self.PAGE_SIZE
+
         return {
             "summary": {
-                "total": len(alerts),
+                "total": total,
                 "high": sum(1 for item in alerts if item["severity"] == "high"),
                 "medium": sum(1 for item in alerts if item["severity"] == "medium"),
                 "sellable": sum(1 for item in alerts if item["sellableState"] == "sellable"),
@@ -60,7 +71,12 @@ class AlertService:
                     1 for item in alerts if item["sellableState"] == "not_sellable"
                 ),
             },
-            "alerts": alerts,
+            "filters": {"page": page, "pageSize": self.PAGE_SIZE},
+            "total": total,
+            "totalPages": total_pages,
+            "hasPrevious": page > 1,
+            "hasNext": page < total_pages,
+            "alerts": alerts[start_index:end_index],
         }
 
     def _list_batches(self) -> list[ProductBatch]:
@@ -113,3 +129,13 @@ class AlertService:
             "daysToExpiry": days_to_expiry,
             "shelfLocation": batch.shelf_location,
         }
+
+    @staticmethod
+    def _parse_positive_int(raw_value: object, *, default: int) -> int:
+        if raw_value in (None, ""):
+            return default
+        try:
+            parsed = int(raw_value)
+        except (TypeError, ValueError):
+            return default
+        return parsed if parsed > 0 else default

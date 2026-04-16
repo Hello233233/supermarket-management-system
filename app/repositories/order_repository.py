@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.models.order import Order
@@ -52,18 +52,28 @@ class OrderRepository(BaseRepository):
         staff_id: str | None = None,
         start: datetime | None = None,
         end: datetime | None = None,
-    ) -> list[Order]:
+        page: int = 1,
+        page_size: int | None = None,
+    ) -> tuple[list[Order], int]:
         statement = select(Order).options(joinedload(Order.member), joinedload(Order.staff))
+        count_statement = select(func.count()).select_from(Order)
         if status is not None:
             statement = statement.where(Order.order_status == status)
+            count_statement = count_statement.where(Order.order_status == status)
         if staff_id:
             statement = statement.where(Order.staff_id == staff_id)
+            count_statement = count_statement.where(Order.staff_id == staff_id)
         if start is not None:
             statement = statement.where(Order.transaction_time >= start)
+            count_statement = count_statement.where(Order.transaction_time >= start)
         if end is not None:
             statement = statement.where(Order.transaction_time <= end)
+            count_statement = count_statement.where(Order.transaction_time <= end)
         statement = statement.order_by(Order.transaction_time.desc(), Order.order_id.desc())
-        return list(self.session.scalars(statement))
+        if page_size is not None:
+            statement = statement.offset((page - 1) * page_size).limit(page_size)
+        total = int(self.session.scalar(count_statement) or 0)
+        return list(self.session.scalars(statement)), total
 
     def add(self, order: Order) -> Order:
         self.session.add(order)

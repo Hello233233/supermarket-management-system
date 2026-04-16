@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from collections.abc import Sequence
+
+from sqlalchemy import and_, func, or_, select
 
 from app.models.member import Member
 from app.models.order import Order
@@ -10,8 +12,42 @@ from app.repositories.base import BaseRepository
 
 
 class MemberRepository(BaseRepository):
-    def list_all(self) -> list[Member]:
-        return list(self.session.scalars(select(Member).order_by(Member.member_id)))
+    def list_filtered(
+        self,
+        *,
+        keywords: Sequence[str],
+        page: int,
+        page_size: int,
+    ) -> tuple[list[Member], int]:
+        statement = select(Member)
+        count_statement = select(func.count()).select_from(Member)
+
+        conditions = []
+        for keyword in keywords:
+            pattern = f"%{keyword}%"
+            conditions.append(
+                or_(
+                    Member.member_id.ilike(pattern),
+                    Member.member_name.ilike(pattern),
+                    Member.member_phone.ilike(pattern),
+                )
+            )
+
+        if conditions:
+            combined = and_(*conditions)
+            statement = statement.where(combined)
+            count_statement = count_statement.where(combined)
+
+        statement = (
+            statement.order_by(Member.member_id)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        total = int(self.session.scalar(count_statement) or 0)
+        return list(self.session.scalars(statement)), total
+
+    def list_member_ids(self) -> list[str]:
+        return list(self.session.scalars(select(Member.member_id).order_by(Member.member_id)))
 
     def get_by_id(self, member_id: str) -> Member | None:
         return self.session.get(Member, member_id)

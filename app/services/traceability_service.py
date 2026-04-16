@@ -43,7 +43,8 @@ class TraceabilityService:
 
     def _collect_log_activities(self, batch_id: str) -> list[dict[str, object]]:
         activities: list[dict[str, object]] = []
-        for log in sorted(self.system.list_logs(), key=lambda item: item.operation_time):
+        logs, _total = self.system.list_logs()
+        for log in sorted(logs, key=lambda item: item.operation_time):
             payload = self._parse_log_payload(log.operation_description)
             metadata = payload.get("metadata", {})
             restored_batches = metadata.get("restored_batches", [])

@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from math import ceil
+import re
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -14,20 +18,75 @@ from app.repositories.system_repository import SystemRepository
 from app.utils.errors import ConflictError, NotFoundError, ValidationError
 
 
+@dataclass(slots=True)
+class MemberListFilters:
+    query: str = ""
+    keywords: tuple[str, ...] = ()
+    page: int = 1
+    page_size: int = 20
+
+
+@dataclass(slots=True)
+class MemberListResult:
+    items: list[Member]
+    filters: MemberListFilters
+    total: int
+
+    @property
+    def total_pages(self) -> int:
+        return max(1, ceil(self.total / self.filters.page_size)) if self.total else 1
+
+    @property
+    def has_previous(self) -> bool:
+        return self.filters.page > 1
+
+    @property
+    def has_next(self) -> bool:
+        return self.filters.page < self.total_pages
+
+
 class MemberService:
     def __init__(self, session: Session) -> None:
         self.session = session
         self.members = MemberRepository(session)
         self.system = SystemRepository(session)
 
-    def list_members(self) -> list[Member]:
-        return self.members.list_all()
+    def list_members(self, payload: Mapping[str, object] | None = None) -> MemberListResult:
+        filters = self._parse_list_filters(payload or {})
+        items, total = self.members.list_filtered(
+            keywords=filters.keywords,
+            page=filters.page,
+            page_size=filters.page_size,
+        )
+
+        if total and filters.page > max(1, ceil(total / filters.page_size)):
+            filters.page = max(1, ceil(total / filters.page_size))
+            items, total = self.members.list_filtered(
+                keywords=filters.keywords,
+                page=filters.page,
+                page_size=filters.page_size,
+            )
+
+        return MemberListResult(items=items, filters=filters, total=total)
 
     def get_member(self, member_id: str) -> Member:
         member = self.members.get_by_id(member_id)
         if member is None:
             raise NotFoundError(f"未找到会员 {member_id}。")
         return member
+
+    def get_next_member_id(self, *, today: date | None = None) -> str:
+        current_day = today or date.today()
+        prefix = f"VIP{current_day.strftime('%Y%m%d')}"
+        max_sequence = 0
+
+        for member_id in self.members.list_member_ids():
+            match = re.fullmatch(rf"{prefix}(\d{{4}})", member_id)
+            if not match:
+                continue
+            max_sequence = max(max_sequence, int(match.group(1)))
+
+        return f"{prefix}{max_sequence + 1:04d}"
 
     def find_by_phone(self, member_phone: str) -> Member:
         phone = member_phone.strip()
@@ -39,9 +98,7 @@ class MemberService:
         return member
 
     def create_member(self, payload: Mapping[str, object], *, actor_id: str) -> Member:
-        member_id = str(payload.get("member_id", "")).strip()
-        if not member_id:
-            raise ValidationError("会员编号不能为空。")
+        member_id = self.get_next_member_id()
         if self.members.get_by_id(member_id):
             raise ConflictError(f"会员 {member_id} 已存在。")
 
@@ -115,10 +172,19 @@ class MemberService:
     def _parse_date(raw: object) -> date | None:
         if raw in (None, ""):
             return None
+        normalized = str(raw).strip()
+        normalized = (
+            normalized.replace("年", "/")
+            .replace("月", "/")
+            .replace("日", "")
+            .replace("-", "/")
+            .replace(".", "/")
+        )
         try:
-            return date.fromisoformat(str(raw))
-        except ValueError as exc:
-            raise ValidationError("生日必须使用 YYYY-MM-DD 格式。") from exc
+            year_text, month_text, day_text = normalized.split("/")
+            return date(int(year_text), int(month_text), int(day_text))
+        except (TypeError, ValueError) as exc:
+            raise ValidationError("生日必须使用 YYYY-MM-DD 或 YYYY/MM/DD 格式。") from exc
 
     @staticmethod
     def _parse_points(raw: object) -> Decimal:
@@ -138,3 +204,27 @@ class MemberService:
             raise ValidationError("手机号不能为空。")
         if not member.member_level:
             raise ValidationError("会员等级不能为空。")
+
+    def _parse_list_filters(self, payload: Mapping[str, object]) -> MemberListFilters:
+        query = str(payload.get("q", "") or "").strip()
+        return MemberListFilters(
+            query=query,
+            keywords=tuple(self._split_keywords(query)),
+            page=self._parse_positive_int(payload.get("page"), default=1),
+        )
+
+    @staticmethod
+    def _split_keywords(query: str) -> list[str]:
+        return [keyword for keyword in re.split(r"\s+", query) if keyword]
+
+    @staticmethod
+    def _parse_positive_int(raw_value: Any, *, default: int) -> int:
+        if raw_value in (None, ""):
+            return default
+        try:
+            parsed = int(raw_value)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError("分页参数不正确。") from exc
+        if parsed < 1:
+            raise ValidationError("分页参数不正确。")
+        return parsed

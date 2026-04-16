@@ -85,24 +85,32 @@ def _serialize_order_detail(order) -> dict[str, object]:
 @roles_required(StaffRole.ADMIN, StaffRole.CASHIER, StaffRole.FINANCE)
 def list_sales():
     service = SalesQueryService(get_session())
-    filters, orders = service.list_orders(request.args)
+    result = service.list_orders(request.args)
     if _wants_json():
         return jsonify(
             {
                 "filters": {
-                    "status": filters.status,
-                    "staffId": filters.staff_id,
-                    "start": filters.start.isoformat() if filters.start else None,
-                    "end": filters.end.isoformat() if filters.end else None,
+                    "status": result.filters.status,
+                    "staffId": result.filters.staff_id,
+                    "start": result.filters.start.isoformat() if result.filters.start else None,
+                    "end": result.filters.end.isoformat() if result.filters.end else None,
+                    "page": result.filters.page,
+                    "pageSize": result.filters.page_size,
                 },
-                "orders": [_serialize_order_summary(order) for order in orders],
+                "total": result.total,
+                "totalPages": result.total_pages,
+                "orders": [_serialize_order_summary(order) for order in result.items],
             }
         )
     return render_template(
         "sales/list.html",
         page_title="销售订单",
-        orders=orders,
-        filters=filters,
+        orders=result.items,
+        filters=result.filters,
+        total=result.total,
+        total_pages=result.total_pages,
+        has_previous=result.has_previous,
+        has_next=result.has_next,
         OrderStatus=OrderStatus,
     )
 

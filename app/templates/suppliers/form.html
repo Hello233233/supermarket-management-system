@@ -1,5 +1,22 @@
 {% extends "base.html" %}
 
+{% block extra_head %}
+<style>
+  .system-readonly-field {
+    background-color: #f1f3f5;
+    border-color: #d0d7de;
+    color: #495057;
+    cursor: not-allowed;
+  }
+
+  .system-readonly-field:focus {
+    background-color: #f1f3f5;
+    border-color: #d0d7de;
+    box-shadow: none;
+  }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="row justify-content-center">
   <div class="col-lg-8">
@@ -14,10 +31,20 @@
             {% if not supplier %}
             <div class="col-md-4">
               <label class="form-label" for="supplier_id">供应商编号</label>
-              <input class="form-control" id="supplier_id" name="supplier_id" required>
+              <input
+                class="form-control system-readonly-field"
+                id="supplier_id"
+                name="supplier_id"
+                type="text"
+                value="{{ next_supplier_id }}"
+                readonly
+                tabindex="-1"
+                aria-readonly="true"
+                required
+              >
             </div>
             {% endif %}
-            <div class="col-md-8">
+            <div class="{% if supplier %}col-md-12{% else %}col-md-8{% endif %}">
               <label class="form-label" for="company_name">公司名称</label>
               <input class="form-control" id="company_name" name="company_name" value="{{ supplier.company_name if supplier else '' }}" required>
             </div>
@@ -33,15 +60,6 @@
               <label class="form-label" for="address">地址</label>
               <input class="form-control" id="address" name="address" value="{{ supplier.address if supplier else '' }}">
             </div>
-            {% if supplier %}
-            <div class="col-md-6">
-              <label class="form-label" for="business_status">状态</label>
-              <select class="form-select" id="business_status" name="business_status">
-                <option value="0" {% if supplier.business_status == 0 %}selected{% endif %}>启用</option>
-                <option value="1" {% if supplier.business_status == 1 %}selected{% endif %}>停用</option>
-              </select>
-            </div>
-            {% endif %}
           </div>
           <div class="d-flex justify-content-between mt-4">
             <a class="btn btn-outline-secondary" href="{{ url_for('suppliers.list_suppliers') }}">返回</a>

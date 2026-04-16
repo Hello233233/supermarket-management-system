@@ -1,5 +1,18 @@
 (() => {
-  const MONTH_LABELS = ["01月", "02月", "03月", "04月", "05月", "06月", "07月", "08月", "09月", "10月", "11月", "12月"];
+  const MONTH_LABELS = [
+    "01月",
+    "02月",
+    "03月",
+    "04月",
+    "05月",
+    "06月",
+    "07月",
+    "08月",
+    "09月",
+    "10月",
+    "11月",
+    "12月",
+  ];
 
   const clampDay = (year, monthIndex, day) => {
     const maxDay = new Date(year, monthIndex + 1, 0).getDate();
@@ -44,10 +57,12 @@
     if (!match) {
       return null;
     }
+
     const year = Number(match[1]);
     const month = Number(match[2]);
     const day = Number(match[3]);
     const date = new Date(year, month - 1, day);
+
     if (
       date.getFullYear() !== year ||
       date.getMonth() !== month - 1 ||
@@ -55,6 +70,7 @@
     ) {
       return null;
     }
+
     return date;
   };
 
@@ -72,6 +88,7 @@
       this.currentMonthButton = container.querySelector("[data-date-current-month]");
       this.days = container.querySelector("[data-date-days]");
       this.errorTarget = container.parentElement.querySelector("[data-date-error]");
+      this.fieldLabel = this.input.dataset.dateLabel || "日期";
 
       this.today = new Date();
       this.today.setHours(0, 0, 0, 0);
@@ -141,7 +158,7 @@
 
       this.nextYearButton.addEventListener("click", () => {
         const nextYear = new Date(this.viewDate);
-        nextYear.setFullYear(nextYear.getFullYear() + 1);
+        nextYear.setFullYear(this.viewDate.getFullYear() + 1);
         if (this.maxDate && nextYear.getFullYear() > this.maxDate.getFullYear()) {
           return;
         }
@@ -203,7 +220,11 @@
       if (parsed) {
         this.selectedDate = parsed;
         this.viewDate = new Date(parsed);
-        this.input.dataset.digits = `${parsed.getFullYear()}${String(parsed.getMonth() + 1).padStart(2, "0")}${String(parsed.getDate()).padStart(2, "0")}`;
+        this.input.dataset.digits = [
+          parsed.getFullYear(),
+          String(parsed.getMonth() + 1).padStart(2, "0"),
+          String(parsed.getDate()).padStart(2, "0"),
+        ].join("");
         this.syncInputDisplay(true);
         return;
       }
@@ -237,7 +258,9 @@
       if (day.length >= 1) {
         const numericDay = Number(day);
         if (numericDay >= 1 && numericDay <= 31) {
-          nextViewDate.setDate(clampDay(nextViewDate.getFullYear(), nextViewDate.getMonth(), numericDay));
+          nextViewDate.setDate(
+            clampDay(nextViewDate.getFullYear(), nextViewDate.getMonth(), numericDay)
+          );
         }
       }
 
@@ -264,6 +287,7 @@
       if (this.maxDate && date.getTime() > this.maxDate.getTime()) {
         return;
       }
+
       this.selectedDate = new Date(date);
       this.viewDate = new Date(date);
       const formatted = [
@@ -281,8 +305,12 @@
     render() {
       this.currentYearButton.textContent = `${this.viewDate.getFullYear()}年`;
       this.currentMonthButton.textContent = MONTH_LABELS[this.viewDate.getMonth()];
-      this.nextYearButton.disabled = Boolean(this.maxDate && this.viewDate.getFullYear() >= this.maxDate.getFullYear());
-      this.nextMonthButton.disabled = Boolean(this.maxDate && this.compareMonth(this.viewDate, this.maxDate) >= 0);
+      this.nextYearButton.disabled = Boolean(
+        this.maxDate && this.viewDate.getFullYear() >= this.maxDate.getFullYear()
+      );
+      this.nextMonthButton.disabled = Boolean(
+        this.maxDate && this.compareMonth(this.viewDate, this.maxDate) >= 0
+      );
       this.renderDays();
     }
 
@@ -332,7 +360,10 @@
     }
 
     compareMonth(leftDate, rightDate) {
-      return (leftDate.getFullYear() - rightDate.getFullYear()) * 12 + (leftDate.getMonth() - rightDate.getMonth());
+      return (
+        (leftDate.getFullYear() - rightDate.getFullYear()) * 12 +
+        (leftDate.getMonth() - rightDate.getMonth())
+      );
     }
 
     syncValidation() {
@@ -341,7 +372,6 @@
       }
 
       const parsed = this.parseInputDate();
-      const fieldLabel = this.input.id === "end" ? "结束日期" : "开始日期";
       const maxText = [
         this.maxDate.getFullYear(),
         String(this.maxDate.getMonth() + 1).padStart(2, "0"),
@@ -349,7 +379,7 @@
       ].join("/");
 
       if (parsed && parsed.getTime() > this.maxDate.getTime()) {
-        const message = `${fieldLabel}不能晚于今天（${maxText}）。`;
+        const message = `${this.fieldLabel}不能晚于今天（${maxText}）。`;
         this.input.classList.add("is-invalid");
         if (this.errorTarget) {
           this.errorTarget.hidden = false;
@@ -384,6 +414,7 @@
       if (!invalidInput) {
         return;
       }
+
       event.preventDefault();
       invalidInput.focus();
     });

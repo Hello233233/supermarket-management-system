@@ -36,13 +36,19 @@ def _supplier_to_dict(supplier) -> dict[str, object]:
 @suppliers_bp.get("")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE, StaffRole.FINANCE)
 def list_suppliers():
-    suppliers = SupplierService(get_session()).list_suppliers()
+    service = SupplierService(get_session())
+    result = service.list_suppliers(request.args)
     if request.is_json or "application/json" in request.headers.get("Accept", ""):
-        return jsonify({"suppliers": [_supplier_to_dict(item) for item in suppliers]})
+        return jsonify({"suppliers": [_supplier_to_dict(item) for item in result.items]})
     return render_template(
         "suppliers/list.html",
         page_title="供应商管理",
-        suppliers=suppliers,
+        suppliers=result.items,
+        filters=result.filters,
+        total=result.total,
+        total_pages=result.total_pages,
+        has_previous=result.has_previous,
+        has_next=result.has_next,
         BusinessStatus=BusinessStatus,
     )
 
@@ -50,7 +56,12 @@ def list_suppliers():
 @suppliers_bp.get("/new")
 @roles_required(StaffRole.ADMIN)
 def new_supplier():
-    return render_template("suppliers/form.html", page_title="新增供应商", supplier=None)
+    return render_template(
+        "suppliers/form.html",
+        page_title="新增供应商",
+        supplier=None,
+        next_supplier_id=SupplierService(get_session()).get_next_supplier_id(),
+    )
 
 
 @suppliers_bp.get("/<supplier_id>/edit")

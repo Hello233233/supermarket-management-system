@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models.help_doc import HelpDoc
 from app.models.system_log import SystemLog
@@ -37,22 +37,33 @@ class SystemRepository(BaseRepository):
         staff_id: str | None = None,
         start: datetime | None = None,
         end: datetime | None = None,
-    ) -> list[SystemLog]:
+        page: int = 1,
+        page_size: int | None = None,
+    ) -> tuple[list[SystemLog], int]:
         statement = select(SystemLog).order_by(SystemLog.operation_time.desc())
+        count_statement = select(func.count()).select_from(SystemLog)
         if operation_type:
             statement = statement.where(SystemLog.operation_type == operation_type)
+            count_statement = count_statement.where(SystemLog.operation_type == operation_type)
         if staff_id:
             statement = statement.where(SystemLog.staff_id == staff_id)
+            count_statement = count_statement.where(SystemLog.staff_id == staff_id)
         if start:
             statement = statement.where(SystemLog.operation_time >= start)
+            count_statement = count_statement.where(SystemLog.operation_time >= start)
         if end:
             statement = statement.where(SystemLog.operation_time <= end)
-        return list(self.session.scalars(statement))
+            count_statement = count_statement.where(SystemLog.operation_time <= end)
+        if page_size is not None:
+            statement = statement.offset((page - 1) * page_size).limit(page_size)
+        total = int(self.session.scalar(count_statement) or 0)
+        return list(self.session.scalars(statement)), total
 
     def find_log_by_metadata(
         self, *, operation_type: str, metadata_key: str, metadata_value: str
     ) -> SystemLog | None:
-        for log in self.list_logs(operation_type=operation_type):
+        logs, _total = self.list_logs(operation_type=operation_type)
+        for log in logs:
             try:
                 payload = json.loads(log.operation_description)
             except json.JSONDecodeError:

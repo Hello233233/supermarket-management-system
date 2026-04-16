@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
+import re
 
 from sqlalchemy.orm import Session
 
@@ -203,7 +204,15 @@ class ProductService:
     def _date(raw: object, *, field_name: str) -> date:
         if raw in (None, ""):
             raise ValidationError(f"{field_name}不能为空。")
+        normalized = re.sub(r"\s+", "", str(raw))
+        normalized = (
+            normalized.replace("年", "-")
+            .replace("月", "-")
+            .replace("日", "")
+            .replace("/", "-")
+            .replace(".", "-")
+        )
         try:
-            return date.fromisoformat(str(raw))
+            return date.fromisoformat(normalized)
         except ValueError as exc:
             raise ValidationError(f"{field_name}必须使用 YYYY-MM-DD 格式。") from exc

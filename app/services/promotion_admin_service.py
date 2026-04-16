@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import date, datetime, time
 from decimal import Decimal
+import re
 
 from sqlalchemy.orm import Session
 
@@ -126,11 +127,13 @@ class PromotionAdminService:
             strategy.start_time = self._datetime(
                 payload.get("start_time") or payload.get("startTime"),
                 field_name="开始时间",
+                is_end=False,
             )
         if require_full_payload or "end_time" in payload or "endTime" in payload:
             strategy.end_time = self._datetime(
                 payload.get("end_time") or payload.get("endTime"),
                 field_name="结束时间",
+                is_end=True,
             )
         if require_full_payload or "status" in payload:
             strategy.status = self._status(payload.get("status", RecordStatus.ACTIVE.value))
@@ -148,9 +151,7 @@ class PromotionAdminService:
             and strategy.member_level_req is None
             and strategy.threshold_amount is None
         ):
-            raise ValidationError(
-                "促销策略必须至少指定商品、会员等级或整单门槛中的一种。"
-            )
+            raise ValidationError("促销策略必须至少指定商品、会员等级或整单门槛中的一种。")
         if strategy.discount_type in {
             PromotionType.DISCOUNT.value,
             PromotionType.REDUCTION.value,
@@ -184,16 +185,20 @@ class PromotionAdminService:
         try:
             return Decimal(str(raw))
         except Exception as exc:  # pragma: no cover
-            raise ValidationError("数值字段格式不正确。") from exc
+            raise ValidationError("数字字段格式不正确。") from exc
 
     @staticmethod
-    def _datetime(raw: object, *, field_name: str) -> datetime:
+    def _datetime(raw: object, *, field_name: str, is_end: bool) -> datetime:
         if raw in (None, ""):
             raise ValidationError(f"{field_name}不能为空。")
+        text = str(raw).strip()
         try:
-            return datetime.fromisoformat(str(raw))
+            if "T" in text or " " in text:
+                return datetime.fromisoformat(text)
+            parsed_date = date.fromisoformat(PromotionAdminService._normalize_date_text(text))
         except ValueError as exc:
             raise ValidationError(f"{field_name}格式不正确。") from exc
+        return datetime.combine(parsed_date, time.max if is_end else time.min)
 
     @staticmethod
     def _status(raw: object) -> int:
@@ -204,3 +209,14 @@ class PromotionAdminService:
         if parsed not in {int(RecordStatus.INACTIVE), int(RecordStatus.ACTIVE)}:
             raise ValidationError("促销状态不正确。")
         return parsed
+
+    @staticmethod
+    def _normalize_date_text(text: str) -> str:
+        normalized = re.sub(r"\s+", "", text)
+        return (
+            normalized.replace("年", "-")
+            .replace("月", "-")
+            .replace("日", "")
+            .replace("/", "-")
+            .replace(".", "-")
+        )

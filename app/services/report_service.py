@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
+from math import ceil
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -28,6 +29,8 @@ class SalesReportFilters:
     batch_id: str | None = None
     start: datetime | None = None
     end: datetime | None = None
+    page: int = 1
+    page_size: int = 20
 
 
 @dataclass(slots=True)
@@ -62,6 +65,13 @@ class ReportService:
             start=Decimal("0.00"),
         )
 
+        total = len(orders)
+        total_pages = max(1, ceil(total / filters.page_size)) if total else 1
+        if total and filters.page > total_pages:
+            filters.page = total_pages
+        start_index = (filters.page - 1) * filters.page_size
+        end_index = start_index + filters.page_size
+
         return {
             "filters": {
                 "status": filters.status,
@@ -71,9 +81,11 @@ class ReportService:
                 "batchId": filters.batch_id,
                 "start": filters.start.isoformat() if filters.start else None,
                 "end": filters.end.isoformat() if filters.end else None,
+                "page": filters.page,
+                "pageSize": filters.page_size,
             },
             "summary": {
-                "orderCount": len(orders),
+                "orderCount": total,
                 "countedOrders": sum(
                     1 for order in orders if SalesQueryService.counts_toward_sales(order)
                 ),
@@ -84,7 +96,11 @@ class ReportService:
                 "netSales": f"{net_sales:.2f}",
                 "discountAmount": f"{discount_amount:.2f}",
             },
-            "orders": [self._serialize_order(order) for order in orders],
+            "total": total,
+            "totalPages": total_pages,
+            "hasPrevious": filters.page > 1,
+            "hasNext": filters.page < total_pages,
+            "orders": [self._serialize_order(order) for order in orders[start_index:end_index]],
         }
 
     def inventory_report(self, payload: Mapping[str, object]) -> dict[str, object]:
@@ -148,6 +164,7 @@ class ReportService:
             batch_id=str(payload.get("batch_id") or payload.get("batchId") or "").strip() or None,
             start=self._parse_datetime(payload.get("start"), field_name="start", is_end=False),
             end=self._parse_datetime(payload.get("end"), field_name="end", is_end=True),
+            page=self._parse_positive_int(payload.get("page"), default=1),
         )
 
     def _parse_inventory_filters(self, payload: Mapping[str, object]) -> InventoryReportFilters:
@@ -236,10 +253,7 @@ class ReportService:
 
     @staticmethod
     def _serialize_batch(batch: ProductBatch) -> dict[str, object]:
-        if batch.expiry_date < date.today() or batch.shelf_stock <= 0:
-            sellable_state = "不可售"
-        else:
-            sellable_state = "可售"
+        sellable_state = "不可售" if batch.expiry_date < date.today() or batch.shelf_stock <= 0 else "可售"
         return {
             "batchId": batch.batch_id,
             "productId": batch.product_id,
@@ -269,3 +283,15 @@ class ReportService:
             label = field_labels.get(field_name, field_name)
             raise ValidationError(f"{label}格式不正确。") from exc
         return datetime.combine(parsed_date, time.max if is_end else time.min)
+
+    @staticmethod
+    def _parse_positive_int(raw_value: object, *, default: int) -> int:
+        if raw_value in (None, ""):
+            return default
+        try:
+            parsed = int(raw_value)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError("分页参数不正确。") from exc
+        if parsed < 1:
+            raise ValidationError("分页参数不正确。")
+        return parsed

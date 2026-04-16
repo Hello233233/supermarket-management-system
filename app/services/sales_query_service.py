@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time
+from math import ceil
 import re
 
 from sqlalchemy.orm import Session
@@ -22,6 +23,27 @@ class SalesFilters:
     staff_id: str | None = None
     start: datetime | None = None
     end: datetime | None = None
+    page: int = 1
+    page_size: int = 20
+
+
+@dataclass(slots=True)
+class SalesListResult:
+    filters: SalesFilters
+    items: list[Order]
+    total: int
+
+    @property
+    def total_pages(self) -> int:
+        return max(1, ceil(self.total / self.filters.page_size)) if self.total else 1
+
+    @property
+    def has_previous(self) -> bool:
+        return self.filters.page > 1
+
+    @property
+    def has_next(self) -> bool:
+        return self.filters.page < self.total_pages
 
 
 class SalesQueryService:
@@ -34,9 +56,10 @@ class SalesQueryService:
             staff_id=str(payload.get("staff_id") or payload.get("staffId") or "").strip() or None,
             start=self._parse_datetime(payload.get("start"), field_name="start", is_end=False),
             end=self._parse_datetime(payload.get("end"), field_name="end", is_end=True),
+            page=self._parse_positive_int(payload.get("page"), default=1),
         )
 
-    def list_orders(self, payload: Mapping[str, object]) -> tuple[SalesFilters, list[Order]]:
+    def list_orders(self, payload: Mapping[str, object]) -> SalesListResult:
         filters = self.parse_filters(payload)
         if filters.start and filters.end and filters.start > filters.end:
             raise ValidationError("开始时间必须早于结束时间。")
@@ -44,13 +67,28 @@ class SalesQueryService:
             raise ValidationError("开始时间不能晚于今天。")
         if filters.end and filters.end.date() > date.today():
             raise ValidationError("结束时间不能晚于今天。")
-        orders = self.orders.list_filtered(
+
+        orders, total = self.orders.list_filtered(
             status=filters.status,
             staff_id=filters.staff_id,
             start=filters.start,
             end=filters.end,
+            page=filters.page,
+            page_size=filters.page_size,
         )
-        return filters, orders
+
+        if total and filters.page > max(1, ceil(total / filters.page_size)):
+            filters.page = max(1, ceil(total / filters.page_size))
+            orders, total = self.orders.list_filtered(
+                status=filters.status,
+                staff_id=filters.staff_id,
+                start=filters.start,
+                end=filters.end,
+                page=filters.page,
+                page_size=filters.page_size,
+            )
+
+        return SalesListResult(filters=filters, items=orders, total=total)
 
     def get_order(self, order_id: str) -> Order:
         order = self.orders.get_by_id(order_id)
@@ -117,3 +155,15 @@ class SalesQueryService:
             .replace("/", "-")
             .replace(".", "-")
         )
+
+    @staticmethod
+    def _parse_positive_int(raw_value: object, *, default: int) -> int:
+        if raw_value in (None, ""):
+            return default
+        try:
+            parsed = int(raw_value)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError("分页参数不正确。") from exc
+        if parsed < 1:
+            raise ValidationError("分页参数不正确。")
+        return parsed

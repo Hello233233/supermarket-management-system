@@ -37,16 +37,31 @@ def _member_to_dict(member) -> dict[str, object]:
 @members_bp.get("/members")
 @roles_required(StaffRole.ADMIN, StaffRole.CASHIER)
 def list_members():
-    members = MemberService(get_session()).list_members()
+    service = MemberService(get_session())
+    result = service.list_members(request.args)
     if request.is_json or "application/json" in request.headers.get("Accept", ""):
-        return jsonify({"members": [_member_to_dict(item) for item in members]})
-    return render_template("members/list.html", page_title="会员管理", members=members)
+        return jsonify({"members": [_member_to_dict(item) for item in result.items]})
+    return render_template(
+        "members/list.html",
+        page_title="会员管理",
+        members=result.items,
+        filters=result.filters,
+        total=result.total,
+        total_pages=result.total_pages,
+        has_previous=result.has_previous,
+        has_next=result.has_next,
+    )
 
 
 @members_bp.get("/members/new")
 @roles_required(StaffRole.ADMIN, StaffRole.CASHIER)
 def new_member():
-    return render_template("members/form.html", page_title="新增会员", member=None)
+    return render_template(
+        "members/form.html",
+        page_title="新增会员",
+        member=None,
+        next_member_id=MemberService(get_session()).get_next_member_id(),
+    )
 
 
 @members_bp.get("/members/<member_id>/edit")

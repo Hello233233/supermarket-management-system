@@ -2,16 +2,58 @@
 
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from collections.abc import Sequence
 
+from sqlalchemy import and_, func, or_, select
+
+from app.models.enums import BusinessStatus
 from app.models.product import Product
 from app.models.supplier import Supplier
 from app.repositories.base import BaseRepository
 
 
 class SupplierRepository(BaseRepository):
-    def list_all(self) -> list[Supplier]:
-        return list(self.session.scalars(select(Supplier).order_by(Supplier.supplier_id)))
+    def list_filtered(
+        self,
+        *,
+        keywords: Sequence[str],
+        active_only: bool,
+        page: int,
+        page_size: int,
+    ) -> tuple[list[Supplier], int]:
+        statement = select(Supplier)
+        count_statement = select(func.count()).select_from(Supplier)
+
+        conditions = []
+        if active_only:
+            conditions.append(Supplier.business_status == int(BusinessStatus.ACTIVE))
+
+        for keyword in keywords:
+            pattern = f"%{keyword}%"
+            conditions.append(
+                or_(
+                    Supplier.supplier_id.ilike(pattern),
+                    Supplier.company_name.ilike(pattern),
+                    Supplier.contact_person.ilike(pattern),
+                    Supplier.contact_phone.ilike(pattern),
+                )
+            )
+
+        if conditions:
+            combined = and_(*conditions)
+            statement = statement.where(combined)
+            count_statement = count_statement.where(combined)
+
+        statement = (
+            statement.order_by(Supplier.supplier_id)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        total = int(self.session.scalar(count_statement) or 0)
+        return list(self.session.scalars(statement)), total
+
+    def list_supplier_ids(self) -> list[str]:
+        return list(self.session.scalars(select(Supplier.supplier_id).order_by(Supplier.supplier_id)))
 
     def get_by_id(self, supplier_id: str) -> Supplier | None:
         return self.session.get(Supplier, supplier_id)
