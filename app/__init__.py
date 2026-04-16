@@ -18,7 +18,7 @@ from app.blueprints.sales.routes import sales_bp
 from app.blueprints.staff.routes import staff_bp
 from app.blueprints.suppliers.routes import suppliers_bp
 from app.blueprints.system.routes import system_bp
-from app.models.enums import StaffRole
+from app.models.enums import EmploymentStatus, StaffRole
 from app.repositories.staff_repository import StaffRepository
 from app.utils.db import close_session, get_session, init_db
 from app.utils.errors import register_error_handlers
@@ -51,6 +51,12 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         staff_id = session.get("staff_id")
         if staff_id:
             g.current_staff = StaffRepository(db_session).get_by_id(staff_id)
+            if (
+                g.current_staff is None
+                or int(g.current_staff.employment_status) != int(EmploymentStatus.ACTIVE)
+            ):
+                session.clear()
+                g.current_staff = None
         else:
             g.current_staff = None
 

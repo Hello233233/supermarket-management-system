@@ -1,5 +1,30 @@
 {% extends "base.html" %}
 
+{% block extra_head %}
+<style>
+  .staff-status-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .staff-pagination {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .staff-pagination__center {
+    justify-self: center;
+  }
+
+  .staff-pagination__right {
+    justify-self: end;
+  }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
   <div>
@@ -7,6 +32,31 @@
     <p class="text-muted mb-0">维护员工账号、角色权限和在职状态。</p>
   </div>
   <a class="btn btn-primary" href="{{ url_for('staff.new_staff') }}">新增员工</a>
+</div>
+
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-body">
+    <form class="row g-3 align-items-end" method="get">
+      <div class="col-12">
+        <div class="form-label mb-2">员工状态</div>
+        <div class="staff-status-filters">
+          <button class="btn {% if filters.status_key == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="all">
+            全部
+          </button>
+          <button class="btn {% if filters.status_key == 'active' %}btn-success{% else %}btn-outline-success{% endif %}" type="submit" name="status" value="active">
+            在职
+          </button>
+          <button class="btn {% if filters.status_key == 'inactive' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="inactive">
+            离职
+          </button>
+          <input type="hidden" name="page" value="1">
+        </div>
+      </div>
+      <div class="col-12">
+        <div class="text-muted small">当前共 {{ total }} 条员工记录，每页 20 条。</div>
+      </div>
+    </form>
+  </div>
 </div>
 
 <div class="card shadow-sm">
@@ -27,10 +77,21 @@
         {% for staff in staff_members %}
         <tr>
           <td>{{ staff.staff_id }}</td>
-          <td>{{ staff.staff_name }}</td>
+          <td>
+            <div class="d-flex align-items-center gap-2">
+              <span>{{ staff.staff_name }}</span>
+              {% if g.current_staff and g.current_staff.staff_id == staff.staff_id %}
+              <span class="badge text-bg-primary">我</span>
+              {% endif %}
+            </div>
+          </td>
           <td>{{ staff.account }}</td>
           <td>{{ staff.role_label }}</td>
-          <td>{{ staff.employment_label }}</td>
+          <td>
+            <span class="badge {% if staff.is_active %}text-bg-success{% else %}text-bg-secondary{% endif %}">
+              {{ staff.employment_label }}
+            </span>
+          </td>
           <td>{{ staff.staff_phone or "-" }}</td>
           <td class="text-end">
             <a class="btn btn-sm btn-outline-primary" href="{{ url_for('staff.edit_staff', staff_id=staff.staff_id) }}">
@@ -45,6 +106,30 @@
         {% endfor %}
       </tbody>
     </table>
+  </div>
+</div>
+
+<div class="staff-pagination mt-3">
+  <div>
+    <a
+      class="btn btn-outline-secondary {% if not has_previous %}disabled{% endif %}"
+      href="{% if has_previous %}{{ url_for('staff.list_staff', status=filters.status_key, page=filters.page - 1) }}{% else %}#{% endif %}"
+      {% if not has_previous %}aria-disabled="true"{% endif %}
+    >
+      上一页
+    </a>
+  </div>
+  <div class="text-muted small staff-pagination__center">
+    第 {{ filters.page }} / {{ total_pages }} 页
+  </div>
+  <div class="staff-pagination__right">
+    <a
+      class="btn btn-outline-secondary {% if not has_next %}disabled{% endif %}"
+      href="{% if has_next %}{{ url_for('staff.list_staff', status=filters.status_key, page=filters.page + 1) }}{% else %}#{% endif %}"
+      {% if not has_next %}aria-disabled="true"{% endif %}
+    >
+      下一页
+    </a>
   </div>
 </div>
 {% endblock %}

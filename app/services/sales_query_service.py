@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time
+import re
 
 from sqlalchemy.orm import Session
 
@@ -39,6 +40,10 @@ class SalesQueryService:
         filters = self.parse_filters(payload)
         if filters.start and filters.end and filters.start > filters.end:
             raise ValidationError("开始时间必须早于结束时间。")
+        if filters.start and filters.start.date() > date.today():
+            raise ValidationError("开始时间不能晚于今天。")
+        if filters.end and filters.end.date() > date.today():
+            raise ValidationError("结束时间不能晚于今天。")
         orders = self.orders.list_filtered(
             status=filters.status,
             staff_id=filters.staff_id,
@@ -94,10 +99,21 @@ class SalesQueryService:
         try:
             if "T" in text or " " in text:
                 return datetime.fromisoformat(text)
-            parsed_date = date.fromisoformat(text)
+            parsed_date = date.fromisoformat(SalesQueryService._normalize_date_text(text))
         except ValueError as exc:
             label = "开始时间" if field_name == "start" else "结束时间"
             raise ValidationError(f"{label}格式不正确。") from exc
 
         boundary = time.max if is_end else time.min
         return datetime.combine(parsed_date, boundary)
+
+    @staticmethod
+    def _normalize_date_text(text: str) -> str:
+        normalized = re.sub(r"\s+", "", text)
+        return (
+            normalized.replace("年", "-")
+            .replace("月", "-")
+            .replace("日", "")
+            .replace("/", "-")
+            .replace(".", "-")
+        )
