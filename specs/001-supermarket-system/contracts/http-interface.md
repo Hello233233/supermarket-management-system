@@ -80,6 +80,7 @@
 | GET | `/reports/inventory` | 库存报表页 | 财务、仓储员、管理员 |
 | GET | `/reports/export` | 报表导出 | 财务、管理员 |
 | GET | `/system/logs` | 系统日志页 | 财务、管理员 |
+| GET | `/system/logs/export` | 系统日志导出 | 财务、管理员 |
 | POST | `/system/backup` | 数据备份 | 管理员 |
 | POST | `/system/restore` | 数据恢复 | 管理员 |
 | GET | `/api/help/{moduleName}` | 获取在线帮助 | 已登录员工 |
@@ -89,4 +90,27 @@
 - `/api/pos/checkout` 必须输出最终使用的 `BatchID` 列表、订单号、金额汇总与已应用促销结果。
 - 作废审批接口必须只允许管理员访问，并严格校验订单当前状态。
 - 所有删除接口都必须先执行“是否存在历史业务记录”的服务端校验。
+- `/reports/export?report=inventory` 必须使用与 `/reports/inventory` 一致的筛选参数和结果口径。
+- 当前不定义预警商品报表导出 contract；后续需先确认采用独立 `/alerts/export` 还是扩展 `/reports/export`。
+
+### Online Help Contract Notes
+
+- `/api/help/{moduleName}` 必须根据当前登录员工身份返回帮助内容，并支持按角色追加差异化说明。
+- 帮助标题和帮助正文必须优先来自 SQL Server `HelpDoc` 表，`moduleName` 必须稳定映射到 `HelpDoc.ModuleFileName`。
+- 代码默认帮助文案只能作为兜底；课程验收时，任一已登录页面缺少对应 `HelpDoc` 数据都视为在线帮助覆盖缺口。
+- 所有已登录可访问页面必须提供统一前端帮助入口，例如右下角圆形帮助按钮；点击后应调用 `/api/help/{moduleName}` 并以弹窗展示 `HelpTitle` 与 `HelpContent`。
+- 在线帮助验收必须逐页确认：页面有按钮、按钮可点击、弹窗可展示、当前页面 `moduleName` 有 SQL 数据支持。
+
+### Database Backup and Restore Contract Notes
+
+- `/system/backup` 的当前目标语义为管理员触发 SQL Server 完整 `.bak` 备份；不得将 `.mdf` 或 `.ldf` 文件复制、下载或取出定义为 Web 管理功能。
+- `/system/backup` 必须只允许管理员访问，并在成功或失败后记录 `SystemLogs`；成功响应应包含备份文件名或路径、生成时间和结果状态。
+- `/system/restore` 当前不得仅以“读取 manifest 并登记日志”宣称真实恢复；是否实现 `.bak` 恢复必须由任务 `T077` 单独决策。
+- 若当前范围暂不实现真实恢复，contracts 必须明确恢复为后续扩展或线下运维流程，避免页面或接口误导用户认为数据库已恢复。
+
+- `/api/pos/checkout` 必须输出最终使用的 `BatchID` 列表、订单号、金额汇总与已应用促销结果。
+- 作废审批接口必须只允许管理员访问，并严格校验订单当前状态。
+- 所有删除接口都必须先执行“是否存在历史业务记录”的服务端校验。
 - 帮助接口应支持根据当前员工角色返回差异化说明内容。
+- `/reports/export?report=inventory` 必须使用与 `/reports/inventory` 一致的筛选参数和结果口径。
+- 当前不定义预警商品报表导出 contract；后续需先确认采用独立 `/alerts/export` 还是扩展 `/reports/export`。

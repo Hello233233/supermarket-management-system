@@ -386,6 +386,100 @@
   输出产物: 细化后的 quickstart 与验收证据清单
   验收标准: 快速验证文档可逐项映射到四个用户故事的独立验收路径，并为人工验收保留证据记录模板。
 
+### Inventory Closure Decision Follow-up
+
+> 以下任务补充 2026-04-21 库存、销售、收银与会员等级闭环决策口径；保留既有已完成任务状态，不重写历史任务。
+
+- [ ] T050 [US2] Refine shelf-remove semantics in `app/services/shelf_service.py`, `app/services/stock_service.py`, `app/templates/inventory/shelf.html`
+  模块: `US2 / Shelf Closure`
+  输入依赖: `T024`, `specs/001-supermarket-system/spec.md`
+  输出产物: 下架目标选择与服务端处理口径
+  验收标准: 下架不执行销毁语义；下架支持“转回仓库”和“暂存不可售”，并记录批次、数量、原因、目标状态和操作人。
+
+- [ ] T051 [US2] Refine scrap semantics in `app/services/scrap_service.py`, `app/services/stock_service.py`, `app/templates/inventory/scrap.html`
+  模块: `US2 / Scrap Closure`
+  输入依赖: `T023`, `T050`, `specs/001-supermarket-system/spec.md`
+  输出产物: 与下架语义分离的报废处理
+  验收标准: 只有报废会扣减库存；报废必须记录原因、位置、数量、批次和操作结果，并能与下架记录区分。
+
+- [ ] T052 [US2] Validate inbound remark logging in `app/services/inbound_service.py`, `tests/contract/test_inventory_contract.py`
+  模块: `US2 / Inbound Remark`
+  输入依赖: `T022`, `specs/001-supermarket-system/spec.md`
+  输出产物: 入库备注日志口径验证
+  验收标准: 入库备注仅写入结构化日志元数据，不作为独立入库业务字段，不改变 `ProductBatches` 库存口径。
+
+- [ ] T053 [US4] Extend inventory lifecycle validation in `app/services/traceability_service.py`, `app/services/alert_service.py`, `tests/integration/test_reporting_system_flow.py`
+  模块: `US4 / Traceability & Alerts`
+  输入依赖: `T041`, `T042`, `T050`, `T051`, `T052`
+  输出产物: 库存生命周期与预警验收补充
+  验收标准: 批次追溯能区分入库、入库回退、上架、下架转回仓库、暂存不可售、报废、销售和作废回滚；预警展示不把下架暂存批次混同为普通可售低库存或临期预警。
+
+- [ ] T054 [US3] Harden void approval concurrency guard in `app/repositories/order_repository.py`, `app/services/void_approval_service.py`, `app/services/void_rejection_service.py`
+  模块: `US3 / Void Concurrency`
+  输入依赖: `T016`, `T017`, `T036`, `T037`, `specs/001-supermarket-system/spec.md`
+  输出产物: 作废审批订单锁定读取、事务内状态复核、重复审批拒绝逻辑
+  验收标准: 批准/驳回必须在事务内锁定目标订单并复核状态；同一订单被重复批准或并发批准时，只允许第一次成功，后续请求返回冲突错误，库存与积分不发生第二次变化。
+
+- [ ] T055 [US3] Add SQL Server void acceptance checklist in `docs/verification-checklist.md` or `specs/001-supermarket-system/quickstart.md`
+  模块: `US3 / SQL Server Acceptance`
+  输入依赖: `T033`, `T036`, `T037`, `T054`
+  输出产物: SQL Server 作废验收步骤与证据清单
+  验收标准: 验收步骤覆盖创建订单、提交作废、批准作废、重复批准拒绝、驳回作废、库存回滚、积分回滚、日志记录、已作废订单不计入有效销售额；每一步明确需要查询的 SQL Server 表和预期字段值。
+
+- [ ] T056 [US3] Execute and record SQL Server void acceptance evidence
+  模块: `US3 / SQL Server Acceptance`
+  输入依赖: `T055`
+  输出产物: SQL Server 验收记录
+  验收标准: 验收记录能证明至少一笔批准作废订单完成状态、库存、积分、日志同步更新；至少一次重复审批或并发审批被拒绝且未造成二次回滚。
+
+- [ ] T057 [US1] Improve USB HID batch scan workflow in `app/templates/pos/index.html` and `app/static/js/pos.js`
+  模块: `US1 / POS HID Scan`
+  输入依赖: `T029`, `T030`, `specs/001-supermarket-system/spec.md`
+  输出产物: 批次扫码输入框自动聚焦、Enter 触发查询、有效批次快捷加入购物车、错误提示与连续扫码状态处理
+  验收标准: 收银员打开收银台后可直接扫码；扫码枪输入 `BatchID` 并回车后，无需鼠标点击即可查询并加入购物车；无效批次、不可售批次和库存不足批次不会加入购物车，并显示错误信息。
+
+- [ ] T058 [US1] Add POS scan acceptance coverage in `tests/contract/test_pos_contract.py` and manual verification notes
+  模块: `US1 / POS HID Scan Acceptance`
+  输入依赖: `T057`
+  输出产物: 扫码行为验收用例与人工扫码验证说明
+  验收标准: 自动化测试至少覆盖 `/api/pos/batches/{batchId}` 的有效/无效响应；人工验收说明覆盖真实 USB HID 扫码枪或键盘模拟输入 Enter 的连续扫码路径。
+
+- [ ] T059 [US1] Add centralized member-level rules and resolver in `app/services/member_level_service.py` or equivalent config module
+  模块: `US1 / Member Level Rules`
+  输入依赖: `T027`, `T028`, `specs/001-supermarket-system/spec.md`
+  输出产物: 会员等级规则配置、按积分解析等级的服务、未定义等级校验
+  验收标准: 系统存在唯一的会员等级规则来源；给定不同积分值时能稳定解析出对应 `MemberLevel`；未定义等级不能被促销策略误用。
+
+- [ ] T060 [US1] Recalculate member level on points changes in `app/services/points_service.py` and member point edits in `app/services/member_service.py`
+  模块: `US1 / Member Level Rules`
+  输入依赖: `T059`, `T031`, `T036`
+  输出产物: 结账加积分、作废回滚积分、管理员调整积分后的等级自动更新
+  验收标准: 会员结账后积分跨过等级门槛时等级自动提升；作废回滚后积分低于门槛时等级自动回退；手动编辑积分后等级与规则保持一致。
+
+- [ ] T061 [US1] Add member-level rule tests in `tests/unit/test_member_service.py` and `tests/unit/test_promotion_engine.py`
+  模块: `US1 / Member Level Rules`
+  输入依赖: `T059`, `T060`
+  输出产物: 等级解析、积分变更重算、促销会员等级命中的单元测试
+  验收标准: 测试覆盖普通/高级等级边界、结账后升级、作废后降级、未定义会员等级促销配置被拒绝或不生效。
+
+- [ ] T062 [US2] Verify and harden product edit workflow in `app/blueprints/products/routes.py`, `app/services/product_service.py`, `app/templates/products/form.html`, `tests/contract/test_inventory_contract.py`
+  模块: `US2 / Product Edit Closure`
+  输入依赖: `T018`, `T021`, `specs/001-supermarket-system/spec.md`
+  输出产物: 商品编辑页与更新提交的验证覆盖
+  验收标准: `/products/S00001/edit` 可打开并提交有效修改；无效供应商、停用供应商、非法价格、非法日期、非法库存、重复或跨商品批次等错误输入被服务端拒绝，且不会产生部分更新。
+
+- [ ] T063 [US2] Complete supplier disable UI workflow in `app/blueprints/suppliers/routes.py`, `app/services/supplier_service.py`, `app/templates/suppliers/list.html`, `app/templates/suppliers/form.html`, `tests/contract/test_inventory_contract.py`
+  模块: `US2 / Supplier Disable Closure`
+  输入依赖: `T020`, `T022`, `specs/001-supermarket-system/spec.md`
+  输出产物: 管理员可操作的供应商停用入口与验收覆盖
+  验收标准: 管理员可从供应商管理界面停用供应商；非管理员不可见或不可执行停用；停用后状态在列表/编辑页可见，新的入库提交会被拒绝，并写入系统日志。
+
+- [ ] T064 [US2] Add product list search and pagination using existing member/supplier list patterns in `app/repositories/product_repository.py`, `app/services/product_service.py`, `app/blueprints/products/routes.py`, `app/templates/products/list.html`, `tests/contract/test_inventory_contract.py`
+  模块: `US2 / Product List Closure`
+  输入依赖: `T021`, `T027`, `T020`
+  输出产物: 商品列表搜索、分页和 UI 一致性补齐
+  验收标准: 商品列表支持按商品编号、名称、分类等字段搜索并分页；分页越界会回退到有效页；UI 复用会员/供应商列表页已有搜索与分页交互模式，不引入新的不一致实现。
+
 ---
 
 ## Dependencies & Execution Order
@@ -483,7 +577,7 @@ T045 Role-sensitive help delivery
 
 - **最小可演示闭环**: `T001-T031`
 - **含账务纠偏能力**: `T001-T037`
-- **完整课程/实验交付范围**: `T001-T049`
+- **完整课程/实验交付范围**: `T001-T077`
 
 ---
 
@@ -493,3 +587,95 @@ T045 Role-sensitive help delivery
 - 所有订单、库存、积分写操作都必须复用 `T016-T017` 建立的事务与领域服务，避免绕过一致性规则。
 - 不允许将“有历史记录不得物理删除”的规则下放到前端判断，必须在服务端和 repository 层同时守住。
 - 本任务清单严格按“数据库 → 基础模块 → 业务模块 → 辅助功能”排序，同时保持用户故事可独立测试。
+
+---
+
+## Phase 8: Remediation - Reporting and Logs Follow-up
+
+**Purpose**: 补充 2026-04-21 人工审查中确认的报表与日志 P1 缺口，并记录预警商品报表输出的延后规格决策；保留既有已完成任务状态，不重写历史任务。
+
+**Numbering Note**: `T050-T064` 已被既有 follow-up tasks 占用，本节按当前任务文件顺延使用 `T065-T069`。
+
+- [ ] T065 [US4] Add system log export contract and tests in `tests/contract/test_reporting_system_contract.py`
+  模块: `US4 / System Logs Export Contract`
+  输入依赖: `T038`, `T044`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
+  输出产物: `/system/logs/export` 权限、筛选参数和文件响应契约测试
+  验收标准: 管理员和财务可按日期、操作员、操作类型导出日志；未授权角色被拒绝；导出响应包含可下载文件并覆盖操作时间、操作人、操作类型、内容和结构化元数据。
+
+- [ ] T066 [US4] Implement system log export service, route, and page download entry in `app/services/system_service.py`, `app/blueprints/system/routes.py`, `app/templates/system/logs.html`
+  模块: `US4 / System Logs Export`
+  输入依赖: `T065`
+  输出产物: 系统日志导出服务、`/system/logs/export` 路由和日志页面下载入口
+  验收标准: 导出结果使用与 `/system/logs` 当前筛选一致的日期、操作员、操作类型口径；页面提供明确下载入口；导出不改变日志数据。
+
+- [ ] T067 [US4] Complete inventory report filters, pagination, and export entry in `app/services/report_service.py`, `app/blueprints/reports/routes.py`, `app/templates/reports/inventory.html`
+  模块: `US4 / Inventory Report UI`
+  输入依赖: `T043`, `specs/001-supermarket-system/spec.md`
+  输出产物: 库存报表页面筛选表单、分页浏览和按当前筛选条件导出 Excel 的入口
+  验收标准: 页面支持商品、供应商、批次、到期日期等筛选；列表支持分页；导出入口保留当前筛选条件并调用库存报表导出口径。
+
+- [ ] T068 [US4] Add inventory report filter, pagination, and Excel export coverage in `tests/contract/test_reporting_system_contract.py` and `tests/integration/test_reporting_system_flow.py`
+  模块: `US4 / Inventory Report Tests`
+  输入依赖: `T067`
+  输出产物: 库存报表筛选、分页和 Excel 导出的契约/集成测试
+  验收标准: 测试覆盖 `/reports/inventory` 筛选参数、分页元数据和 `/reports/export?report=inventory` 文件响应；导出结果与页面筛选口径一致。
+
+- [ ] T069 [US4] Decide alert product report export specification in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, and `specs/001-supermarket-system/tasks.md`
+  模块: `US4 / Alert Export Specification Decision`
+  输入依赖: `T041`, `T065-T068`
+  输出产物: 预警商品报表输出的规格决策记录、导出入口选择和后续实现任务拆分
+  验收标准: 明确是否采用独立 `/alerts/export` 或扩展 `/reports/export`；明确 RBAC、筛选参数、Excel 字段和是否导出全部筛选结果；本任务仅做规格决策，不进入实现。
+
+---
+
+## Phase 9: Course Acceptance Closure
+
+**Purpose**: 按 `docs/计算机软件综合实验-基本要求.txt` 收口课程硬性模块，优先保证在线帮助、输入模块校验和输出报表模块；同时明确管理员数据库 `.bak` 备份/恢复边界。Phase 8 保持为报表与日志跟进，本阶段使用 `T070-T077`。
+
+- [ ] T070 [US4] Create full-page HelpDoc coverage inventory in `specs/001-supermarket-system/tasks.md` and `specs/001-supermarket-system/spec.md`
+  模块: `US4 / HelpDoc Coverage Inventory`
+  输入依赖: `T045`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
+  输出产物: 全部已登录可访问页面的 `moduleName` 与 `HelpDoc.ModuleFileName` 覆盖清单
+  验收标准: 覆盖 dashboard、导航入口页面、业务列表页、输入表单页、报表页、系统日志页、促销页等全部已登录页面；不允许只覆盖 `dashboard`、`promotions`、`reports`、`system` 等示例页面。
+
+- [ ] T071 [US4] Create HelpDoc SQL seed script in `sql/004_helpdoc_seed.sql`
+  模块: `US4 / HelpDoc SQL Seed`
+  输入依赖: `T070`, `sql/001_core_schema.sql`, `specs/001-supermarket-system/spec.md`
+  输出产物: 可直接复制到 SSMS 执行的 HelpDoc 初始化脚本
+  验收标准: 脚本向 `HelpDoc(ModuleFileName, HelpTitle, HelpContent)` 写入 T070 清单中的全部页面帮助内容；重复执行不产生重复数据；帮助内容来自 SQL Server，而不是仅依赖代码默认文案。
+
+- [ ] T072 [US4] Add global help button and modal in `app/templates/base.html`, `app/blueprints/help/routes.py`, `app/services/help_service.py`
+  模块: `US4 / Global Help Entry`
+  输入依赖: `T045`, `T070`, `T071`, `specs/001-supermarket-system/contracts/http-interface.md`
+  输出产物: 所有已登录页面统一右下角圆形帮助按钮、帮助弹窗和当前页面 `moduleName` 映射
+  验收标准: 每个已登录页面都能看到帮助按钮；点击后调用 `/api/help/{moduleName}`；弹窗展示 SQL `HelpDoc` 中的 `HelpTitle` 与 `HelpContent`；缺少 SQL HelpDoc 数据时应暴露为覆盖缺口。
+
+- [ ] T073 [US4] Close promotion input validation gaps in `app/services/promotion_admin_service.py`, `app/blueprints/promotions/routes.py`, `app/templates/promotions/form.html`, `tests/contract/test_reporting_system_contract.py`
+  模块: `US4 / Promotion Input Validation`
+  输入依赖: `T040`, `T059`, `T060`, `specs/001-supermarket-system/spec.md`
+  输出产物: 促销新增/修改表单与服务端校验闭环
+  验收标准: 有限值字段使用选择输入；服务端校验折扣类型、折扣值范围、时间区间、商品存在性和会员等级合法性；非法输入不写入策略且给出明确错误反馈。
+
+- [ ] T074 [US4] Audit admin database backup and restore entry coverage in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`, `specs/001-supermarket-system/contracts/http-interface.md`
+  模块: `US4 / Admin Database Coverage Inventory`
+  输入依赖: `T044`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
+  输出产物: 管理员数据库备份/恢复页面入口、路由、按钮和实际能力缺口清单
+  验收标准: 明确当前是否已有管理员可见的备份/恢复页面入口；数据库导出/备份只指 SQL Server `.bak`，不处理 `.mdf` 或 `.ldf`；若缺少管理员页面入口或真实 `.bak` 能力，必须由 T076/T077 收口。
+
+- [ ] T075 [US4] Add HelpDoc coverage review checkpoint in `docs/verification-checklist.md` or `specs/001-supermarket-system/quickstart.md`
+  模块: `US4 / HelpDoc Acceptance Checkpoint`
+  输入依赖: `T070`, `T071`, `T072`
+  输出产物: 全页面在线帮助人工验收断点
+  验收标准: 标记在线帮助完成前必须逐页确认“有 SQL HelpDoc 数据、有页面按钮、有弹窗、有当前页面对应内容”；任一页面缺失不得通过课程在线帮助验收。
+
+- [ ] T076 [US4] Implement admin SQL Server BAK backup page and contract in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`, `tests/contract/test_reporting_system_contract.py`
+  模块: `US4 / Admin BAK Backup`
+  输入依赖: `T074`, `specs/001-supermarket-system/contracts/http-interface.md`
+  输出产物: 管理员专属 `.bak` 备份入口、备份触发契约和 `SystemLogs` 记录
+  验收标准: 管理员可通过页面触发 SQL Server 完整 `.bak` 备份；非管理员不可见且不可调用；响应包含备份文件名或路径、生成时间和结果状态；成功或失败均写入 `SystemLogs`。
+
+- [ ] T077 [US4] Decide admin SQL Server BAK restore scope in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, and `specs/001-supermarket-system/tasks.md`
+  模块: `US4 / Restore Scope Decision`
+  输入依赖: `T074`, `T076`
+  输出产物: `.bak` 恢复是否进入当前实现范围的明确规格决策
+  验收标准: 若暂不实现，spec/contracts/tasks 明确当前仅支持 `.bak` 备份，恢复作为后续扩展或线下运维流程；若实现，必须定义管理员确认、日志记录、失败处理、连接切换和恢复风险约束，不得以读取 manifest 登记日志冒充真实恢复。
