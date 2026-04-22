@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
@@ -13,9 +15,45 @@ from app.repositories.base import BaseRepository
 class ProductRepository(BaseRepository):
     def list_all(self) -> list[Product]:
         statement = (
-            select(Product).options(selectinload(Product.supplier)).order_by(Product.product_id)
+            select(Product)
+            .options(selectinload(Product.supplier), selectinload(Product.batches))
+            .order_by(Product.product_id)
         )
         return list(self.session.scalars(statement))
+
+    def list_filtered(
+        self,
+        *,
+        keywords: Sequence[str],
+        page: int,
+        page_size: int,
+    ) -> tuple[list[Product], int]:
+        statement = select(Product).options(
+            selectinload(Product.supplier),
+            selectinload(Product.batches),
+        )
+        count_statement = select(func.count()).select_from(Product)
+
+        conditions = []
+        for keyword in keywords:
+            pattern = f"%{keyword}%"
+            conditions.append(
+                Product.product_id.ilike(pattern)
+                | Product.product_name.ilike(pattern)
+                | Product.category.ilike(pattern)
+            )
+
+        for condition in conditions:
+            statement = statement.where(condition)
+            count_statement = count_statement.where(condition)
+
+        statement = (
+            statement.order_by(Product.product_id)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        total = int(self.session.scalar(count_statement) or 0)
+        return list(self.session.scalars(statement)), total
 
     def get_by_id(self, product_id: str) -> Product | None:
         statement = (

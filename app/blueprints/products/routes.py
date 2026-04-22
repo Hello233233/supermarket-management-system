@@ -49,13 +49,28 @@ def _product_to_dict(product) -> dict[str, object]:
 @products_bp.get("")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def list_products():
-    products = ProductService(get_session()).list_products()
+    result = ProductService(get_session()).list_products(request.args)
     if request.is_json or "application/json" in request.headers.get("Accept", ""):
-        return jsonify({"products": [_product_to_dict(product) for product in products]})
+        return jsonify(
+            {
+                "products": [_product_to_dict(product) for product in result.items],
+                "pagination": {
+                    "page": result.filters.page,
+                    "pageSize": result.filters.page_size,
+                    "total": result.total,
+                    "totalPages": result.total_pages,
+                },
+            }
+        )
     return render_template(
         "products/list.html",
         page_title="商品与批次",
-        products=products,
+        products=result.items,
+        filters=result.filters,
+        total=result.total,
+        total_pages=result.total_pages,
+        has_previous=result.has_previous,
+        has_next=result.has_next,
         ProductStatus=ProductStatus,
     )
 

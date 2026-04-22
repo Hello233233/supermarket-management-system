@@ -1,5 +1,53 @@
 {% extends "base.html" %}
 
+{% block extra_head %}
+<style>
+  .product-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1rem;
+    align-items: center;
+  }
+
+  .product-toolbar__search {
+    min-width: 0;
+  }
+
+  .product-toolbar__search .form-control {
+    font-size: 1.2rem;
+  }
+
+  .product-pagination {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .product-pagination__center {
+    justify-self: center;
+  }
+
+  .product-pagination__right {
+    justify-self: end;
+  }
+
+  @media (max-width: 576px) {
+    .product-toolbar {
+      grid-template-columns: 1fr;
+    }
+
+    .product-toolbar__action .btn {
+      width: 100%;
+    }
+
+    .product-toolbar__search .form-control {
+      font-size: 0.95rem;
+    }
+  }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
   <div>
@@ -7,6 +55,29 @@
     <p class="text-muted mb-0">维护可售商品、批次信息和二维码标签数据。</p>
   </div>
   <a class="btn btn-primary" href="{{ url_for('products.new_product') }}">新增商品</a>
+</div>
+
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-body">
+    <div class="text-muted small mb-3">当前共 {{ total }} 条商品记录，每页 20 条。</div>
+    <form method="get" class="product-toolbar">
+      <div class="product-toolbar__search">
+        <label class="visually-hidden" for="product-search">搜索商品</label>
+        <input
+          class="form-control form-control-lg"
+          id="product-search"
+          name="q"
+          type="search"
+          value="{{ filters.query }}"
+          placeholder="搜索商品编号、名称或分类，支持空格分词"
+        >
+      </div>
+      <div class="product-toolbar__action">
+        <button class="btn btn-primary" type="submit">搜索</button>
+      </div>
+      <input type="hidden" name="page" value="1">
+    </form>
+  </div>
 </div>
 
 {% for product in products %}
@@ -63,4 +134,28 @@
   <div class="card-body text-muted">暂无商品记录。</div>
 </div>
 {% endfor %}
+
+<div class="product-pagination mt-3">
+  <div>
+    <a
+      class="btn btn-outline-secondary {% if not has_previous %}disabled{% endif %}"
+      href="{% if has_previous %}{{ url_for('products.list_products', q=filters.query, page=filters.page - 1) }}{% else %}#{% endif %}"
+      {% if not has_previous %}aria-disabled="true"{% endif %}
+    >
+      上一页
+    </a>
+  </div>
+  <div class="text-muted small product-pagination__center">
+    第 {{ filters.page }} / {{ total_pages }} 页
+  </div>
+  <div class="product-pagination__right">
+    <a
+      class="btn btn-outline-secondary {% if not has_next %}disabled{% endif %}"
+      href="{% if has_next %}{{ url_for('products.list_products', q=filters.query, page=filters.page + 1) }}{% else %}#{% endif %}"
+      {% if not has_next %}aria-disabled="true"{% endif %}
+    >
+      下一页
+    </a>
+  </div>
+</div>
 {% endblock %}

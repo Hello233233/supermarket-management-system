@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
@@ -12,10 +13,12 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.models.product import Product
 from app.models.product_batch import ProductBatch
+from app.repositories.system_repository import SystemRepository
 
 CATEGORY_LABELS = {
     "expired": "已过期",
     "unsellable": "不可售",
+    "held_unavailable": "暂存不可售",
     "low_stock": "低库存",
     "near_expiry": "临期",
 }
@@ -43,9 +46,14 @@ class AlertService:
 
     def list_alerts(self, payload: Mapping[str, object]) -> dict[str, object]:
         today = date.today()
+        shelf_remove_statuses = self._latest_shelf_remove_statuses()
         alerts = []
         for batch in self._list_batches():
-            alert = self._classify(batch, today=today)
+            alert = self._classify(
+                batch,
+                today=today,
+                shelf_remove_status=shelf_remove_statuses.get(batch.batch_id),
+            )
             if alert is not None:
                 alerts.append(alert)
 
@@ -87,13 +95,23 @@ class AlertService:
         )
         return list(self.session.scalars(statement))
 
-    def _classify(self, batch: ProductBatch, *, today: date) -> dict[str, object] | None:
+    def _classify(
+        self,
+        batch: ProductBatch,
+        *,
+        today: date,
+        shelf_remove_status: str | None = None,
+    ) -> dict[str, object] | None:
         product = batch.product
         if product is None:
             return None
 
         days_to_expiry = (batch.expiry_date - today).days
-        if batch.expiry_date < today:
+        if shelf_remove_status == "held_unavailable" and batch.shelf_stock <= 0:
+            category = "held_unavailable"
+            severity = "high"
+            sellable_state = "not_sellable"
+        elif batch.expiry_date < today:
             category = "expired"
             severity = "high"
             sellable_state = "not_sellable"
@@ -130,6 +148,22 @@ class AlertService:
             "shelfLocation": batch.shelf_location,
         }
 
+    def _latest_shelf_remove_statuses(self) -> dict[str, str]:
+        logs, _total = SystemRepository(self.session).list_logs(
+            operation_type="stock.shelf_remove"
+        )
+        statuses: dict[str, str] = {}
+        for log in logs:
+            payload = self._parse_log_payload(log.operation_description)
+            metadata = payload.get("metadata", {})
+            if not isinstance(metadata, dict):
+                continue
+            batch_id = str(metadata.get("batch_id") or "")
+            target_status = str(metadata.get("target_status") or "")
+            if batch_id and target_status and batch_id not in statuses:
+                statuses[batch_id] = target_status
+        return statuses
+
     @staticmethod
     def _parse_positive_int(raw_value: object, *, default: int) -> int:
         if raw_value in (None, ""):
@@ -139,3 +173,14 @@ class AlertService:
         except (TypeError, ValueError):
             return default
         return parsed if parsed > 0 else default
+
+    @staticmethod
+    def _parse_log_payload(raw: str) -> dict[str, object]:
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            return {"metadata": {}}
+        if not isinstance(parsed, dict):
+            return {"metadata": {}}
+        parsed.setdefault("metadata", {})
+        return parsed

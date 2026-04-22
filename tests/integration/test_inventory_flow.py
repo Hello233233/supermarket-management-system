@@ -43,20 +43,30 @@ def test_inventory_flow_updates_stocks_and_logs(client, db_session) -> None:
 
     scrap = client.post(
         "/inventory/scrap",
-        json={"batch_id": "B-FLOW", "quantity": "1.000", "location": "shelf"},
+        json={
+            "batch_id": "B-FLOW",
+            "quantity": "1.000",
+            "location": "shelf",
+            "reason": "damaged package",
+        },
     )
     assert scrap.status_code == 200
 
     remove = client.post(
         "/shelf/remove",
-        json={"batch_id": "B-FLOW", "quantity": "5.000"},
+        json={
+            "batch_id": "B-FLOW",
+            "quantity": "5.000",
+            "target_status": "warehouse",
+            "reason": "pause sales",
+        },
     )
     assert remove.status_code == 200
 
     db_session.expire_all()
     batch = db_session.get(ProductBatch, "B-FLOW")
     assert batch is not None
-    assert batch.warehouse_stock == Decimal("4.000")
+    assert batch.warehouse_stock == Decimal("9.000")
     assert batch.shelf_stock == Decimal("0.000")
     assert batch.shelf_location is None
 
@@ -75,6 +85,16 @@ def test_inventory_flow_updates_stocks_and_logs(client, db_session) -> None:
     inbound_payload = json.loads(inbound_log.operation_description)
     assert inbound_payload["metadata"]["batch_id"] == "B-FLOW"
     assert inbound_payload["metadata"]["quantity"] == "10.000"
+
+    scrap_log = next(log for log in logs if log.operation_type == "stock.scrap")
+    scrap_payload = json.loads(scrap_log.operation_description)
+    assert scrap_payload["metadata"]["reason"] == "damaged package"
+    assert scrap_payload["metadata"]["operation_result"] == "scrapped"
+
+    remove_log = next(log for log in logs if log.operation_type == "stock.shelf_remove")
+    remove_payload = json.loads(remove_log.operation_description)
+    assert remove_payload["metadata"]["target_status"] == "returned_to_warehouse"
+    assert remove_payload["metadata"]["reason"] == "pause sales"
 
 
 def test_putaway_then_transfer_preserves_single_active_shelf_location(client, db_session) -> None:

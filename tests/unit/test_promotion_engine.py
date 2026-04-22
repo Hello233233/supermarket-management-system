@@ -3,9 +3,13 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+import pytest
+
 from app.models.member import Member
 from app.models.promotion import PromotionStrategy
+from app.services.promotion_admin_service import PromotionAdminService
 from app.services.promotion_engine import CartLine, PromotionEngine
+from app.utils.errors import ValidationError
 
 
 class StubPromotionRepository:
@@ -144,6 +148,54 @@ def test_promotion_engine_prefers_member_discount_when_it_beats_product_promotio
     assert evaluation.discount_amount == Decimal("4.00")
     assert evaluation.actual_amount == Decimal("16.00")
     assert [item.strategy_id for item in evaluation.applied_promotions] == ["PROMO-MEMBER"]
+
+
+def test_promotion_engine_ignores_undefined_member_level_requirement() -> None:
+    engine = PromotionEngine(
+        StubPromotionRepository(
+            [
+                _promotion(
+                    strategy_id="PROMO-UNKNOWN",
+                    strategy_name="Unknown Level 50% Off",
+                    discount_type="discount",
+                    discount_value="0.50",
+                    member_level_req="diamond",
+                ),
+            ]
+        )
+    )
+
+    evaluation = engine.evaluate(
+        [
+            CartLine(
+                batch_id="B003",
+                product_id="PRD3",
+                product_name="Coffee",
+                quantity=Decimal("1.000"),
+                unit_price=Decimal("30.00"),
+            )
+        ],
+        member=_member("diamond"),
+    )
+
+    assert evaluation.discount_amount == Decimal("0.00")
+    assert evaluation.applied_promotions == []
+
+
+def test_promotion_admin_rejects_undefined_member_level(db_session) -> None:
+    payload = {
+        "strategy_id": "PROMO-DIAMOND",
+        "strategy_name": "Diamond Level 50% Off",
+        "discount_type": "discount",
+        "discount_value": "0.50",
+        "member_level_req": "diamond",
+        "start_time": "2026-04-01",
+        "end_time": "2026-04-30",
+        "status": "1",
+    }
+
+    with pytest.raises(ValidationError):
+        PromotionAdminService(db_session).create_strategy(payload, actor_id="A001")
 
 
 def test_bogo_rejects_fractional_quantities() -> None:

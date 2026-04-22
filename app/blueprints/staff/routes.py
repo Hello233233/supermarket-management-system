@@ -145,7 +145,10 @@ def create_staff():
         )
 
     try:
-        staff = service.create_staff(form.data if not request.is_json else payload, actor_id=g.current_staff.staff_id)
+        staff = service.create_staff(
+            form.data if not request.is_json else payload,
+            actor_id=g.current_staff.staff_id,
+        )
     except (ValidationError, ConflictError) as error:
         if request.is_json:
             raise

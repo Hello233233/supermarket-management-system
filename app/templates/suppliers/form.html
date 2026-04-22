@@ -60,10 +60,24 @@
               <label class="form-label" for="address">地址</label>
               <input class="form-control" id="address" name="address" value="{{ supplier.address if supplier else '' }}">
             </div>
+            {% if supplier %}
+            <div class="col-md-6">
+              <label class="form-label" for="business_status">状态</label>
+              <select class="form-select" id="business_status" name="business_status">
+                <option value="0" {% if supplier.business_status == 0 %}selected{% endif %}>启用</option>
+                <option value="1" {% if supplier.business_status == 1 %}selected{% endif %}>停用</option>
+              </select>
+            </div>
+            {% endif %}
           </div>
           <div class="d-flex justify-content-between mt-4">
             <a class="btn btn-outline-secondary" href="{{ url_for('suppliers.list_suppliers') }}">返回</a>
-            <button class="btn btn-primary" type="submit">保存</button>
+            <div class="d-flex gap-2">
+              {% if supplier and supplier.business_status == 0 %}
+              <button class="btn btn-outline-danger" type="submit" name="action" value="disable">停用供应商</button>
+              {% endif %}
+              <button class="btn btn-primary" type="submit">保存</button>
+            </div>
           </div>
         </form>
       </div>

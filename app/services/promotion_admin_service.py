@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from datetime import date, datetime, time
 from decimal import Decimal
-import re
 
 from sqlalchemy.orm import Session
 
@@ -13,6 +13,7 @@ from app.models.enums import PromotionType, RecordStatus
 from app.models.promotion import PromotionStrategy
 from app.repositories.product_repository import ProductRepository
 from app.repositories.promotion_repository import PromotionRepository
+from app.services.member_level_service import MemberLevelService
 from app.services.unit_of_work import UnitOfWork
 from app.utils.errors import ConflictError, NotFoundError, ValidationError
 
@@ -108,11 +109,13 @@ class PromotionAdminService:
                 payload.get("threshold_amount") or payload.get("thresholdAmount")
             )
         if require_full_payload or "member_level_req" in payload or "memberLevelReq" in payload:
-            strategy.member_level_req = (
-                str(payload.get("member_level_req") or payload.get("memberLevelReq") or "")
-                .strip()
-                .lower()
-                or None
+            raw_member_level = (
+                payload.get("member_level_req")
+                if "member_level_req" in payload
+                else payload.get("memberLevelReq")
+            )
+            strategy.member_level_req = MemberLevelService.validate_optional_level_key(
+                raw_member_level
             )
         if require_full_payload or "remarks" in payload:
             strategy.remarks = str(payload.get("remarks") or "").strip() or None
@@ -152,6 +155,10 @@ class PromotionAdminService:
             and strategy.threshold_amount is None
         ):
             raise ValidationError("促销策略必须至少指定商品、会员等级或整单门槛中的一种。")
+        if strategy.member_level_req and not MemberLevelService.is_defined_level(
+            strategy.member_level_req
+        ):
+            raise ValidationError(f"会员等级 {strategy.member_level_req} 未定义。")
         if strategy.discount_type in {
             PromotionType.DISCOUNT.value,
             PromotionType.REDUCTION.value,

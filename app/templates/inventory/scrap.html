@@ -4,7 +4,31 @@
 <div class="card shadow-sm">
   <div class="card-body p-4">
     <h1 class="h4 mb-2">库存报废</h1>
-    <p class="text-muted mb-0">当前阶段通过库存 JSON 接口提交报废动作。</p>
+    <p class="text-muted mb-4">报废会扣减指定位置的批次库存，并记录处理原因。</p>
+    <form method="post" action="{{ url_for('inventory.scrap_inventory') }}">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label" for="batch_id">批次号</label>
+          <input class="form-control" id="batch_id" name="batch_id" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="quantity">数量</label>
+          <input class="form-control" id="quantity" name="quantity" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="location">库存位置</label>
+          <select class="form-select" id="location" name="location" required>
+            <option value="warehouse">仓库</option>
+            <option value="shelf">货架</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="reason">报废原因</label>
+          <input class="form-control" id="reason" name="reason" required>
+        </div>
+      </div>
+      <button class="btn btn-primary mt-4" type="submit">确认报废</button>
+    </form>
   </div>
 </div>
 {% endblock %}

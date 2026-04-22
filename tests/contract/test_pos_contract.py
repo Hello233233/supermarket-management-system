@@ -119,3 +119,49 @@ def test_pos_endpoints_validate_required_input_and_sellable_constraints(client, 
 
     bad_checkout = client.post("/api/pos/checkout", json={"items": []})
     assert bad_checkout.status_code == 400
+
+
+def test_pos_batch_scan_endpoint_returns_valid_and_invalid_batch_shapes(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="C001", account="cashier", role=StaffRole.CASHIER.value)
+    seed_product_graph(db_session)
+    seed_batch(
+        db_session,
+        batch_id="SCAN-OK",
+        shelf_stock="3.000",
+        expiry_offset_days=15,
+        shelf_location="A-01",
+    )
+    seed_batch(db_session, batch_id="SCAN-ZERO", shelf_stock="0.000", expiry_offset_days=15)
+    seed_batch(db_session, batch_id="SCAN-EXPIRED", shelf_stock="3.000", expiry_offset_days=-1)
+
+    _login(client, account="cashier")
+
+    valid_response = client.get("/api/pos/batches/SCAN-OK")
+    valid_payload = valid_response.get_json()
+    assert valid_response.status_code == 200
+    assert valid_payload == {
+        "batchId": "SCAN-OK",
+        "productId": "PRD1",
+        "productName": "Milk",
+        "unit": "box",
+        "retailPrice": "12.50",
+        "expiryDate": valid_payload["expiryDate"],
+        "shelfStock": "3.000",
+        "shelfLocation": "A-01",
+        "sellable": True,
+    }
+
+    missing_response = client.get("/api/pos/batches/SCAN-MISSING")
+    assert missing_response.status_code == 404
+    assert "未找到批次 SCAN-MISSING" in missing_response.get_json()["error"]
+
+    zero_stock_response = client.get("/api/pos/batches/SCAN-ZERO")
+    assert zero_stock_response.status_code == 409
+    assert "不可售" in zero_stock_response.get_json()["error"]
+
+    expired_response = client.get("/api/pos/batches/SCAN-EXPIRED")
+    assert expired_response.status_code == 409
+    assert "不可售" in expired_response.get_json()["error"]

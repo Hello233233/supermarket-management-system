@@ -27,7 +27,7 @@ class VoidApprovalService:
         reason = str(payload.get("reason") or payload.get("remark") or "").strip() or None
 
         with UnitOfWork.from_session(self.session) as uow:
-            order = uow.orders.get_by_id(order_id)
+            order = uow.orders.get_by_id_for_update(order_id)
             if order is None:
                 raise NotFoundError(f"未找到订单 {order_id}。")
             ensure_transition(

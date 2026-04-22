@@ -9,6 +9,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
 from app.models.enums import PromotionType
+from app.services.member_level_service import MemberLevelService
+from app.utils.errors import ValidationError
 
 if TYPE_CHECKING:
     from app.models.member import Member
@@ -176,9 +178,16 @@ class PromotionEngine:
     def _member_matches(strategy: PromotionStrategy, member: Member | None) -> bool:
         if not strategy.member_level_req:
             return True
+        if not MemberLevelService.is_defined_level(strategy.member_level_req):
+            return False
         if member is None:
             return False
-        return member.member_level.lower() == strategy.member_level_req.lower()
+        try:
+            member_level = MemberLevelService.validate_level_key(member.member_level)
+            required_level = MemberLevelService.validate_level_key(strategy.member_level_req)
+        except ValidationError:
+            return False
+        return member_level == required_level
 
     @staticmethod
     def _compute_discount(

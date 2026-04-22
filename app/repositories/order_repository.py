@@ -16,6 +16,20 @@ from app.repositories.base import BaseRepository
 
 class OrderRepository(BaseRepository):
     def get_by_id(self, order_id: str) -> Order | None:
+        statement = self._by_id_statement(order_id)
+        return self.session.scalar(statement)
+
+    def get_by_id_for_update(self, order_id: str) -> Order | None:
+        statement = (
+            self._by_id_statement(order_id)
+            .with_for_update()
+            .with_hint(Order, "WITH (UPDLOCK, HOLDLOCK, ROWLOCK)", dialect_name="mssql")
+            .execution_options(populate_existing=True)
+        )
+        return self.session.scalar(statement)
+
+    @staticmethod
+    def _by_id_statement(order_id: str):
         statement = (
             select(Order)
             .options(
@@ -28,7 +42,7 @@ class OrderRepository(BaseRepository):
             )
             .where(Order.order_id == order_id)
         )
-        return self.session.scalar(statement)
+        return statement
 
     def list_by_status(self, *, status: int | None = None) -> list[Order]:
         statement = select(Order).options(joinedload(Order.member), joinedload(Order.staff))

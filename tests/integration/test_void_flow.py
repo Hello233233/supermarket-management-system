@@ -64,6 +64,12 @@ def test_void_approval_rolls_back_stock_points_and_status(client, db_session) ->
     assert approve_payload["pointsRolledBack"] == "25.00"
     assert approve_payload["restoredBatches"] == [{"batchId": "B-VOID", "quantity": "2.000"}]
 
+    duplicate_approval = client.post(
+        f"/sales/{order_id}/void-approve",
+        json={"reason": "Duplicate approval should not roll back twice"},
+    )
+    assert duplicate_approval.status_code == 409
+
     db_session.expire_all()
 
     order = db_session.get(Order, order_id)
@@ -90,9 +96,9 @@ def test_void_approval_rolls_back_stock_points_and_status(client, db_session) ->
         log.operation_type for log in db_session.query(SystemLog).order_by(SystemLog.log_id).all()
     ]
     assert "void.request" in operation_types
-    assert "stock.rollback_sale" in operation_types
-    assert "points.rollback" in operation_types
-    assert "void.approve" in operation_types
+    assert operation_types.count("stock.rollback_sale") == 1
+    assert operation_types.count("points.rollback") == 1
+    assert operation_types.count("void.approve") == 1
 
 
 def test_void_rejection_keeps_stock_points_and_blocks_repeat_review(client, db_session) -> None:
@@ -126,6 +132,18 @@ def test_void_rejection_keeps_stock_points_and_blocks_repeat_review(client, db_s
     reject_payload = reject_response.get_json()
     assert reject_response.status_code == 200
     assert reject_payload["status"] == "void_rejected"
+
+    duplicate_reject = client.post(
+        f"/sales/{order_id}/void-reject",
+        json={"reason": "Duplicate rejection should be blocked"},
+    )
+    assert duplicate_reject.status_code == 409
+
+    approve_after_reject = client.post(
+        f"/sales/{order_id}/void-approve",
+        json={"reason": "Rejected orders cannot be approved later"},
+    )
+    assert approve_after_reject.status_code == 409
 
     client.post("/logout")
     _login(client, "cashier")

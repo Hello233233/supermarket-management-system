@@ -53,7 +53,8 @@ class SupplierRepository(BaseRepository):
         return list(self.session.scalars(statement)), total
 
     def list_supplier_ids(self) -> list[str]:
-        return list(self.session.scalars(select(Supplier.supplier_id).order_by(Supplier.supplier_id)))
+        statement = select(Supplier.supplier_id).order_by(Supplier.supplier_id)
+        return list(self.session.scalars(statement))
 
     def get_by_id(self, supplier_id: str) -> Supplier | None:
         return self.session.get(Supplier, supplier_id)

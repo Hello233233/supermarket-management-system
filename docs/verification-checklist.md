@@ -44,6 +44,22 @@
 | 审批驳回 | 不回滚库存与积分，保留原销售效果 | `tests/integration/test_void_flow.py` | 驳回说明截图 |  |  |
 | 整单限制 | 禁止部分作废 | `tests/unit/test_order_state_machine.py` | 异常提示截图 |  |  |
 
+### SQL Server 作废专项验收
+
+以下步骤必须在真实 SQL Server 业务库中执行并留存证据。建议为本轮验收记录一个已批准作废订单号、一个驳回作废订单号、相关 `BatchID`、`MemberID`、审批管理员 `StaffID`，并在每一步保存 SSMS 查询截图或导出的结果。
+
+| 步骤 | 操作 | SQL Server 查询证据 | 预期字段值 |
+| --- | --- | --- | --- |
+| 1. 创建订单 | 使用收银台完成一笔绑定会员的结账，记录 `@ApproveOrderId`、`@BatchId`、`@MemberId`、销售数量 `@Qty`、结账前后货架库存和会员积分 | 查询 `Orders`、`OrderDetails`、`ProductBatches`、`Members`：`Orders.OrderID=@ApproveOrderId`；`OrderDetails.OrderID=@ApproveOrderId`；`ProductBatches.BatchID=@BatchId`；`Members.MemberID=@MemberId` | `Orders.OrderStatus=0`；`OrderDetails.BatchID=@BatchId`；`OrderDetails.Quantity=@Qty`；`ProductBatches.ShelfStock` 已按销售数量扣减；`Members.Points` 已按订单实付金额增加 |
+| 2. 提交作废 | 对 `@ApproveOrderId` 发起作废申请 | 查询 `Orders` 和 `SystemLogs`：`Orders.OrderID=@ApproveOrderId`；`SystemLogs.OperationType='void.request'` 且内容或结构化元数据包含该订单号 | `Orders.OrderStatus=1`；存在一条作废申请日志，`SystemLogs.StaffID` 为发起人，`OperationTime` 在本次验收窗口内 |
+| 3. 批准作废 | 管理员批准 `@ApproveOrderId` 作废 | 查询 `Orders`、`ProductBatches`、`Members`、`SystemLogs` | `Orders.OrderStatus=2`；`ProductBatches.ShelfStock` 回到该订单结账前基线；`Members.Points` 回到该订单结账前基线；存在 `void.approve`、`stock.rollback_sale`、会员订单应存在 `points.rollback` 日志 |
+| 4. 重复批准拒绝 | 再次对 `@ApproveOrderId` 执行批准作废，或用两个管理员窗口同时审批同一待审批订单 | 查询第二次请求响应、`Orders`、`ProductBatches`、`Members`、`SystemLogs` | 第二次请求返回冲突错误；`Orders.OrderStatus` 仍为 `2`；`ProductBatches.ShelfStock` 不再增加；`Members.Points` 不再减少；`void.approve`、`stock.rollback_sale`、`points.rollback` 对该订单不出现第二组成功日志 |
+| 5. 创建驳回样本 | 另建一笔绑定会员订单并提交作废，记录 `@RejectOrderId`、`@RejectBatchId`、`@RejectMemberId` 和基线库存/积分 | 查询 `Orders`、`OrderDetails`、`ProductBatches`、`Members` | 提交作废后 `Orders.OrderStatus=1`；订单明细落到 `@RejectBatchId`；库存和积分仍保持原销售效果 |
+| 6. 驳回作废 | 管理员驳回 `@RejectOrderId` 的作废申请 | 查询 `Orders`、`ProductBatches`、`Members`、`SystemLogs` | `Orders.OrderStatus=3`；`ProductBatches.ShelfStock` 不回滚；`Members.Points` 不回滚；存在 `void.reject` 日志，不存在针对该订单的 `stock.rollback_sale` 或 `points.rollback` 成功日志 |
+| 7. 重复提交拒绝 | 对已作废订单和审批驳回订单再次提交作废申请 | 查询请求响应和 `Orders` | 请求返回冲突错误；已作废订单保持 `OrderStatus=2`；审批驳回订单保持 `OrderStatus=3` |
+| 8. 有效销售口径 | 按报表或销售查询口径核对已作废订单是否排除 | 查询 `Orders` 或销售报表 SQL：统计时排除 `OrderStatus=2`，并保留 `OrderStatus IN (0,1,3)` | `@ApproveOrderId` 不计入有效销售额；`@RejectOrderId` 仍计入有效销售额；历史订单和明细仍可查询 |
+| 9. 审计完整性 | 汇总本轮作废相关日志 | 查询 `SystemLogs`，按 `OperationTime`、`StaffID`、`OperationType` 和订单号筛选 | 至少包含 `void.request`、`void.approve`、`stock.rollback_sale`、会员订单的 `points.rollback`、`void.reject`；每条日志能定位操作人、操作时间、目标订单或批次 |
+
 ## 五、US4 促销、预警、报表与系统监督
 
 | 场景 | 目标 | 自动化证据 | 人工证据 | 结果 | 备注 |

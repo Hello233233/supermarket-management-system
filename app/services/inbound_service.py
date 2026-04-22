@@ -33,7 +33,13 @@ class InboundService:
 
         with UnitOfWork.from_session(self.session) as uow:
             stock = StockService(uow)
-            stock.add_warehouse_stock(batch_id, quantity, actor_id=actor_id, source=record_id)
+            stock.add_warehouse_stock(
+                batch_id,
+                quantity,
+                actor_id=actor_id,
+                source=record_id,
+                remark=remark,
+            )
             batch = uow.product_batches.get_by_id(batch_id)
             if batch is None:
                 raise NotFoundError(f"未找到批次 {batch_id}。")
@@ -41,13 +47,6 @@ class InboundService:
                 raise ConflictError("入库记录必须关联商品和供应商。")
             if not batch.product.supplier.is_active:
                 raise ConflictError("已停用供应商不能参与新的入库记录。")
-            if remark:
-                uow.audit_logs.record(
-                    actor_id=actor_id,
-                    operation_type="inventory.inbound_note",
-                    message=f"入库单 {record_id} 的备注",
-                    metadata={"record_id": record_id, "remark": remark},
-                )
             return {
                 "recordId": record_id,
                 "batchId": batch.batch_id,

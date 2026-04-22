@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-import re
+from math import ceil
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -20,6 +23,33 @@ from app.services.batch_label_service import BatchLabelService
 from app.utils.errors import ConflictError, NotFoundError, ValidationError
 
 
+@dataclass(slots=True)
+class ProductListFilters:
+    query: str = ""
+    keywords: tuple[str, ...] = ()
+    page: int = 1
+    page_size: int = 20
+
+
+@dataclass(slots=True)
+class ProductListResult:
+    items: list[Product]
+    filters: ProductListFilters
+    total: int
+
+    @property
+    def total_pages(self) -> int:
+        return max(1, ceil(self.total / self.filters.page_size)) if self.total else 1
+
+    @property
+    def has_previous(self) -> bool:
+        return self.filters.page > 1
+
+    @property
+    def has_next(self) -> bool:
+        return self.filters.page < self.total_pages
+
+
 class ProductService:
     def __init__(self, session: Session) -> None:
         self.session = session
@@ -29,8 +59,23 @@ class ProductService:
         self.system = SystemRepository(session)
         self.batch_labels = BatchLabelService()
 
-    def list_products(self) -> list[Product]:
-        return self.products.list_all()
+    def list_products(self, payload: Mapping[str, object] | None = None) -> ProductListResult:
+        filters = self._parse_list_filters(payload or {})
+        items, total = self.products.list_filtered(
+            keywords=filters.keywords,
+            page=filters.page,
+            page_size=filters.page_size,
+        )
+
+        if total and filters.page > max(1, ceil(total / filters.page_size)):
+            filters.page = max(1, ceil(total / filters.page_size))
+            items, total = self.products.list_filtered(
+                keywords=filters.keywords,
+                page=filters.page,
+                page_size=filters.page_size,
+            )
+
+        return ProductListResult(items=items, filters=filters, total=total)
 
     def get_product(self, product_id: str) -> Product:
         product = self.products.get_by_id(product_id)
@@ -48,6 +93,8 @@ class ProductService:
             raise ConflictError(f"商品 {product_id} 已存在。")
 
         supplier_id = str(payload.get("supplier_id", "")).strip()
+        if not supplier_id:
+            raise ValidationError("供应商编号不能为空。")
         supplier = self.suppliers.get_by_id(supplier_id)
         if supplier is None:
             raise NotFoundError(f"未找到供应商 {supplier_id}。")
@@ -60,7 +107,9 @@ class ProductService:
             product_name=str(payload.get("product_name", "")).strip(),
             unit=str(payload.get("unit", "")).strip(),
             retail_price=self._decimal(payload.get("retail_price"), field_name="零售价"),
-            product_status=int(payload.get("product_status", ProductStatus.ACTIVE.value)),
+            product_status=self._product_status(
+                payload.get("product_status", ProductStatus.ACTIVE.value)
+            ),
             category=str(payload.get("category", "")).strip(),
         )
         self._validate_product(product)
@@ -83,10 +132,13 @@ class ProductService:
     ) -> tuple[Product, ProductBatch | None]:
         product = self.get_product(product_id)
 
-        if "supplier_id" in payload and payload.get("supplier_id"):
-            supplier = self.suppliers.get_by_id(str(payload["supplier_id"]).strip())
+        if "supplier_id" in payload:
+            supplier_id = str(payload.get("supplier_id", "")).strip()
+            if not supplier_id:
+                raise ValidationError("供应商编号不能为空。")
+            supplier = self.suppliers.get_by_id(supplier_id)
             if supplier is None:
-                raise NotFoundError(f"未找到供应商 {payload['supplier_id']}。")
+                raise NotFoundError(f"未找到供应商 {supplier_id}。")
             if supplier.business_status != int(BusinessStatus.ACTIVE):
                 raise ConflictError("已停用的供应商不能分配给商品。")
             product.supplier_id = supplier.supplier_id
@@ -97,7 +149,7 @@ class ProductService:
         if "retail_price" in payload and payload.get("retail_price") not in (None, ""):
             product.retail_price = self._decimal(payload.get("retail_price"), field_name="零售价")
         if "product_status" in payload and payload.get("product_status") is not None:
-            product.product_status = int(payload.get("product_status"))
+            product.product_status = self._product_status(payload.get("product_status"))
         if "category" in payload:
             product.category = str(payload.get("category", "")).strip()
         self._validate_product(product)
@@ -130,6 +182,16 @@ class ProductService:
                     batch.purchase_price = self._decimal(
                         payload.get("purchase_price"),
                         field_name="采购价",
+                    )
+                if payload.get("warehouse_stock") not in (None, ""):
+                    batch.warehouse_stock = self._decimal(
+                        payload.get("warehouse_stock"),
+                        field_name="仓库库存",
+                    )
+                if payload.get("shelf_stock") not in (None, ""):
+                    batch.shelf_stock = self._decimal(
+                        payload.get("shelf_stock"),
+                        field_name="货架库存",
                     )
                 if "shelf_location" in payload:
                     batch.shelf_location = str(payload.get("shelf_location", "")).strip() or None
@@ -182,6 +244,8 @@ class ProductService:
             raise ValidationError("分类不能为空。")
         if product.retail_price < 0:
             raise ValidationError("零售价不能为负数。")
+        if product.product_status not in {int(item) for item in ProductStatus}:
+            raise ValidationError("商品状态不正确。")
 
     def _validate_batch(self, batch: ProductBatch) -> None:
         if batch.purchase_price < 0:
@@ -216,3 +280,37 @@ class ProductService:
             return date.fromisoformat(normalized)
         except ValueError as exc:
             raise ValidationError(f"{field_name}必须使用 YYYY-MM-DD 格式。") from exc
+
+    def _parse_list_filters(self, payload: Mapping[str, object]) -> ProductListFilters:
+        query = str(payload.get("q", "") or "").strip()
+        return ProductListFilters(
+            query=query,
+            keywords=tuple(self._split_keywords(query)),
+            page=self._parse_positive_int(payload.get("page"), default=1),
+        )
+
+    @staticmethod
+    def _split_keywords(query: str) -> list[str]:
+        return [keyword for keyword in re.split(r"\s+", query) if keyword]
+
+    @staticmethod
+    def _parse_positive_int(raw_value: Any, *, default: int) -> int:
+        if raw_value in (None, ""):
+            return default
+        try:
+            parsed = int(raw_value)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError("分页参数不正确。") from exc
+        if parsed < 1:
+            raise ValidationError("分页参数不正确。")
+        return parsed
+
+    @staticmethod
+    def _product_status(raw: object) -> int:
+        try:
+            status = int(raw)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError("商品状态不正确。") from exc
+        if status not in {int(item) for item in ProductStatus}:
+            raise ValidationError("商品状态不正确。")
+        return status

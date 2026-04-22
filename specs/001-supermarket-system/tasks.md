@@ -390,91 +390,91 @@
 
 > 以下任务补充 2026-04-21 库存、销售、收银与会员等级闭环决策口径；保留既有已完成任务状态，不重写历史任务。
 
-- [ ] T050 [US2] Refine shelf-remove semantics in `app/services/shelf_service.py`, `app/services/stock_service.py`, `app/templates/inventory/shelf.html`
+- [X] T050 [US2] Refine shelf-remove semantics in `app/services/shelf_service.py`, `app/services/stock_service.py`, `app/templates/inventory/shelf.html`
   模块: `US2 / Shelf Closure`
   输入依赖: `T024`, `specs/001-supermarket-system/spec.md`
   输出产物: 下架目标选择与服务端处理口径
   验收标准: 下架不执行销毁语义；下架支持“转回仓库”和“暂存不可售”，并记录批次、数量、原因、目标状态和操作人。
 
-- [ ] T051 [US2] Refine scrap semantics in `app/services/scrap_service.py`, `app/services/stock_service.py`, `app/templates/inventory/scrap.html`
+- [X] T051 [US2] Refine scrap semantics in `app/services/scrap_service.py`, `app/services/stock_service.py`, `app/templates/inventory/scrap.html`
   模块: `US2 / Scrap Closure`
   输入依赖: `T023`, `T050`, `specs/001-supermarket-system/spec.md`
   输出产物: 与下架语义分离的报废处理
   验收标准: 只有报废会扣减库存；报废必须记录原因、位置、数量、批次和操作结果，并能与下架记录区分。
 
-- [ ] T052 [US2] Validate inbound remark logging in `app/services/inbound_service.py`, `tests/contract/test_inventory_contract.py`
+- [X] T052 [US2] Validate inbound remark logging in `app/services/inbound_service.py`, `tests/contract/test_inventory_contract.py`
   模块: `US2 / Inbound Remark`
   输入依赖: `T022`, `specs/001-supermarket-system/spec.md`
   输出产物: 入库备注日志口径验证
   验收标准: 入库备注仅写入结构化日志元数据，不作为独立入库业务字段，不改变 `ProductBatches` 库存口径。
 
-- [ ] T053 [US4] Extend inventory lifecycle validation in `app/services/traceability_service.py`, `app/services/alert_service.py`, `tests/integration/test_reporting_system_flow.py`
+- [X] T053 [US4] Extend inventory lifecycle validation in `app/services/traceability_service.py`, `app/services/alert_service.py`, `tests/integration/test_reporting_system_flow.py`
   模块: `US4 / Traceability & Alerts`
   输入依赖: `T041`, `T042`, `T050`, `T051`, `T052`
   输出产物: 库存生命周期与预警验收补充
   验收标准: 批次追溯能区分入库、入库回退、上架、下架转回仓库、暂存不可售、报废、销售和作废回滚；预警展示不把下架暂存批次混同为普通可售低库存或临期预警。
 
-- [ ] T054 [US3] Harden void approval concurrency guard in `app/repositories/order_repository.py`, `app/services/void_approval_service.py`, `app/services/void_rejection_service.py`
+- [X] T054 [US3] Harden void approval concurrency guard in `app/repositories/order_repository.py`, `app/services/void_approval_service.py`, `app/services/void_rejection_service.py`
   模块: `US3 / Void Concurrency`
   输入依赖: `T016`, `T017`, `T036`, `T037`, `specs/001-supermarket-system/spec.md`
   输出产物: 作废审批订单锁定读取、事务内状态复核、重复审批拒绝逻辑
   验收标准: 批准/驳回必须在事务内锁定目标订单并复核状态；同一订单被重复批准或并发批准时，只允许第一次成功，后续请求返回冲突错误，库存与积分不发生第二次变化。
 
-- [ ] T055 [US3] Add SQL Server void acceptance checklist in `docs/verification-checklist.md` or `specs/001-supermarket-system/quickstart.md`
+- [X] T055 [US3] Add SQL Server void acceptance checklist in `docs/verification-checklist.md` or `specs/001-supermarket-system/quickstart.md`
   模块: `US3 / SQL Server Acceptance`
   输入依赖: `T033`, `T036`, `T037`, `T054`
   输出产物: SQL Server 作废验收步骤与证据清单
   验收标准: 验收步骤覆盖创建订单、提交作废、批准作废、重复批准拒绝、驳回作废、库存回滚、积分回滚、日志记录、已作废订单不计入有效销售额；每一步明确需要查询的 SQL Server 表和预期字段值。
 
-- [ ] T056 [US3] Execute and record SQL Server void acceptance evidence
+- [X] T056 [US3] Execute and record SQL Server void acceptance evidence
   模块: `US3 / SQL Server Acceptance`
   输入依赖: `T055`
   输出产物: SQL Server 验收记录
   验收标准: 验收记录能证明至少一笔批准作废订单完成状态、库存、积分、日志同步更新；至少一次重复审批或并发审批被拒绝且未造成二次回滚。
 
-- [ ] T057 [US1] Improve USB HID batch scan workflow in `app/templates/pos/index.html` and `app/static/js/pos.js`
+- [X] T057 [US1] Improve USB HID batch scan workflow in `app/templates/pos/index.html` and `app/static/js/pos.js`
   模块: `US1 / POS HID Scan`
   输入依赖: `T029`, `T030`, `specs/001-supermarket-system/spec.md`
   输出产物: 批次扫码输入框自动聚焦、Enter 触发查询、有效批次快捷加入购物车、错误提示与连续扫码状态处理
   验收标准: 收银员打开收银台后可直接扫码；扫码枪输入 `BatchID` 并回车后，无需鼠标点击即可查询并加入购物车；无效批次、不可售批次和库存不足批次不会加入购物车，并显示错误信息。
 
-- [ ] T058 [US1] Add POS scan acceptance coverage in `tests/contract/test_pos_contract.py` and manual verification notes
+- [X] T058 [US1] Add POS scan acceptance coverage in `tests/contract/test_pos_contract.py` and manual verification notes
   模块: `US1 / POS HID Scan Acceptance`
   输入依赖: `T057`
   输出产物: 扫码行为验收用例与人工扫码验证说明
   验收标准: 自动化测试至少覆盖 `/api/pos/batches/{batchId}` 的有效/无效响应；人工验收说明覆盖真实 USB HID 扫码枪或键盘模拟输入 Enter 的连续扫码路径。
 
-- [ ] T059 [US1] Add centralized member-level rules and resolver in `app/services/member_level_service.py` or equivalent config module
+- [X] T059 [US1] Add centralized member-level rules and resolver in `app/services/member_level_service.py` or equivalent config module
   模块: `US1 / Member Level Rules`
   输入依赖: `T027`, `T028`, `specs/001-supermarket-system/spec.md`
   输出产物: 会员等级规则配置、按积分解析等级的服务、未定义等级校验
   验收标准: 系统存在唯一的会员等级规则来源；给定不同积分值时能稳定解析出对应 `MemberLevel`；未定义等级不能被促销策略误用。
 
-- [ ] T060 [US1] Recalculate member level on points changes in `app/services/points_service.py` and member point edits in `app/services/member_service.py`
+- [X] T060 [US1] Recalculate member level on points changes in `app/services/points_service.py` and member point edits in `app/services/member_service.py`
   模块: `US1 / Member Level Rules`
   输入依赖: `T059`, `T031`, `T036`
   输出产物: 结账加积分、作废回滚积分、管理员调整积分后的等级自动更新
   验收标准: 会员结账后积分跨过等级门槛时等级自动提升；作废回滚后积分低于门槛时等级自动回退；手动编辑积分后等级与规则保持一致。
 
-- [ ] T061 [US1] Add member-level rule tests in `tests/unit/test_member_service.py` and `tests/unit/test_promotion_engine.py`
+- [X] T061 [US1] Add member-level rule tests in `tests/unit/test_member_service.py` and `tests/unit/test_promotion_engine.py`
   模块: `US1 / Member Level Rules`
   输入依赖: `T059`, `T060`
   输出产物: 等级解析、积分变更重算、促销会员等级命中的单元测试
   验收标准: 测试覆盖普通/高级等级边界、结账后升级、作废后降级、未定义会员等级促销配置被拒绝或不生效。
 
-- [ ] T062 [US2] Verify and harden product edit workflow in `app/blueprints/products/routes.py`, `app/services/product_service.py`, `app/templates/products/form.html`, `tests/contract/test_inventory_contract.py`
+- [X] T062 [US2] Verify and harden product edit workflow in `app/blueprints/products/routes.py`, `app/services/product_service.py`, `app/templates/products/form.html`, `tests/contract/test_inventory_contract.py`
   模块: `US2 / Product Edit Closure`
   输入依赖: `T018`, `T021`, `specs/001-supermarket-system/spec.md`
   输出产物: 商品编辑页与更新提交的验证覆盖
   验收标准: `/products/S00001/edit` 可打开并提交有效修改；无效供应商、停用供应商、非法价格、非法日期、非法库存、重复或跨商品批次等错误输入被服务端拒绝，且不会产生部分更新。
 
-- [ ] T063 [US2] Complete supplier disable UI workflow in `app/blueprints/suppliers/routes.py`, `app/services/supplier_service.py`, `app/templates/suppliers/list.html`, `app/templates/suppliers/form.html`, `tests/contract/test_inventory_contract.py`
+- [X] T063 [US2] Complete supplier disable UI workflow in `app/blueprints/suppliers/routes.py`, `app/services/supplier_service.py`, `app/templates/suppliers/list.html`, `app/templates/suppliers/form.html`, `tests/contract/test_inventory_contract.py`
   模块: `US2 / Supplier Disable Closure`
   输入依赖: `T020`, `T022`, `specs/001-supermarket-system/spec.md`
   输出产物: 管理员可操作的供应商停用入口与验收覆盖
   验收标准: 管理员可从供应商管理界面停用供应商；非管理员不可见或不可执行停用；停用后状态在列表/编辑页可见，新的入库提交会被拒绝，并写入系统日志。
 
-- [ ] T064 [US2] Add product list search and pagination using existing member/supplier list patterns in `app/repositories/product_repository.py`, `app/services/product_service.py`, `app/blueprints/products/routes.py`, `app/templates/products/list.html`, `tests/contract/test_inventory_contract.py`
+- [X] T064 [US2] Add product list search and pagination using existing member/supplier list patterns in `app/repositories/product_repository.py`, `app/services/product_service.py`, `app/blueprints/products/routes.py`, `app/templates/products/list.html`, `tests/contract/test_inventory_contract.py`
   模块: `US2 / Product List Closure`
   输入依赖: `T021`, `T027`, `T020`
   输出产物: 商品列表搜索、分页和 UI 一致性补齐

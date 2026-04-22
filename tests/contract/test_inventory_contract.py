@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import json
+from datetime import date, timedelta
 from decimal import Decimal
 
-from app.models.enums import StaffRole
+from app.models.enums import BusinessStatus, ProductStatus, StaffRole
+from app.models.product import Product
 from app.models.product_batch import ProductBatch
+from app.models.supplier import Supplier
+from app.models.system_log import SystemLog
 from tests.conftest import seed_batch, seed_product_graph, seed_staff
 
 
@@ -46,6 +51,49 @@ def test_suppliers_endpoint_enforces_roles_and_returns_shape(client, db_session)
     assert created.status_code == 201
     assert payload["supplierId"] == "SUP2"
     assert payload["status"] == "created"
+
+
+def test_supplier_disable_workflow_blocks_non_admin_and_new_inbound(client, db_session) -> None:
+    seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-SUP-DISABLE")
+
+    _login(client, account="warehouse")
+    warehouse_page = client.get("/suppliers")
+    assert warehouse_page.status_code == 200
+    assert b'value="disable"' not in warehouse_page.data
+    forbidden = client.patch("/suppliers/SUP1", json={"action": "disable"})
+    assert forbidden.status_code == 403
+
+    client.post("/logout")
+    _login(client, account="admin")
+    admin_page = client.get("/suppliers")
+    assert admin_page.status_code == 200
+    assert b'value="disable"' in admin_page.data
+
+    disabled = client.patch("/suppliers/SUP1", json={"action": "disable"})
+    assert disabled.status_code == 200
+    assert disabled.get_json()["status"] == "disabled"
+
+    db_session.expire_all()
+    supplier = db_session.get(Supplier, "SUP1")
+    assert supplier is not None
+    assert supplier.business_status == BusinessStatus.DISABLED.value
+    disable_log = (
+        db_session.query(SystemLog)
+        .filter(SystemLog.operation_type == "supplier.disable")
+        .one_or_none()
+    )
+    assert disable_log is not None
+
+    client.post("/logout")
+    _login(client, account="warehouse")
+    inbound = client.post(
+        "/inventory/inbound",
+        json={"batch_id": "B-SUP-DISABLE", "quantity": "1.000"},
+    )
+    assert inbound.status_code == 409
 
 
 def test_products_endpoint_enforces_roles_and_returns_qr_label(client, db_session) -> None:
@@ -92,6 +140,179 @@ def test_products_endpoint_enforces_roles_and_returns_qr_label(client, db_sessio
     assert forbidden.status_code == 403
 
 
+def test_product_edit_validates_master_data_and_batch_inputs(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    active_supplier = Supplier(
+        supplier_id="SUP-A",
+        company_name="Active Supplier",
+        contact_person="Li",
+        contact_phone="021-10000000",
+        business_status=BusinessStatus.ACTIVE.value,
+        address="Shanghai",
+    )
+    disabled_supplier = Supplier(
+        supplier_id="SUP-X",
+        company_name="Disabled Supplier",
+        contact_person="Wang",
+        contact_phone="021-20000000",
+        business_status=BusinessStatus.DISABLED.value,
+        address="Shanghai",
+    )
+    product = Product(
+        product_id="S00001",
+        supplier_id=active_supplier.supplier_id,
+        product_name="Original Milk",
+        unit="box",
+        retail_price=Decimal("12.50"),
+        product_status=ProductStatus.ACTIVE.value,
+        category="Dairy",
+    )
+    other_product = Product(
+        product_id="S00002",
+        supplier_id=active_supplier.supplier_id,
+        product_name="Other Milk",
+        unit="box",
+        retail_price=Decimal("10.00"),
+        product_status=ProductStatus.ACTIVE.value,
+        category="Dairy",
+    )
+    today = date.today()
+    batch = ProductBatch(
+        batch_id="B-S00001",
+        product_id=product.product_id,
+        manufacture_date=today - timedelta(days=3),
+        expiry_date=today + timedelta(days=30),
+        purchase_price=Decimal("8.00"),
+        warehouse_stock=Decimal("2.000"),
+        shelf_stock=Decimal("1.000"),
+        shelf_location="A-01",
+    )
+    other_batch = ProductBatch(
+        batch_id="B-OTHER",
+        product_id=other_product.product_id,
+        manufacture_date=today - timedelta(days=3),
+        expiry_date=today + timedelta(days=30),
+        purchase_price=Decimal("7.00"),
+        warehouse_stock=Decimal("1.000"),
+        shelf_stock=Decimal("0.000"),
+    )
+    db_session.add_all(
+        [active_supplier, disabled_supplier, product, other_product, batch, other_batch]
+    )
+    db_session.commit()
+
+    _login(client, account="warehouse")
+    edit_page = client.get("/products/S00001/edit")
+    assert edit_page.status_code == 200
+
+    valid_payload = {
+        "supplier_id": "SUP-A",
+        "product_name": "Updated Milk",
+        "unit": "box",
+        "retail_price": "13.00",
+        "product_status": str(ProductStatus.ACTIVE.value),
+        "category": "Fresh Dairy",
+        "batch_id": "B-S00001",
+        "manufacture_date": today.isoformat(),
+        "expiry_date": (today + timedelta(days=45)).isoformat(),
+        "purchase_price": "8.50",
+        "warehouse_stock": "4.000",
+        "shelf_stock": "2.000",
+        "shelf_location": "A-09",
+    }
+    updated = client.patch("/products/S00001", json=valid_payload)
+    assert updated.status_code == 200
+    assert updated.get_json()["batchId"] == "B-S00001"
+
+    db_session.expire_all()
+    refreshed_product = db_session.get(Product, "S00001")
+    refreshed_batch = db_session.get(ProductBatch, "B-S00001")
+    assert refreshed_product is not None
+    assert refreshed_product.product_name == "Updated Milk"
+    assert refreshed_product.category == "Fresh Dairy"
+    assert refreshed_batch is not None
+    assert refreshed_batch.warehouse_stock == Decimal("4.000")
+    assert refreshed_batch.shelf_stock == Decimal("2.000")
+    assert refreshed_batch.shelf_location == "A-09"
+
+    invalid_cases = [
+        ({**valid_payload, "supplier_id": "NOPE", "product_name": "Should Not Save"}, 404),
+        ({**valid_payload, "supplier_id": "SUP-X", "product_name": "Should Not Save"}, 409),
+        ({**valid_payload, "retail_price": "-1.00", "product_name": "Should Not Save"}, 400),
+        (
+            {
+                **valid_payload,
+                "manufacture_date": (today + timedelta(days=10)).isoformat(),
+                "expiry_date": today.isoformat(),
+                "product_name": "Should Not Save",
+            },
+            400,
+        ),
+        ({**valid_payload, "warehouse_stock": "-1.000", "product_name": "Should Not Save"}, 400),
+        ({**valid_payload, "batch_id": "B-OTHER", "product_name": "Should Not Save"}, 409),
+    ]
+    for payload, expected_status in invalid_cases:
+        response = client.patch("/products/S00001", json=payload)
+        assert response.status_code == expected_status
+        db_session.expire_all()
+        unchanged = db_session.get(Product, "S00001")
+        assert unchanged is not None
+        assert unchanged.product_name == "Updated Milk"
+
+
+def test_product_list_supports_search_and_pagination(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    supplier = Supplier(
+        supplier_id="SUP-PAGE",
+        company_name="Paged Supplier",
+        contact_person="Chen",
+        contact_phone="021-30000000",
+        business_status=BusinessStatus.ACTIVE.value,
+        address="Shanghai",
+    )
+    db_session.add(supplier)
+    for index in range(1, 23):
+        category = "Snack" if index <= 21 else "Dairy"
+        db_session.add(
+            Product(
+                product_id=f"P{index:04d}",
+                supplier_id=supplier.supplier_id,
+                product_name=f"{category} Product {index:04d}",
+                unit="bag",
+                retail_price=Decimal("5.00"),
+                product_status=ProductStatus.ACTIVE.value,
+                category=category,
+            )
+        )
+    db_session.commit()
+
+    _login(client, account="warehouse")
+    response = client.get(
+        "/products",
+        query_string={"q": "Snack", "page": "99"},
+        headers={"Accept": "application/json"},
+    )
+    payload = response.get_json()
+
+    assert response.status_code == 200
+    assert payload["pagination"]["total"] == 21
+    assert payload["pagination"]["page"] == 2
+    assert payload["pagination"]["totalPages"] == 2
+    assert [item["productId"] for item in payload["products"]] == ["P0021"]
+
+    filtered = client.get(
+        "/products",
+        query_string={"q": "Snack 0020"},
+        headers={"Accept": "application/json"},
+    ).get_json()
+    assert filtered["pagination"]["total"] == 1
+    assert filtered["products"][0]["productId"] == "P0020"
+
+    html_page = client.get("/products", query_string={"q": "Snack", "page": "2"})
+    assert html_page.status_code == 200
+    assert "第 2 / 2 页".encode() in html_page.data
+
+
 def test_inventory_endpoints_enforce_roles_and_validate_payloads(client, db_session) -> None:
     seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
     seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
@@ -110,6 +331,21 @@ def test_inventory_endpoints_enforce_roles_and_validate_payloads(client, db_sess
     assert inbound_payload["recordId"].startswith("INB-")
     assert inbound_payload["batchId"] == "B001"
     assert Decimal(inbound_payload["warehouseStock"]) == Decimal("10.000")
+    inbound_log = (
+        db_session.query(SystemLog)
+        .filter(SystemLog.operation_type == "stock.inbound")
+        .order_by(SystemLog.log_id.desc())
+        .first()
+    )
+    assert inbound_log is not None
+    inbound_log_payload = json.loads(inbound_log.operation_description)
+    assert inbound_log_payload["metadata"]["remark"] == "first inbound"
+    assert (
+        db_session.query(SystemLog)
+        .filter(SystemLog.operation_type == "inventory.inbound_note")
+        .count()
+        == 0
+    )
 
     revert = client.post(f"/inventory/inbound/{inbound_payload['recordId']}/revert", json={})
     revert_payload = revert.get_json()
@@ -154,15 +390,41 @@ def test_inventory_endpoints_enforce_roles_and_validate_payloads(client, db_sess
         json={
             "batch_id": "B001",
             "quantity": "3.000",
+            "target_status": "warehouse",
             "reason": "temporary off-shelf",
         },
     )
     assert remove.status_code == 200
-    assert remove.get_json()["status"] == "removed"
+    assert remove.get_json()["status"] == "returned_to_warehouse"
+    assert Decimal(remove.get_json()["warehouseStock"]) == Decimal("3.000")
+    assert Decimal(remove.get_json()["shelfStock"]) == Decimal("0.000")
+
+    putaway_again = client.post(
+        "/shelf/putaway",
+        json={"batch_id": "B001", "quantity": "1.000", "location": "A-03"},
+    )
+    assert putaway_again.status_code == 200
+
+    unavailable = client.post(
+        "/shelf/remove",
+        json={
+            "batch_id": "B001",
+            "quantity": "1.000",
+            "target_status": "unavailable",
+            "reason": "quality check",
+        },
+    )
+    assert unavailable.status_code == 200
+    assert unavailable.get_json()["status"] == "held_unavailable"
 
     bad_scrap = client.post(
         "/inventory/scrap",
-        json={"batch_id": "B001", "quantity": "1.000", "location": "truck"},
+        json={
+            "batch_id": "B001",
+            "quantity": "1.000",
+            "location": "truck",
+            "reason": "invalid location",
+        },
     )
     assert bad_scrap.status_code == 400
 

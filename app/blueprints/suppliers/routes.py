@@ -88,11 +88,13 @@ def create_supplier():
 def update_supplier(supplier_id: str):
     payload = _payload()
     service = SupplierService(get_session())
+    status = "updated"
     if str(payload.get("action", "")).strip() == "disable":
         supplier = service.disable_supplier(supplier_id, actor_id=g.current_staff.staff_id)
+        status = "disabled"
     else:
         supplier = service.update_supplier(supplier_id, payload, actor_id=g.current_staff.staff_id)
     if request.is_json or request.method == "PATCH":
-        return jsonify({"supplierId": supplier.supplier_id, "status": "updated"})
+        return jsonify({"supplierId": supplier.supplier_id, "status": status})
     flash(f"已更新供应商 {supplier.supplier_id}。", "success")
     return redirect(url_for("suppliers.list_suppliers"))

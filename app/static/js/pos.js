@@ -8,6 +8,10 @@
   const state = {
     cart: new Map(),
     member: null,
+    scan: {
+      busy: false,
+      queue: [],
+    },
   };
 
   const elements = {
@@ -22,6 +26,7 @@
     cartQuantity: document.querySelector("[data-cart-quantity]"),
     cartTotal: document.querySelector("[data-cart-total]"),
     cartTotalLarge: document.querySelector("[data-cart-total-large]"),
+    scanFeedback: document.querySelector("[data-scan-feedback]"),
   };
 
   async function requestJson(url, options = {}) {
@@ -40,6 +45,44 @@
     if (elements.cartStatus) {
       elements.cartStatus.textContent = message;
     }
+  }
+
+  function setScanFeedback(message, variant = "muted") {
+    if (!elements.scanFeedback) {
+      return;
+    }
+    const classByVariant = {
+      muted: "small text-muted mt-2",
+      working: "small text-primary mt-2",
+      success: "small text-success mt-2",
+      danger: "small text-danger mt-2",
+    };
+    elements.scanFeedback.className = classByVariant[variant] || classByVariant.muted;
+    elements.scanFeedback.textContent = message;
+  }
+
+  function focusBatchInput() {
+    if (!elements.batchId) {
+      return;
+    }
+    window.setTimeout(() => elements.batchId.focus(), 0);
+  }
+
+  function toNumber(value) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  function normalizeBatchRecord(item, payload = {}) {
+    return {
+      batchId: item.batchId,
+      productId: item.productId || payload.productId,
+      productName: item.productName || payload.productName,
+      unitPrice: item.retailPrice || payload.retailPrice,
+      shelfStock: item.shelfStock,
+      expiryDate: item.expiryDate,
+      shelfLocation: item.shelfLocation,
+    };
   }
 
   function updateSummary() {
@@ -75,7 +118,8 @@
             </td>
             <td>${item.batchId}</td>
             <td>
-              <input class="form-control form-control-sm" type="number" min="0.001" step="0.001" value="${item.quantity}" data-batch="${item.batchId}" data-role="quantity">
+              <input class="form-control form-control-sm" type="number" min="0.001" max="${item.shelfStock}" step="0.001" value="${item.quantity}" data-batch="${item.batchId}" data-role="quantity">
+              <div class="text-muted small mt-1">可售 ${Number(item.shelfStock).toFixed(3)}</div>
             </td>
             <td>${Number(item.unitPrice).toFixed(2)}</td>
             <td>${lineTotal}</td>
@@ -94,15 +138,7 @@
     const batches = payload.batches || [payload];
     elements.candidateList.innerHTML = batches
       .map((item) => {
-        const resolved = {
-          batchId: item.batchId,
-          productId: payload.productId || item.productId,
-          productName: payload.productName || item.productName,
-          unitPrice: payload.retailPrice || item.retailPrice,
-          shelfStock: item.shelfStock,
-          expiryDate: item.expiryDate,
-          shelfLocation: item.shelfLocation,
-        };
+        const resolved = normalizeBatchRecord(item, payload);
         return `
           <article class="candidate-card">
             <header>
@@ -115,7 +151,8 @@
                 data-batch-id="${resolved.batchId}"
                 data-product-id="${resolved.productId}"
                 data-product-name="${resolved.productName}"
-                data-unit-price="${resolved.unitPrice}">
+                data-unit-price="${resolved.unitPrice}"
+                data-shelf-stock="${resolved.shelfStock}">
                 加入购物车
               </button>
             </header>
@@ -136,18 +173,45 @@
     elements.memberChip.textContent = `${member.memberName} / ${member.memberPhone} / ${member.memberLevel}`;
   }
 
+  function addBatchToCart(batch) {
+    const shelfStock = toNumber(batch.shelfStock);
+    if (shelfStock <= 0) {
+      const message = `批次 ${batch.batchId} 当前库存不足，未加入购物车。`;
+      setStatus(message);
+      setScanFeedback(message, "danger");
+      return false;
+    }
+
+    const existing = state.cart.get(batch.batchId);
+    const nextQuantity = existing ? toNumber(existing.quantity) + 1 : 1;
+    if (nextQuantity > shelfStock) {
+      const message = `批次 ${batch.batchId} 可售库存不足，当前购物车已达到 ${shelfStock.toFixed(3)}。`;
+      setStatus(message);
+      setScanFeedback(message, "danger");
+      return false;
+    }
+
+    state.cart.set(batch.batchId, {
+      batchId: batch.batchId,
+      productId: batch.productId,
+      productName: batch.productName,
+      quantity: nextQuantity.toFixed(3),
+      unitPrice: batch.unitPrice,
+      shelfStock: shelfStock.toFixed(3),
+    });
+    setStatus(`已将批次 ${batch.batchId} 加入购物车。`);
+    renderCart();
+    return true;
+  }
+
   function addBatchFromDataset(dataset) {
-    const existing = state.cart.get(dataset.batchId);
-    const nextQuantity = existing ? Number(existing.quantity) + 1 : 1;
-    state.cart.set(dataset.batchId, {
+    return addBatchToCart({
       batchId: dataset.batchId,
       productId: dataset.productId,
       productName: dataset.productName,
-      quantity: nextQuantity.toFixed(3),
       unitPrice: dataset.unitPrice,
+      shelfStock: dataset.shelfStock,
     });
-    setStatus(`已将批次 ${dataset.batchId} 加入购物车。`);
-    renderCart();
   }
 
   async function lookupProduct() {
@@ -161,16 +225,55 @@
     setStatus(`已加载商品 ${payload.productName} 的 ${payload.batches.length} 个可售批次。`);
   }
 
-  async function lookupBatch() {
+  async function fetchBatch(batchId) {
+    const url = config.lookupBatchBaseUrl.replace("__BATCH__", encodeURIComponent(batchId));
+    return requestJson(url);
+  }
+
+  async function processBatchScan(batchId) {
+    if (state.scan.busy) {
+      state.scan.queue.push(batchId);
+      elements.batchId.value = "";
+      setScanFeedback(`上一件处理中，已排队批次 ${batchId}。`, "working");
+      return;
+    }
+
+    state.scan.busy = true;
+    setStatus(`正在查询批次 ${batchId}。`);
+    setScanFeedback(`正在查询批次 ${batchId}。`, "working");
+
+    try {
+      const payload = await fetchBatch(batchId);
+      renderCandidates(payload);
+      const added = addBatchToCart(normalizeBatchRecord(payload));
+      if (added) {
+        setScanFeedback(`已加入批次 ${payload.batchId}，可继续扫码。`, "success");
+      }
+    } catch (error) {
+      const message = error.message || "扫码失败。";
+      setStatus(message);
+      setScanFeedback(message, "danger");
+    } finally {
+      state.scan.busy = false;
+      elements.batchId.value = "";
+      focusBatchInput();
+
+      const queuedBatchId = state.scan.queue.shift();
+      if (queuedBatchId) {
+        window.setTimeout(() => processBatchScan(queuedBatchId), 0);
+      }
+    }
+  }
+
+  async function scanBatchInput() {
     const batchId = elements.batchId.value.trim();
     if (!batchId) {
       setStatus("请先输入批次号。");
+      setScanFeedback("请先输入批次号。", "danger");
+      focusBatchInput();
       return;
     }
-    const url = config.lookupBatchBaseUrl.replace("__BATCH__", encodeURIComponent(batchId));
-    const payload = await requestJson(url);
-    renderCandidates(payload);
-    setStatus(`已加载批次 ${payload.batchId}。`);
+    await processBatchScan(batchId);
   }
 
   async function searchMember() {
@@ -220,7 +323,7 @@
       if (trigger.dataset.action === "lookup-product") {
         await lookupProduct();
       } else if (trigger.dataset.action === "lookup-batch") {
-        await lookupBatch();
+        await scanBatchInput();
       } else if (trigger.dataset.action === "search-member") {
         await searchMember();
       } else if (trigger.dataset.action === "checkout") {
@@ -235,6 +338,14 @@
     } catch (error) {
       setStatus(error.message || "操作失败。");
     }
+  });
+
+  elements.batchId.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") {
+      return;
+    }
+    event.preventDefault();
+    scanBatchInput();
   });
 
   document.addEventListener("change", (event) => {
@@ -254,10 +365,19 @@
     if (!item) {
       return;
     }
+    const shelfStock = toNumber(item.shelfStock);
+    if (shelfStock > 0 && quantity > shelfStock) {
+      input.value = item.quantity;
+      const message = `批次 ${batchId} 可售库存不足，最多 ${shelfStock.toFixed(3)}。`;
+      setStatus(message);
+      setScanFeedback(message, "danger");
+      return;
+    }
     item.quantity = quantity.toFixed(3);
     state.cart.set(batchId, item);
     renderCart();
   });
 
   renderCart();
+  focusBatchInput();
 })();

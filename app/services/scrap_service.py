@@ -25,17 +25,19 @@ class ScrapService:
             raise ValidationError("批次号不能为空。")
         if quantity in (None, ""):
             raise ValidationError("数量不能为空。")
+        if not reason:
+            raise ValidationError("报废原因不能为空。")
 
         with UnitOfWork.from_session(self.session) as uow:
             stock = StockService(uow)
-            stock.scrap(batch_id, quantity, location=location, actor_id=actor_id, source="scrap")
-            if reason:
-                uow.audit_logs.record(
-                    actor_id=actor_id,
-                    operation_type="inventory.scrap_reason",
-                    message=f"批次 {batch_id} 的报废原因",
-                    metadata={"batch_id": batch_id, "reason": reason},
-                )
+            stock.scrap(
+                batch_id,
+                quantity,
+                location=location,
+                actor_id=actor_id,
+                source="scrap",
+                reason=reason,
+            )
             batch = uow.product_batches.get_by_id(batch_id)
             return {
                 "batchId": batch_id,

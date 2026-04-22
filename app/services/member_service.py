@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from math import ceil
-import re
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.models.member import Member
 from app.repositories.member_repository import MemberRepository
 from app.repositories.system_repository import SystemRepository
+from app.services.member_level_service import MemberLevelService
 from app.utils.errors import ConflictError, NotFoundError, ValidationError
 
 
@@ -108,13 +109,16 @@ class MemberService:
         if self.members.phone_exists(member_phone):
             raise ConflictError(f"手机号 {member_phone} 已存在。")
 
+        points = self._parse_points(payload.get("points", "0.00"))
+        if "member_level" in payload:
+            MemberLevelService.validate_optional_level_key(payload.get("member_level"))
         member = Member(
             member_id=member_id,
             member_name=str(payload.get("member_name", "")).strip(),
             birthday=self._parse_date(payload.get("birthday")),
             member_phone=member_phone,
-            points=self._parse_points(payload.get("points", "0.00")),
-            member_level=str(payload.get("member_level", "普通会员")).strip() or "普通会员",
+            points=points,
+            member_level=MemberLevelService.resolve_level(points),
         )
         self._validate_member(member)
         self.members.add(member)
@@ -145,7 +149,8 @@ class MemberService:
         if "points" in payload and payload.get("points") not in (None, ""):
             member.points = self._parse_points(payload.get("points"))
         if "member_level" in payload:
-            member.member_level = str(payload.get("member_level", "")).strip() or "普通会员"
+            MemberLevelService.validate_optional_level_key(payload.get("member_level"))
+        MemberLevelService.apply_to_member(member)
 
         self._validate_member(member)
         self.system.add_log(
@@ -204,6 +209,7 @@ class MemberService:
             raise ValidationError("手机号不能为空。")
         if not member.member_level:
             raise ValidationError("会员等级不能为空。")
+        MemberLevelService.validate_level_key(member.member_level)
 
     def _parse_list_filters(self, payload: Mapping[str, object]) -> MemberListFilters:
         query = str(payload.get("q", "") or "").strip()

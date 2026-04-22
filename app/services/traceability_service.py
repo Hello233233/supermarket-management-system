@@ -12,6 +12,20 @@ from app.models.product_batch import ProductBatch
 from app.repositories.system_repository import SystemRepository
 from app.utils.errors import NotFoundError
 
+LIFECYCLE_LABELS = {
+    "inbound": "入库",
+    "inbound_revert": "入库回退",
+    "putaway": "上架",
+    "transfer": "货架转移",
+    "shelf_remove_to_warehouse": "下架转回仓库",
+    "shelf_remove_hold_unavailable": "下架暂存不可售",
+    "scrap": "报废",
+    "sale": "销售",
+    "void_rollback": "作废回滚",
+    "void_approval": "作废审批",
+    "other": "其他",
+}
+
 
 class TraceabilityService:
     def __init__(self, session: Session) -> None:
@@ -65,16 +79,24 @@ class TraceabilityService:
             quantity = metadata.get("quantity")
             if restored_entry is not None:
                 quantity = restored_entry.get("quantity")
+            lifecycle_action = self._classify_lifecycle_action(
+                log.operation_type,
+                metadata=metadata,
+                restored_entry=restored_entry,
+            )
 
             activities.append(
                 {
                     "timestamp": log.operation_time.isoformat(),
                     "operationType": log.operation_type,
+                    "lifecycleAction": lifecycle_action,
+                    "lifecycleLabel": LIFECYCLE_LABELS[lifecycle_action],
                     "message": payload.get("message") or log.operation_description,
                     "source": metadata.get("source")
                     or metadata.get("record_id")
                     or metadata.get("order_id"),
                     "quantity": quantity,
+                    "targetStatus": metadata.get("target_status"),
                     "actorId": log.staff_id,
                     "metadata": metadata,
                 }
@@ -114,3 +136,34 @@ class TraceabilityService:
         parsed.setdefault("message", raw)
         parsed.setdefault("metadata", {})
         return parsed
+
+    @staticmethod
+    def _classify_lifecycle_action(
+        operation_type: str,
+        *,
+        metadata: dict[str, object],
+        restored_entry: dict[str, object] | None,
+    ) -> str:
+        if restored_entry is not None:
+            return "void_rollback"
+        if operation_type == "stock.inbound":
+            return "inbound"
+        if operation_type == "stock.inbound_revert":
+            return "inbound_revert"
+        if operation_type == "stock.putaway":
+            return "putaway"
+        if operation_type == "stock.transfer":
+            return "transfer"
+        if operation_type == "stock.shelf_remove":
+            if metadata.get("target_status") == "held_unavailable":
+                return "shelf_remove_hold_unavailable"
+            return "shelf_remove_to_warehouse"
+        if operation_type == "stock.scrap":
+            return "scrap"
+        if operation_type == "stock.sale":
+            return "sale"
+        if operation_type == "stock.rollback_sale":
+            return "void_rollback"
+        if operation_type == "void.approve":
+            return "void_approval"
+        return "other"

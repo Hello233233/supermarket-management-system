@@ -186,9 +186,17 @@
           <td>{{ supplier.address or "-" }}</td>
           {% if can_manage_suppliers %}
           <td class="text-end">
-            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('suppliers.edit_supplier', supplier_id=supplier.supplier_id) }}">
-              编辑
-            </a>
+            <div class="d-inline-flex gap-2">
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('suppliers.edit_supplier', supplier_id=supplier.supplier_id) }}">
+                编辑
+              </a>
+              {% if supplier.business_status == BusinessStatus.ACTIVE.value %}
+              <form method="post" action="{{ url_for('suppliers.update_supplier', supplier_id=supplier.supplier_id) }}">
+                <input type="hidden" name="_method" value="PATCH">
+                <button class="btn btn-sm btn-outline-danger" type="submit" name="action" value="disable">停用</button>
+              </form>
+              {% endif %}
+            </div>
           </td>
           {% endif %}
         </tr>

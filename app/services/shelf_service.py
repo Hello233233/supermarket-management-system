@@ -64,6 +64,9 @@ class ShelfService:
     def remove(self, payload: Mapping[str, object], *, actor_id: str) -> dict[str, str]:
         batch_id = str(payload.get("batch_id", "")).strip()
         quantity = payload.get("quantity")
+        target = str(
+            payload.get("target_status") or payload.get("target") or "warehouse"
+        ).strip()
         reason = str(payload.get("reason", "")).strip()
         if not batch_id:
             raise ValidationError("批次号不能为空。")
@@ -72,23 +75,20 @@ class ShelfService:
 
         with UnitOfWork.from_session(self.session) as uow:
             stock = StockService(uow)
-            stock.remove_shelf_stock(
+            target_status = stock.remove_shelf_stock(
                 batch_id,
                 quantity,
                 actor_id=actor_id,
                 source="shelf-remove",
+                target=target,
+                reason=reason or None,
             )
-            if reason:
-                uow.audit_logs.record(
-                    actor_id=actor_id,
-                    operation_type="inventory.shelf_remove_reason",
-                    message=f"批次 {batch_id} 的下架原因",
-                    metadata={"batch_id": batch_id, "reason": reason},
-                )
             batch = uow.product_batches.get_by_id(batch_id)
             return {
                 "batchId": batch_id,
-                "status": "removed",
+                "status": target_status,
                 "location": batch.shelf_location or "",
+                "warehouseStock": f"{batch.warehouse_stock:.3f}",
                 "shelfStock": f"{batch.shelf_stock:.3f}",
+                "targetStatus": target_status,
             }

@@ -22,6 +22,12 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
     seed_batch(db_session, batch_id="B-TRACE", expiry_offset_days=15)
     seed_batch(
         db_session,
+        batch_id="B-HOLD",
+        warehouse_stock="1.000",
+        expiry_offset_days=1,
+    )
+    seed_batch(
+        db_session,
         batch_id="B-LOW",
         shelf_stock="1.000",
         expiry_offset_days=2,
@@ -59,14 +65,14 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
 
     inbound_response = client.post(
         "/inventory/inbound",
-        json={"batch_id": "B-TRACE", "quantity": "10.000", "remark": "Morning receipt"},
+        json={"batch_id": "B-TRACE", "quantity": "12.000", "remark": "Morning receipt"},
     )
     inbound_payload = inbound_response.get_json()
     assert inbound_response.status_code == 201
 
     putaway_response = client.post(
         "/shelf/putaway",
-        json={"batch_id": "B-TRACE", "quantity": "6.000", "location": "A-01"},
+        json={"batch_id": "B-TRACE", "quantity": "8.000", "location": "A-01"},
     )
     assert putaway_response.status_code == 200
 
@@ -100,12 +106,78 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
     )
     assert approve_void.status_code == 200
 
+    remove_to_warehouse = client.post(
+        "/shelf/remove",
+        json={
+            "batch_id": "B-TRACE",
+            "quantity": "3.000",
+            "target_status": "warehouse",
+            "reason": "Pause front-shelf sales",
+        },
+    )
+    assert remove_to_warehouse.status_code == 200
+    assert remove_to_warehouse.get_json()["targetStatus"] == "returned_to_warehouse"
+
+    hold_unavailable = client.post(
+        "/shelf/remove",
+        json={
+            "batch_id": "B-TRACE",
+            "quantity": "2.000",
+            "target_status": "unavailable",
+            "reason": "Quality inspection",
+        },
+    )
+    assert hold_unavailable.status_code == 200
+    assert hold_unavailable.get_json()["targetStatus"] == "held_unavailable"
+
+    scrap_response = client.post(
+        "/inventory/scrap",
+        json={
+            "batch_id": "B-TRACE",
+            "quantity": "1.000",
+            "location": "shelf",
+            "reason": "Damaged after inspection",
+        },
+    )
+    assert scrap_response.status_code == 200
+
+    second_inbound = client.post(
+        "/inventory/inbound",
+        json={"batch_id": "B-TRACE", "quantity": "1.000", "remark": "Adjustment receipt"},
+    )
+    assert second_inbound.status_code == 201
+    second_inbound_payload = second_inbound.get_json()
+    inbound_revert = client.post(
+        f"/inventory/inbound/{second_inbound_payload['recordId']}/revert",
+        json={"reason": "Duplicate adjustment"},
+    )
+    assert inbound_revert.status_code == 200
+
+    hold_putaway = client.post(
+        "/shelf/putaway",
+        json={"batch_id": "B-HOLD", "quantity": "1.000", "location": "H-01"},
+    )
+    assert hold_putaway.status_code == 200
+    held_batch_remove = client.post(
+        "/shelf/remove",
+        json={
+            "batch_id": "B-HOLD",
+            "quantity": "1.000",
+            "target_status": "unavailable",
+            "reason": "Quality hold",
+        },
+    )
+    assert held_batch_remove.status_code == 200
+
     alerts_response = client.get("/alerts", headers={"Accept": "application/json"})
     alerts_payload = alerts_response.get_json()
     assert alerts_response.status_code == 200
     categories = {(item["batchId"], item["category"]) for item in alerts_payload["alerts"]}
+    assert ("B-HOLD", "held_unavailable") in categories
     assert ("B-LOW", "low_stock") in categories
     assert ("B-OLD", "expired") in categories
+    assert ("B-HOLD", "low_stock") not in categories
+    assert ("B-HOLD", "near_expiry") not in categories
 
     traceability_response = client.get(
         "/traceability/B-TRACE",
@@ -113,11 +185,25 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
     )
     traceability_payload = traceability_response.get_json()
     assert traceability_response.status_code == 200
-    operation_types = [item["operationType"] for item in traceability_payload["activities"]]
-    assert "stock.inbound" in operation_types
-    assert "stock.putaway" in operation_types
-    assert "stock.sale" in operation_types
-    assert "stock.rollback_sale" in operation_types
+    lifecycle_actions = {
+        item["lifecycleAction"] for item in traceability_payload["activities"]
+    }
+    assert {
+        "inbound",
+        "inbound_revert",
+        "putaway",
+        "shelf_remove_to_warehouse",
+        "shelf_remove_hold_unavailable",
+        "scrap",
+        "sale",
+        "void_rollback",
+    } <= lifecycle_actions
+    held_activity = next(
+        item
+        for item in traceability_payload["activities"]
+        if item["lifecycleAction"] == "shelf_remove_hold_unavailable"
+    )
+    assert held_activity["targetStatus"] == "held_unavailable"
 
     client.post("/logout")
     _login(client, "finance")
@@ -134,7 +220,7 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
     inventory_payload = inventory_report.get_json()
     assert inventory_report.status_code == 200
     reported_batch_ids = {item["batchId"] for item in inventory_payload["batches"]}
-    assert {"B-TRACE", "B-LOW", "B-OLD"} <= reported_batch_ids
+    assert {"B-TRACE", "B-HOLD", "B-LOW", "B-OLD"} <= reported_batch_ids
 
     export_response = client.get("/reports/export", query_string={"report": "sales"})
     assert export_response.status_code == 200

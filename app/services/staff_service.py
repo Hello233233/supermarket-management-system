@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from math import ceil
-import re
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -156,7 +156,12 @@ class StaffService:
             raise ValidationError("系统必须至少保留一名在职管理员。")
 
         if "staff_name" in payload and payload["staff_name"]:
-            staff.staff_name = self._required_text(payload, "staff_name", "员工姓名", max_length=100)
+            staff.staff_name = self._required_text(
+                payload,
+                "staff_name",
+                "员工姓名",
+                max_length=100,
+            )
         if "role" in payload and payload["role"] is not None:
             staff.staff_auth = next_role
         if "employment_status" in payload and payload["employment_status"] is not None:

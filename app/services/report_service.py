@@ -253,7 +253,9 @@ class ReportService:
 
     @staticmethod
     def _serialize_batch(batch: ProductBatch) -> dict[str, object]:
-        sellable_state = "不可售" if batch.expiry_date < date.today() or batch.shelf_stock <= 0 else "可售"
+        sellable_state = (
+            "不可售" if batch.expiry_date < date.today() or batch.shelf_stock <= 0 else "可售"
+        )
         return {
             "batchId": batch.batch_id,
             "productId": batch.product_id,

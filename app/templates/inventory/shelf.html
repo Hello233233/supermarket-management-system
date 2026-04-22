@@ -5,6 +5,31 @@
   <div class="card-body p-4">
     <h1 class="h4 mb-2">货架管理</h1>
     <p class="text-muted mb-4">在仓库与货架位置之间流转库存，并保持每个批次仅有一个有效货架位置。</p>
+    <form class="border rounded p-3 mb-4" method="post" action="{{ url_for('inventory.remove_from_shelf') }}">
+      <h2 class="h6 mb-3">下架处理</h2>
+      <div class="row g-3 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label" for="remove_batch_id">批次号</label>
+          <input class="form-control" id="remove_batch_id" name="batch_id" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="remove_quantity">数量</label>
+          <input class="form-control" id="remove_quantity" name="quantity" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="target_status">下架目标</label>
+          <select class="form-select" id="target_status" name="target_status" required>
+            <option value="warehouse">转回仓库</option>
+            <option value="unavailable">暂存不可售</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="remove_reason">原因</label>
+          <input class="form-control" id="remove_reason" name="reason">
+        </div>
+      </div>
+      <button class="btn btn-primary mt-3" type="submit">确认下架</button>
+    </form>
     <div class="row g-3 small text-muted">
       {% for product in products %}
       <div class="col-md-6">

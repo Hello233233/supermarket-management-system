@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from math import ceil
-import re
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -96,7 +96,9 @@ class SupplierService:
         return f"{prefix}{max_number + 1:0{width}d}"
 
     def create_supplier(self, payload: Mapping[str, object], *, actor_id: str) -> Supplier:
-        supplier_id = self.get_next_supplier_id()
+        supplier_id = (
+            str(payload.get("supplier_id", "") or "").strip() or self.get_next_supplier_id()
+        )
         if self.suppliers.get_by_id(supplier_id):
             raise ConflictError(f"供应商 {supplier_id} 已存在。")
 
@@ -160,6 +162,8 @@ class SupplierService:
             raise ValidationError("联系人不能为空。")
         if not supplier.contact_phone:
             raise ValidationError("联系电话不能为空。")
+        if supplier.business_status not in {int(item) for item in BusinessStatus}:
+            raise ValidationError("供应商状态不正确。")
 
     def _parse_list_filters(self, payload: Mapping[str, object]) -> SupplierListFilters:
         query = str(payload.get("q", "") or "").strip()

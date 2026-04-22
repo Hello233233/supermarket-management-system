@@ -48,9 +48,25 @@
         <div class="mb-4">
           <label class="form-label" for="batch-id">批次号</label>
           <div class="input-group">
-            <input class="form-control" id="batch-id" placeholder="BAT202603120012">
+            <input
+              class="form-control"
+              id="batch-id"
+              placeholder="BAT202603120012"
+              autocomplete="off"
+              spellcheck="false"
+              autofocus
+              aria-describedby="batch-scan-feedback"
+              data-scan-input
+            >
             <button class="btn btn-outline-primary" type="button" data-action="lookup-batch">扫描批次</button>
           </div>
+          <div
+            class="small text-muted mt-2"
+            id="batch-scan-feedback"
+            role="status"
+            aria-live="polite"
+            data-scan-feedback
+          >扫码待命。</div>
         </div>
 
         <h3 class="h6 text-uppercase text-muted mb-2">候选批次</h3>

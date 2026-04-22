@@ -92,3 +92,38 @@ def test_putaway_rejects_when_warehouse_stock_is_insufficient() -> None:
 
     with pytest.raises(ConflictError):
         service.putaway("B001", "2.000", location="A-01", actor_id="A001", source="PUT-001")
+
+
+def test_remove_shelf_stock_returns_quantity_to_warehouse_and_records_target() -> None:
+    batch = FakeBatch(
+        batch_id="B001",
+        warehouse_stock=Decimal("2.000"),
+        shelf_stock=Decimal("3.000"),
+        shelf_location="A-01",
+    )
+    uow = FakeUnitOfWork({"B001": batch})
+    service = StockService(uow)
+
+    status = service.remove_shelf_stock(
+        "B001",
+        "1.500",
+        actor_id="A001",
+        source="shelf-remove",
+        target="unavailable",
+        reason="quality check",
+    )
+
+    assert status == "held_unavailable"
+    assert batch.warehouse_stock == Decimal("3.500")
+    assert batch.shelf_stock == Decimal("1.500")
+    assert batch.shelf_location == "A-01"
+    assert uow.audit_logs.records[-1]["metadata"] == {
+        "batch_id": "B001",
+        "quantity": "1.500",
+        "source": "shelf-remove",
+        "target_status": "held_unavailable",
+        "target_label": "暂存不可售",
+        "from_location": "A-01",
+        "actor_id": "A001",
+        "reason": "quality check",
+    }
