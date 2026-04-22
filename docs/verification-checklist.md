@@ -53,6 +53,8 @@
 | 批次溯源 | 可串联入库、上架、销售、报废、作废回滚 | `tests/integration/test_reporting_system_flow.py` | 批次生命周期截图 |  |  |
 | 报表导出 | 销售/库存报表与页面口径一致 | `tests/integration/test_reporting_system_flow.py` | 导出文件名 |  |  |
 | 系统日志 | 可按时间、操作员筛选并记录备份/恢复 | `tests/integration/test_reporting_system_flow.py` | 日志筛选截图 |  |  |
+| 数据库备份 | 管理员可生成 SQL Server `.bak` 备份且非管理员不可调用 | `tests/contract/test_reporting_system_contract.py` | 备份文件名或路径、日志截图 |  |  |
+| 数据库恢复 | 管理员可在维护模式下执行真实 `.bak` 恢复，恢复前自动安全备份且恢复期间拒绝新业务 | `tests/integration/test_reporting_system_flow.py` | 恢复演练记录、维护模式截图、日志截图 |  |  |
 | 在线帮助 | 同一路由可按角色显示差异化帮助 | `tests/contract/test_reporting_system_contract.py` | 帮助面板截图 |  |  |
 
 ## 六、Phase 7 收尾项

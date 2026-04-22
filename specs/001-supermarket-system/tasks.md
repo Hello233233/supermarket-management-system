@@ -630,7 +630,7 @@ T045 Role-sensitive help delivery
 
 ## Phase 9: Course Acceptance Closure
 
-**Purpose**: 按 `docs/计算机软件综合实验-基本要求.txt` 收口课程硬性模块，优先保证在线帮助、输入模块校验和输出报表模块；同时明确管理员数据库 `.bak` 备份/恢复边界。Phase 8 保持为报表与日志跟进，本阶段使用 `T070-T077`。
+**Purpose**: 按 `docs/计算机软件综合实验-基本要求.txt` 收口课程硬性模块，优先保证在线帮助、输入模块校验和输出报表模块；同时落地管理员数据库 `.bak` 导出/导入能力，其中恢复必须以维护模式执行。Phase 8 保持为报表与日志跟进，本阶段使用 `T070-T077`。
 
 - [ ] T070 [US4] Create full-page HelpDoc coverage inventory in `specs/001-supermarket-system/tasks.md` and `specs/001-supermarket-system/spec.md`
   模块: `US4 / HelpDoc Coverage Inventory`
@@ -659,8 +659,8 @@ T045 Role-sensitive help delivery
 - [ ] T074 [US4] Audit admin database backup and restore entry coverage in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`, `specs/001-supermarket-system/contracts/http-interface.md`
   模块: `US4 / Admin Database Coverage Inventory`
   输入依赖: `T044`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
-  输出产物: 管理员数据库备份/恢复页面入口、路由、按钮和实际能力缺口清单
-  验收标准: 明确当前是否已有管理员可见的备份/恢复页面入口；数据库导出/备份只指 SQL Server `.bak`，不处理 `.mdf` 或 `.ldf`；若缺少管理员页面入口或真实 `.bak` 能力，必须由 T076/T077 收口。
+  输出产物: 管理员数据库备份/恢复页面入口、路由、按钮、维护模式入口和当前实现差距清单
+  验收标准: 明确当前是否已有管理员可见的备份/恢复页面入口；数据库导出/导入只指 SQL Server `.bak`，不处理 `.mdf` 或 `.ldf`；若缺少管理员页面入口、真实 `.bak` 备份能力、真实 `.bak` 恢复能力或维护模式防护，必须由 T076/T077 收口。
 
 - [ ] T075 [US4] Add HelpDoc coverage review checkpoint in `docs/verification-checklist.md` or `specs/001-supermarket-system/quickstart.md`
   模块: `US4 / HelpDoc Acceptance Checkpoint`
@@ -671,11 +671,11 @@ T045 Role-sensitive help delivery
 - [ ] T076 [US4] Implement admin SQL Server BAK backup page and contract in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`, `tests/contract/test_reporting_system_contract.py`
   模块: `US4 / Admin BAK Backup`
   输入依赖: `T074`, `specs/001-supermarket-system/contracts/http-interface.md`
-  输出产物: 管理员专属 `.bak` 备份入口、备份触发契约和 `SystemLogs` 记录
-  验收标准: 管理员可通过页面触发 SQL Server 完整 `.bak` 备份；非管理员不可见且不可调用；响应包含备份文件名或路径、生成时间和结果状态；成功或失败均写入 `SystemLogs`。
+  输出产物: 管理员专属 `.bak` 导出入口、备份触发契约和 `SystemLogs` 记录
+  验收标准: 管理员可通过页面触发 SQL Server 完整 `.bak` 备份；非管理员不可见且不可调用；响应包含备份文件名或路径、生成时间和结果状态；成功或失败均写入 `SystemLogs`，且不提供 `.mdf` 或 `.ldf` 复制/下载路径。
 
-- [ ] T077 [US4] Decide admin SQL Server BAK restore scope in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, and `specs/001-supermarket-system/tasks.md`
-  模块: `US4 / Restore Scope Decision`
+- [ ] T077 [US4] Implement admin SQL Server BAK restore workflow in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`, `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`
+  模块: `US4 / Admin BAK Restore`
   输入依赖: `T074`, `T076`
-  输出产物: `.bak` 恢复是否进入当前实现范围的明确规格决策
-  验收标准: 若暂不实现，spec/contracts/tasks 明确当前仅支持 `.bak` 备份，恢复作为后续扩展或线下运维流程；若实现，必须定义管理员确认、日志记录、失败处理、连接切换和恢复风险约束，不得以读取 manifest 登记日志冒充真实恢复。
+  输出产物: 管理员专属 `.bak` 导入/恢复页面、强确认流程、维护模式防护、安全备份、连接处理、恢复结果日志和验收覆盖
+  验收标准: 管理员可通过 Web 管理界面导入 SQL Server `.bak` 文件或选择服务器可访问的 `.bak` 路径执行真实恢复；恢复前必须强确认并自动生成当前库安全备份；恢复期间必须进入维护模式并拒绝新的登录、结账、入库、作废审批、报表导出等业务请求；恢复过程必须处理应用数据库连接和 SQL Server 独占访问；恢复成功、失败、取消、安全备份、维护模式进入/退出和连接重建结果均写入 `SystemLogs`；不得以读取 manifest 登记日志冒充真实恢复。

@@ -81,8 +81,8 @@
 | GET | `/reports/export` | 报表导出 | 财务、管理员 |
 | GET | `/system/logs` | 系统日志页 | 财务、管理员 |
 | GET | `/system/logs/export` | 系统日志导出 | 财务、管理员 |
-| POST | `/system/backup` | 数据备份 | 管理员 |
-| POST | `/system/restore` | 数据恢复 | 管理员 |
+| POST | `/system/backup` | 生成 SQL Server `.bak` 备份 | 管理员 |
+| POST | `/system/restore` | 以维护模式执行 SQL Server `.bak` 恢复 | 管理员 |
 | GET | `/api/help/{moduleName}` | 获取在线帮助 | 已登录员工 |
 
 ## Contract Notes
@@ -105,12 +105,8 @@
 
 - `/system/backup` 的当前目标语义为管理员触发 SQL Server 完整 `.bak` 备份；不得将 `.mdf` 或 `.ldf` 文件复制、下载或取出定义为 Web 管理功能。
 - `/system/backup` 必须只允许管理员访问，并在成功或失败后记录 `SystemLogs`；成功响应应包含备份文件名或路径、生成时间和结果状态。
-- `/system/restore` 当前不得仅以“读取 manifest 并登记日志”宣称真实恢复；是否实现 `.bak` 恢复必须由任务 `T077` 单独决策。
-- 若当前范围暂不实现真实恢复，contracts 必须明确恢复为后续扩展或线下运维流程，避免页面或接口误导用户认为数据库已恢复。
-
-- `/api/pos/checkout` 必须输出最终使用的 `BatchID` 列表、订单号、金额汇总与已应用促销结果。
-- 作废审批接口必须只允许管理员访问，并严格校验订单当前状态。
-- 所有删除接口都必须先执行“是否存在历史业务记录”的服务端校验。
-- 帮助接口应支持根据当前员工角色返回差异化说明内容。
-- `/reports/export?report=inventory` 必须使用与 `/reports/inventory` 一致的筛选参数和结果口径。
-- 当前不定义预警商品报表导出 contract；后续需先确认采用独立 `/alerts/export` 还是扩展 `/reports/export`。
+- `/system/restore` 的当前目标语义为管理员通过 Web 管理界面导入 SQL Server `.bak` 文件或选择服务器可访问的 `.bak` 路径，并以真实 SQL Server 恢复覆盖当前业务库；不得仅以“读取 manifest 并登记日志”宣称真实恢复。
+- `/system/restore` 必须只允许管理员访问，必须要求强确认，并必须在恢复前自动触发当前业务库安全备份；安全备份成功后才允许继续恢复。
+- `/system/restore` 必须进入维护模式，阻止新的登录、结账、入库、作废审批、报表导出等业务请求，关闭或断开应用数据库连接，并在 SQL Server 获得恢复所需独占访问后执行恢复。
+- `/system/restore` 的成功响应必须包含恢复来源、恢复完成时间、恢复前安全备份文件名或路径、连接重建结果和结果状态；失败响应必须包含失败阶段、失败原因和恢复前安全备份信息。
+- `/system/restore` 的成功、失败、取消、维护模式进入/退出、安全备份和连接重建结果都必须写入 `SystemLogs`。
