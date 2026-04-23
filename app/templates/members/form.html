@@ -50,7 +50,20 @@
             </div>
             <div class="col-md-6">
               <label class="form-label" for="member_level">等级</label>
-              <input class="form-control" id="member_level" name="member_level" value="{{ member.member_level if member else '普通会员' }}" required>
+              {% set current_member_level = member.member_level if member else member_level_rules[0].level %}
+              <select
+                class="form-select system-readonly-field"
+                id="member_level"
+                aria-readonly="true"
+                disabled
+              >
+                {% for rule in member_level_rules %}
+                <option value="{{ rule.level }}" {% if current_member_level == rule.level %}selected{% endif %}>
+                  {{ rule.display_name }}（{{ rule.level }}，{{ '%.2f'|format(rule.min_points) }} 分起）
+                </option>
+                {% endfor %}
+              </select>
+              <input type="hidden" name="member_level" value="{{ current_member_level }}">
             </div>
             <div class="col-md-6">
               <label class="form-label" for="birthday">生日</label>

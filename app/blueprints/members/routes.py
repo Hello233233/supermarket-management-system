@@ -6,6 +6,7 @@ from flask import Blueprint, flash, g, jsonify, redirect, render_template, reque
 
 from app.models.enums import StaffRole
 from app.policies.rbac import roles_required
+from app.services.member_level_service import MemberLevelService
 from app.services.member_service import MemberService
 from app.utils.db import get_session
 from app.utils.errors import ValidationError
@@ -61,6 +62,7 @@ def new_member():
         page_title="新增会员",
         member=None,
         next_member_id=MemberService(get_session()).get_next_member_id(),
+        member_level_rules=MemberLevelService.rules(),
     )
 
 
@@ -68,7 +70,12 @@ def new_member():
 @roles_required(StaffRole.ADMIN, StaffRole.CASHIER)
 def edit_member(member_id: str):
     member = MemberService(get_session()).get_member(member_id)
-    return render_template("members/form.html", page_title="编辑会员", member=member)
+    return render_template(
+        "members/form.html",
+        page_title="编辑会员",
+        member=member,
+        member_level_rules=MemberLevelService.rules(),
+    )
 
 
 @members_bp.get("/api/members/search")

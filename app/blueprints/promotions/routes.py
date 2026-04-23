@@ -8,6 +8,7 @@ from app.models.enums import StaffRole
 from app.policies.rbac import roles_required
 from app.repositories.product_repository import ProductRepository
 from app.repositories.promotion_repository import PromotionRepository
+from app.services.member_level_service import MemberLevelService
 from app.services.promotion_admin_service import PromotionAdminService
 from app.services.promotion_engine import PromotionEngine
 from app.utils.db import get_session
@@ -57,6 +58,7 @@ def list_promotions():
         page_title="促销策略",
         strategies=strategies,
         products=products,
+        member_level_rules=MemberLevelService.rules(),
     )
 
 

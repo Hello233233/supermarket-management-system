@@ -31,7 +31,17 @@
       </div>
       <div class="col-md-4">
         <label class="form-label" for="member_level_req">会员等级</label>
-        <input class="form-control" id="member_level_req" name="member_level_req" value="{{ strategy.member_level_req if strategy else '' }}">
+        <select class="form-select" id="member_level_req" name="member_level_req">
+          <option value="" {% if not strategy or not strategy.member_level_req %}selected{% endif %}>不限会员等级</option>
+          {% for rule in member_level_rules %}
+          <option
+            value="{{ rule.level }}"
+            {% if strategy and strategy.member_level_req == rule.level %}selected{% endif %}
+          >
+            {{ rule.display_name }}（{{ rule.level }}，{{ '%.2f'|format(rule.min_points) }} 分起）
+          </option>
+          {% endfor %}
+        </select>
       </div>
       <div class="col-md-4">
         <label class="form-label" for="product_id">商品</label>
