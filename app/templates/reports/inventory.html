@@ -1,8 +1,63 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1 class="h3 mb-3">库存报表</h1>
-<p class="text-muted">批次数：{{ summary.batchCount }}，仓库库存：{{ summary.warehouseStock }}，货架库存：{{ summary.shelfStock }}</p>
+<div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3">
+  <div>
+    <h1 class="h3 mb-1">库存报表</h1>
+    <p class="text-muted mb-0">批次数：{{ summary.batchCount }}，仓库库存：{{ summary.warehouseStock }}，货架库存：{{ summary.shelfStock }}</p>
+  </div>
+  {% if current_role in (StaffRole.ADMIN, StaffRole.FINANCE) %}
+  <a class="btn btn-outline-primary" href="{{ export_url }}">导出 Excel</a>
+  {% endif %}
+</div>
+
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-body">
+    <form class="row g-3 align-items-end" method="get" action="{{ url_for('reports.inventory_report') }}">
+      <div class="col-md-3">
+        <label class="form-label" for="product_id">商品</label>
+        <select class="form-select" id="product_id" name="product_id">
+          <option value="">全部商品</option>
+          {% for product in products %}
+          <option value="{{ product.product_id }}" {% if filters.productId == product.product_id %}selected{% endif %}>
+            {{ product.product_id }} - {{ product.product_name }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="supplier_id">供应商</label>
+        <select class="form-select" id="supplier_id" name="supplier_id">
+          <option value="">全部供应商</option>
+          {% for supplier in suppliers %}
+          <option value="{{ supplier.supplier_id }}" {% if filters.supplierId == supplier.supplier_id %}selected{% endif %}>
+            {{ supplier.supplier_id }} - {{ supplier.company_name }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label" for="batch_id">批次号</label>
+        <input class="form-control" id="batch_id" name="batch_id" value="{{ filters.batchId or '' }}">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label" for="expiring_before">到期日前</label>
+        <input
+          class="form-control"
+          id="expiring_before"
+          name="expiring_before"
+          type="date"
+          value="{{ filters.expiringBefore or '' }}"
+        >
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button class="btn btn-primary flex-fill" type="submit">筛选</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('reports.inventory_report') }}">重置</a>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div class="table-responsive">
   <table class="table table-striped">
     <thead>
@@ -37,4 +92,20 @@
     </tbody>
   </table>
 </div>
+
+<nav class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3" aria-label="库存报表分页">
+  <div class="text-muted small">第 {{ page }} / {{ total_pages }} 页，共 {{ total }} 条批次记录</div>
+  <div class="btn-group">
+    {% if has_previous %}
+    <a class="btn btn-outline-primary" href="{{ previous_url }}">上一页</a>
+    {% else %}
+    <span class="btn btn-outline-secondary disabled">上一页</span>
+    {% endif %}
+    {% if has_next %}
+    <a class="btn btn-outline-primary" href="{{ next_url }}">下一页</a>
+    {% else %}
+    <span class="btn btn-outline-secondary disabled">下一页</span>
+    {% endif %}
+  </div>
+</nav>
 {% endblock %}

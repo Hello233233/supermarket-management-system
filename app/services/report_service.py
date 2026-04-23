@@ -39,13 +39,20 @@ class InventoryReportFilters:
     supplier_id: str | None = None
     batch_id: str | None = None
     expiring_before: date | None = None
+    page: int = 1
+    page_size: int = 20
 
 
 class ReportService:
     def __init__(self, session: Session) -> None:
         self.session = session
 
-    def sales_report(self, payload: Mapping[str, object]) -> dict[str, object]:
+    def sales_report(
+        self,
+        payload: Mapping[str, object],
+        *,
+        paginate: bool = True,
+    ) -> dict[str, object]:
         filters = self._parse_sales_filters(payload)
         orders = [
             order for order in self._list_orders() if self._matches_sales_filters(order, filters)
@@ -69,8 +76,12 @@ class ReportService:
         total_pages = max(1, ceil(total / filters.page_size)) if total else 1
         if total and filters.page > total_pages:
             filters.page = total_pages
-        start_index = (filters.page - 1) * filters.page_size
-        end_index = start_index + filters.page_size
+        if paginate:
+            start_index = (filters.page - 1) * filters.page_size
+            end_index = start_index + filters.page_size
+            visible_orders = orders[start_index:end_index]
+        else:
+            visible_orders = orders
 
         return {
             "filters": {
@@ -98,12 +109,17 @@ class ReportService:
             },
             "total": total,
             "totalPages": total_pages,
-            "hasPrevious": filters.page > 1,
-            "hasNext": filters.page < total_pages,
-            "orders": [self._serialize_order(order) for order in orders[start_index:end_index]],
+            "hasPrevious": paginate and filters.page > 1,
+            "hasNext": paginate and filters.page < total_pages,
+            "orders": [self._serialize_order(order) for order in visible_orders],
         }
 
-    def inventory_report(self, payload: Mapping[str, object]) -> dict[str, object]:
+    def inventory_report(
+        self,
+        payload: Mapping[str, object],
+        *,
+        paginate: bool = True,
+    ) -> dict[str, object]:
         filters = self._parse_inventory_filters(payload)
         batches = [
             batch
@@ -112,6 +128,16 @@ class ReportService:
         ]
         warehouse_total = sum((batch.warehouse_stock for batch in batches), start=Decimal("0.000"))
         shelf_total = sum((batch.shelf_stock for batch in batches), start=Decimal("0.000"))
+        total = len(batches)
+        total_pages = max(1, ceil(total / filters.page_size)) if total else 1
+        if total and filters.page > total_pages:
+            filters.page = total_pages
+
+        if paginate:
+            start_index = (filters.page - 1) * filters.page_size
+            visible_batches = batches[start_index : start_index + filters.page_size]
+        else:
+            visible_batches = batches
 
         return {
             "filters": {
@@ -121,13 +147,19 @@ class ReportService:
                 "expiringBefore": filters.expiring_before.isoformat()
                 if filters.expiring_before
                 else None,
+                "page": filters.page,
+                "pageSize": filters.page_size,
             },
             "summary": {
                 "batchCount": len(batches),
                 "warehouseStock": f"{warehouse_total:.3f}",
                 "shelfStock": f"{shelf_total:.3f}",
             },
-            "batches": [self._serialize_batch(batch) for batch in batches],
+            "total": total,
+            "totalPages": total_pages,
+            "hasPrevious": paginate and filters.page > 1,
+            "hasNext": paginate and filters.page < total_pages,
+            "batches": [self._serialize_batch(batch) for batch in visible_batches],
         }
 
     def _list_orders(self) -> list[Order]:
@@ -169,13 +201,20 @@ class ReportService:
 
     def _parse_inventory_filters(self, payload: Mapping[str, object]) -> InventoryReportFilters:
         expiring_before = payload.get("expiring_before") or payload.get("expiringBefore")
+        parsed_expiring_before = None
+        if expiring_before:
+            try:
+                parsed_expiring_before = date.fromisoformat(str(expiring_before))
+            except ValueError as exc:
+                raise ValidationError("到期日期格式不正确。") from exc
         return InventoryReportFilters(
             product_id=str(payload.get("product_id") or payload.get("productId") or "").strip()
             or None,
             supplier_id=str(payload.get("supplier_id") or payload.get("supplierId") or "").strip()
             or None,
             batch_id=str(payload.get("batch_id") or payload.get("batchId") or "").strip() or None,
-            expiring_before=date.fromisoformat(str(expiring_before)) if expiring_before else None,
+            expiring_before=parsed_expiring_before,
+            page=self._parse_positive_int(payload.get("page"), default=1),
         )
 
     @staticmethod

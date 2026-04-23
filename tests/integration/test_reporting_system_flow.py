@@ -76,6 +76,12 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
     )
     assert putaway_response.status_code == 200
 
+    transfer_response = client.post(
+        "/shelf/transfer",
+        json={"batch_id": "B-TRACE", "location": "A-02"},
+    )
+    assert transfer_response.status_code == 200
+
     client.post("/logout")
     _login(client, "cashier")
 
@@ -192,6 +198,7 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
         "inbound",
         "inbound_revert",
         "putaway",
+        "transfer",
         "shelf_remove_to_warehouse",
         "shelf_remove_hold_unavailable",
         "scrap",
@@ -204,6 +211,24 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
         if item["lifecycleAction"] == "shelf_remove_hold_unavailable"
     )
     assert held_activity["targetStatus"] == "held_unavailable"
+
+    traceability_page = client.get("/traceability/B-TRACE")
+    traceability_html = traceability_page.get_data(as_text=True)
+    assert traceability_page.status_code == 200
+    for label in (
+        "入库",
+        "入库回退",
+        "上架",
+        "货架转移",
+        "下架转回仓库",
+        "下架暂存不可售",
+        "报废",
+        "销售",
+        "作废回滚",
+    ):
+        assert label in traceability_html
+    assert "held_unavailable" in traceability_html
+    assert "元数据" in traceability_html
 
     client.post("/logout")
     _login(client, "finance")
@@ -222,6 +247,19 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
     reported_batch_ids = {item["batchId"] for item in inventory_payload["batches"]}
     assert {"B-TRACE", "B-HOLD", "B-LOW", "B-OLD"} <= reported_batch_ids
 
+    filtered_inventory = client.get(
+        "/reports/inventory",
+        query_string={"batch_id": "B-TRACE", "page": "1"},
+        headers={"Accept": "application/json"},
+    )
+    filtered_payload = filtered_inventory.get_json()
+    assert filtered_inventory.status_code == 200
+    assert filtered_payload["filters"]["batchId"] == "B-TRACE"
+    assert filtered_payload["filters"]["page"] == 1
+    assert filtered_payload["total"] == 1
+    assert filtered_payload["totalPages"] == 1
+    assert filtered_payload["batches"][0]["batchId"] == "B-TRACE"
+
     export_response = client.get("/reports/export", query_string={"report": "sales"})
     assert export_response.status_code == 200
     assert (
@@ -230,6 +268,17 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
     )
     assert len(export_response.data) > 100
 
+    inventory_export = client.get(
+        "/reports/export",
+        query_string={"report": "inventory", "batch_id": "B-TRACE"},
+    )
+    assert inventory_export.status_code == 200
+    assert (
+        inventory_export.headers["Content-Type"]
+        == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    assert len(inventory_export.data) > 100
+
     help_as_finance = client.get("/api/help/reports")
     assert help_as_finance.status_code == 200
     finance_payload = help_as_finance.get_json()
@@ -237,6 +286,16 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
 
     client.post("/logout")
     _login(client, "warehouse")
+    warehouse_inventory_page = client.get(
+        "/reports/inventory",
+        query_string={"batch_id": "B-TRACE"},
+    )
+    warehouse_inventory_html = warehouse_inventory_page.get_data(as_text=True)
+    assert warehouse_inventory_page.status_code == 200
+    assert 'id="batch_id" name="batch_id"' in warehouse_inventory_html
+    assert "B-TRACE" in warehouse_inventory_html
+    assert "导出 Excel" not in warehouse_inventory_html
+
     help_as_warehouse = client.get("/api/help/reports")
     warehouse_payload = help_as_warehouse.get_json()
     assert help_as_warehouse.status_code == 200

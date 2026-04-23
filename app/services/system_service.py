@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from datetime import date, datetime, time
+from io import BytesIO
 from math import ceil
 from pathlib import Path
 
 from flask import current_app
+from openpyxl import Workbook
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -73,12 +75,11 @@ class SystemService:
         self.system = SystemRepository(session)
 
     def list_logs(self, payload: Mapping[str, object]) -> dict[str, object]:
-        operation_type = (
-            str(payload.get("operation_type") or payload.get("operationType") or "").strip() or None
-        )
-        staff_id = str(payload.get("staff_id") or payload.get("staffId") or "").strip() or None
-        start = self._parse_datetime(payload.get("start"), field_name="start", is_end=False)
-        end = self._parse_datetime(payload.get("end"), field_name="end", is_end=True)
+        parsed_filters = self._parse_log_filters(payload)
+        operation_type = parsed_filters["operation_type"]
+        staff_id = parsed_filters["staff_id"]
+        start = parsed_filters["start"]
+        end = parsed_filters["end"]
         page = self._parse_positive_int(payload.get("page"), default=1)
         page_size = 60
 
@@ -104,21 +105,66 @@ class SystemService:
             )
             total_pages = max(1, ceil(total / page_size)) if total else 1
 
+        filter_query = self._build_log_filter_query(
+            operation_type=operation_type,
+            staff_id=staff_id,
+            start=start,
+            end=end,
+        )
         return {
             "filters": {
                 "operationType": operation_type,
                 "staffId": staff_id,
-                "start": start.isoformat() if start else None,
-                "end": end.isoformat() if end else None,
+                "start": filter_query.get("start"),
+                "end": filter_query.get("end"),
                 "page": page,
                 "pageSize": page_size,
             },
+            "filterQuery": filter_query,
             "total": total,
             "totalPages": total_pages,
             "hasPrevious": page > 1,
             "hasNext": page < total_pages,
             "logs": [self._serialize_log(log) for log in logs],
         }
+
+    def export_logs(self, payload: Mapping[str, object]) -> tuple[BytesIO, str]:
+        parsed_filters = self._parse_log_filters(payload)
+        logs, _total = self.system.list_logs(
+            operation_type=parsed_filters["operation_type"],
+            staff_id=parsed_filters["staff_id"],
+            start=parsed_filters["start"],
+            end=parsed_filters["end"],
+            page=1,
+            page_size=None,
+        )
+
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "系统日志"
+        sheet.append(["操作时间", "操作人", "操作类型", "操作类型名称", "内容", "结构化元数据"])
+        for log in logs:
+            serialized = self._serialize_log(log)
+            sheet.append(
+                [
+                    serialized["operationTime"],
+                    serialized["staffId"],
+                    serialized["operationType"],
+                    serialized["operationTypeLabel"],
+                    serialized["message"],
+                    json.dumps(
+                        serialized["metadata"],
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    ),
+                ]
+            )
+
+        filename = f"system-logs-{datetime.utcnow():%Y%m%d%H%M%S%f}.xlsx"
+        stream = BytesIO()
+        workbook.save(stream)
+        stream.seek(0)
+        return stream, filename
 
     def create_backup(self, payload: Mapping[str, object], *, actor_id: str) -> dict[str, object]:
         reason = str(payload.get("reason") or "").strip() or None
@@ -207,6 +253,47 @@ class SystemService:
         parsed.setdefault("message", raw)
         parsed.setdefault("metadata", {})
         return parsed
+
+    def _parse_log_filters(self, payload: Mapping[str, object]) -> dict[str, object]:
+        return {
+            "operation_type": (
+                str(payload.get("operation_type") or payload.get("operationType") or "").strip()
+                or None
+            ),
+            "staff_id": str(payload.get("staff_id") or payload.get("staffId") or "").strip()
+            or None,
+            "start": self._parse_datetime(payload.get("start"), field_name="start", is_end=False),
+            "end": self._parse_datetime(payload.get("end"), field_name="end", is_end=True),
+        }
+
+    @staticmethod
+    def _build_log_filter_query(
+        *,
+        operation_type: str | None,
+        staff_id: str | None,
+        start: datetime | None,
+        end: datetime | None,
+    ) -> dict[str, str]:
+        query: dict[str, str] = {}
+        if operation_type:
+            query["operation_type"] = operation_type
+        if staff_id:
+            query["staff_id"] = staff_id
+        start_value = SystemService._format_datetime_query_value(start, is_end=False)
+        end_value = SystemService._format_datetime_query_value(end, is_end=True)
+        if start_value:
+            query["start"] = start_value
+        if end_value:
+            query["end"] = end_value
+        return query
+
+    @staticmethod
+    def _format_datetime_query_value(value: datetime | None, *, is_end: bool) -> str | None:
+        if value is None:
+            return None
+        if (not is_end and value.time() == time.min) or (is_end and value.time() == time.max):
+            return value.date().isoformat()
+        return value.isoformat(timespec="seconds")
 
     @staticmethod
     def _parse_datetime(raw_value: object, *, field_name: str, is_end: bool) -> datetime | None:

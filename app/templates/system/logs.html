@@ -20,17 +20,57 @@
 {% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-3">系统日志</h1>
+<div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3">
+  <div>
+    <h1 class="h3 mb-1">系统日志</h1>
+    <p class="text-muted mb-0">当前共 {{ total }} 条日志记录，每页 {{ filters.pageSize }} 条。</p>
+  </div>
+  <a class="btn btn-outline-primary" href="{{ export_url }}">导出日志</a>
+</div>
+
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-body">
+    <form class="row g-3 align-items-end" method="get" action="{{ url_for('system.system_logs') }}">
+      <div class="col-md-3">
+        <label class="form-label" for="start">开始日期</label>
+        <input class="form-control" id="start" name="start" type="date" value="{{ filters.start or '' }}">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="end">结束日期</label>
+        <input class="form-control" id="end" name="end" type="date" value="{{ filters.end or '' }}">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label" for="staff_id">操作员</label>
+        <input class="form-control" id="staff_id" name="staff_id" value="{{ filters.staffId or '' }}">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label" for="operation_type">操作类型</label>
+        <select class="form-select" id="operation_type" name="operation_type">
+          <option value="">全部类型</option>
+          {% for value, label in operation_types.items() %}
+          <option value="{{ value }}" {% if filters.operationType == value %}selected{% endif %}>
+            {{ label }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button class="btn btn-primary flex-fill" type="submit">筛选</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('system.system_logs') }}">重置</a>
+      </div>
+    </form>
+  </div>
+</div>
 
 <div class="system-log-pagination mb-3">
   <div>
-    <a class="btn btn-outline-secondary {% if not hasPrevious %}disabled{% endif %}" href="{% if hasPrevious %}{{ url_for('system.system_logs', operation_type=filters.operationType, staff_id=filters.staffId, start=filters.start, end=filters.end, page=filters.page - 1) }}{% else %}#{% endif %}" {% if not hasPrevious %}aria-disabled="true"{% endif %}>上一页</a>
+    <a class="btn btn-outline-secondary {% if not hasPrevious %}disabled{% endif %}" href="{% if hasPrevious %}{{ previous_url }}{% else %}#{% endif %}" {% if not hasPrevious %}aria-disabled="true"{% endif %}>上一页</a>
   </div>
   <div class="text-muted small system-log-pagination__center">
-    当前共 {{ total }} 条日志记录，每页 {{ filters.pageSize }} 条，第 {{ filters.page }} / {{ totalPages }} 页
+    第 {{ filters.page }} / {{ totalPages }} 页
   </div>
   <div class="system-log-pagination__right">
-    <a class="btn btn-outline-secondary {% if not hasNext %}disabled{% endif %}" href="{% if hasNext %}{{ url_for('system.system_logs', operation_type=filters.operationType, staff_id=filters.staffId, start=filters.start, end=filters.end, page=filters.page + 1) }}{% else %}#{% endif %}" {% if not hasNext %}aria-disabled="true"{% endif %}>下一页</a>
+    <a class="btn btn-outline-secondary {% if not hasNext %}disabled{% endif %}" href="{% if hasNext %}{{ next_url }}{% else %}#{% endif %}" {% if not hasNext %}aria-disabled="true"{% endif %}>下一页</a>
   </div>
 </div>
 
@@ -63,11 +103,11 @@
 
 <div class="system-log-pagination mt-3">
   <div>
-    <a class="btn btn-outline-secondary {% if not hasPrevious %}disabled{% endif %}" href="{% if hasPrevious %}{{ url_for('system.system_logs', operation_type=filters.operationType, staff_id=filters.staffId, start=filters.start, end=filters.end, page=filters.page - 1) }}{% else %}#{% endif %}" {% if not hasPrevious %}aria-disabled="true"{% endif %}>上一页</a>
+    <a class="btn btn-outline-secondary {% if not hasPrevious %}disabled{% endif %}" href="{% if hasPrevious %}{{ previous_url }}{% else %}#{% endif %}" {% if not hasPrevious %}aria-disabled="true"{% endif %}>上一页</a>
   </div>
   <div class="text-muted small system-log-pagination__center">第 {{ filters.page }} / {{ totalPages }} 页</div>
   <div class="system-log-pagination__right">
-    <a class="btn btn-outline-secondary {% if not hasNext %}disabled{% endif %}" href="{% if hasNext %}{{ url_for('system.system_logs', operation_type=filters.operationType, staff_id=filters.staffId, start=filters.start, end=filters.end, page=filters.page + 1) }}{% else %}#{% endif %}" {% if not hasNext %}aria-disabled="true"{% endif %}>下一页</a>
+    <a class="btn btn-outline-secondary {% if not hasNext %}disabled{% endif %}" href="{% if hasNext %}{{ next_url }}{% else %}#{% endif %}" {% if not hasNext %}aria-disabled="true"{% endif %}>下一页</a>
   </div>
 </div>
 {% endblock %}

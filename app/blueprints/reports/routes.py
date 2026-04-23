@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from flask import Blueprint, jsonify, redirect, render_template, request, send_file, url_for
 
-from app.models.enums import StaffRole
+from app.models.enums import OrderStatus, StaffRole
 from app.policies.rbac import roles_required
+from app.repositories.product_repository import ProductRepository
+from app.repositories.supplier_repository import SupplierRepository
 from app.services.alert_service import AlertService
 from app.services.export_service import ExportService
 from app.services.report_service import ReportService
@@ -19,6 +19,39 @@ reports_bp = Blueprint("reports", __name__)
 
 def _wants_json() -> bool:
     return request.is_json or "application/json" in request.headers.get("Accept", "")
+
+
+def _inventory_filter_query(filters: dict[str, object]) -> dict[str, object]:
+    query: dict[str, object] = {}
+    mappings = (
+        ("product_id", "productId"),
+        ("supplier_id", "supplierId"),
+        ("batch_id", "batchId"),
+        ("expiring_before", "expiringBefore"),
+    )
+    for query_key, filter_key in mappings:
+        value = filters.get(filter_key)
+        if value not in (None, ""):
+            query[query_key] = value
+    return query
+
+
+def _sales_filter_query(filters: dict[str, object]) -> dict[str, object]:
+    query: dict[str, object] = {}
+    mappings = (
+        ("status", "status"),
+        ("staff_id", "staffId"),
+        ("product_id", "productId"),
+        ("supplier_id", "supplierId"),
+        ("batch_id", "batchId"),
+        ("start", "start"),
+        ("end", "end"),
+    )
+    for query_key, filter_key in mappings:
+        value = filters.get(filter_key)
+        if value not in (None, ""):
+            query[query_key] = value
+    return query
 
 
 @reports_bp.get("/alerts")
@@ -58,18 +91,68 @@ def traceability_lookup():
 @reports_bp.get("/reports/sales")
 @roles_required(StaffRole.ADMIN, StaffRole.FINANCE)
 def sales_report():
-    payload = ReportService(get_session()).sales_report(request.args)
+    session = get_session()
+    payload = ReportService(session).sales_report(request.args)
     if _wants_json():
         return jsonify(payload)
+    filter_query = _sales_filter_query(payload["filters"])
+    page = payload["filters"]["page"]
+    previous_query = {**filter_query, "page": page - 1}
+    next_query = {**filter_query, "page": page + 1}
+    export_query = {"report": "sales", **filter_query}
+    suppliers, _supplier_total = SupplierRepository(session).list_filtered(
+        keywords=(),
+        active_only=False,
+        page=1,
+        page_size=1000,
+    )
+    payload.update(
+        {
+            "order_statuses": OrderStatus,
+            "products": ProductRepository(session).list_all(),
+            "suppliers": suppliers,
+            "previous_url": url_for("reports.sales_report", **previous_query),
+            "next_url": url_for("reports.sales_report", **next_query),
+            "export_url": url_for("reports.export_report", **export_query),
+        }
+    )
     return render_template("reports/sales.html", page_title="销售报表", **payload)
 
 
 @reports_bp.get("/reports/inventory")
 @roles_required(StaffRole.ADMIN, StaffRole.FINANCE, StaffRole.WAREHOUSE)
 def inventory_report():
-    payload = ReportService(get_session()).inventory_report(request.args)
+    session = get_session()
+    payload = ReportService(session).inventory_report(request.args)
     if _wants_json():
         return jsonify(payload)
+
+    filter_query = _inventory_filter_query(payload["filters"])
+    page = payload["filters"]["page"]
+    previous_query = {**filter_query, "page": page - 1}
+    next_query = {**filter_query, "page": page + 1}
+    export_query = {"report": "inventory", **filter_query}
+    suppliers, _supplier_total = SupplierRepository(session).list_filtered(
+        keywords=(),
+        active_only=False,
+        page=1,
+        page_size=1000,
+    )
+    payload.update(
+        {
+            "products": ProductRepository(session).list_all(),
+            "suppliers": suppliers,
+            "total": payload["total"],
+            "page": page,
+            "page_size": payload["filters"]["pageSize"],
+            "total_pages": payload["totalPages"],
+            "has_previous": payload["hasPrevious"],
+            "has_next": payload["hasNext"],
+            "previous_url": url_for("reports.inventory_report", **previous_query),
+            "next_url": url_for("reports.inventory_report", **next_query),
+            "export_url": url_for("reports.export_report", **export_query),
+        }
+    )
     return render_template("reports/inventory.html", page_title="库存报表", **payload)
 
 
@@ -77,10 +160,9 @@ def inventory_report():
 @roles_required(StaffRole.ADMIN, StaffRole.FINANCE)
 def export_report():
     report_type = str(request.args.get("report") or "sales")
-    path = ExportService(get_session()).export(report_type, request.args)
-    filename = Path(path).name
+    stream, filename = ExportService(get_session()).export(report_type, request.args)
     return send_file(
-        path,
+        stream,
         as_attachment=True,
         download_name=filename,
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

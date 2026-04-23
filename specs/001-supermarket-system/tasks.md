@@ -596,40 +596,42 @@ T045 Role-sensitive help delivery
 
 **Numbering Note**: `T050-T064` 已被既有 follow-up tasks 占用，本节按当前任务文件顺延使用 `T065-T069`。
 
-- [ ] T065 [US4] Add system log export contract and tests in `tests/contract/test_reporting_system_contract.py`
+- [X] T065 [US4] Add system log export contract and tests in `tests/contract/test_reporting_system_contract.py`
   模块: `US4 / System Logs Export Contract`
   输入依赖: `T038`, `T044`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
   输出产物: `/system/logs/export` 权限、筛选参数、文件响应契约测试，以及日志页面导出入口的 HTML 可见性断言
   前端支持: `/system/logs` 页面必须让管理员和财务看到日志筛选表单与“导出日志”入口；导出链接必须携带当前日期、操作员、操作类型筛选条件；未授权角色不得看到或调用导出能力。
   验收标准: 管理员和财务可按日期、操作员、操作类型导出日志；未授权角色被拒绝；导出响应包含可下载文件并覆盖操作时间、操作人、操作类型、内容和结构化元数据；契约测试断言日志页面 HTML 中存在筛选控件、导出入口和当前筛选参数。
 
-- [ ] T066 [US4] Implement system log export service, route, and page download entry in `app/services/system_service.py`, `app/blueprints/system/routes.py`, `app/templates/system/logs.html`
+- [X] T066 [US4] Implement system log export service, route, and page download entry in `app/services/system_service.py`, `app/blueprints/system/routes.py`, `app/templates/system/logs.html`
   模块: `US4 / System Logs Export`
   输入依赖: `T065`
   输出产物: 系统日志导出服务、`/system/logs/export` 路由、日志页面筛选表单和按当前筛选条件下载的页面入口
   前端支持: `app/templates/system/logs.html` 必须提供日期范围、操作员、操作类型筛选表单；筛选提交后分页链接和导出按钮都必须保留筛选参数；管理员和财务可见导出入口，其他角色不可见且不可访问。
   验收标准: 导出结果使用与 `/system/logs` 当前筛选一致的日期、操作员、操作类型口径；页面提供明确下载入口；导出不改变日志数据；分页、筛选和导出在页面上使用同一组 query 参数。
 
-- [ ] T067 [US4] Complete inventory report filters, pagination, and export entry in `app/services/report_service.py`, `app/blueprints/reports/routes.py`, `app/templates/reports/inventory.html`
+- [X] T067 [US4] Complete inventory report filters, pagination, and export entry in `app/services/report_service.py`, `app/blueprints/reports/routes.py`, `app/templates/reports/inventory.html`
   模块: `US4 / Inventory Report UI`
   输入依赖: `T043`, `specs/001-supermarket-system/spec.md`
   输出产物: 库存报表页面筛选表单、分页浏览、按当前筛选条件导出 Excel 的入口，以及角色可见性控制
   前端支持: `app/templates/reports/inventory.html` 必须展示商品、供应商、批次号、到期日前筛选控件；分页链接必须保留筛选参数；管理员和财务可见“导出 Excel”按钮，仓储员可浏览库存报表但不显示无权限导出入口。
   验收标准: 页面支持商品、供应商、批次、到期日期等筛选；列表支持分页；导出入口保留当前筛选条件并调用库存报表导出口径；仓储员访问页面时可查看筛选和分页但不能看到导出按钮。
 
-- [ ] T068 [US4] Add inventory report filter, pagination, and Excel export coverage in `tests/contract/test_reporting_system_contract.py` and `tests/integration/test_reporting_system_flow.py`
+- [X] T068 [US4] Add inventory report filter, pagination, and Excel export coverage in `tests/contract/test_reporting_system_contract.py` and `tests/integration/test_reporting_system_flow.py`
   模块: `US4 / Inventory Report Tests`
   输入依赖: `T067`
   输出产物: 库存报表筛选、分页、Excel 导出和页面 HTML 入口的契约/集成测试
   前端支持: 测试必须验证库存报表页面存在筛选控件、当前筛选值、分页链接和导出链接；导出链接必须包含当前筛选参数；仓储员页面不应出现无权限导出入口。
   验收标准: 测试覆盖 `/reports/inventory` 筛选参数、分页元数据和 `/reports/export?report=inventory` 文件响应；导出结果与页面筛选口径一致；HTML 断言证明用户能从页面完成筛选、翻页和有权限导出。
 
-- [ ] T069 [US4] Decide alert product report export specification in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, and `specs/001-supermarket-system/tasks.md`
+- [X] T069 [US4] Decide alert product report export specification in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, and `specs/001-supermarket-system/tasks.md`
   模块: `US4 / Alert Export Specification Decision`
   输入依赖: `T041`, `T065-T068`
   输出产物: 预警商品报表输出的规格决策记录、导出入口选择、前端入口归属和后续实现任务拆分
   前端支持: 规格决策必须明确预警导出按钮放置位置；若采用独立 `/alerts/export`，入口归属 `/alerts` 页面；若扩展 `/reports/export`，必须明确按钮 URL、筛选参数和角色可见性；若本轮继续延后，必须明确当前 `/alerts` 页面不放导出按钮。
   验收标准: 明确是否采用独立 `/alerts/export` 或扩展 `/reports/export`；明确 RBAC、筛选参数、Excel 字段、是否导出全部筛选结果和页面按钮归属；本任务仅做规格决策，不进入实现；后续任务能直接据此修改 route、template 和测试。
+  规格决策记录: 本轮继续延后预警商品报表导出实现，当前 `/alerts` 页面不放导出按钮；后续采用独立 `GET /alerts/export`，不扩展 `/reports/export`。RBAC 为管理员、仓储员可见/可调用；筛选参数复用 `/alerts` 口径，至少包含预警类型/分类、商品编号、供应商编号、批次号、货架位置、到期日前、低库存阈值和是否包含过期批次；Excel 字段至少包含预警类型、紧急程度、批次号、商品编号、商品名称、供应商、仓库库存、货架库存、货架位置、到期日期、剩余天数、触发阈值和处理建议；导出全部符合当前筛选条件的结果，不限当前页；按钮未来归属 `/alerts` 页面筛选区或筛选区右侧操作位。
+  后续实现拆分: 新增 `/alerts/export` route 与导出 service；在 `/alerts` 模板筛选区为管理员/仓储员显示按钮并保留筛选参数；补契约测试覆盖 RBAC、筛选参数和 Excel 字段；补集成测试覆盖页面入口、全量筛选导出和未授权角色不可见/不可调。
 
 ---
 

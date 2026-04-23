@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 from datetime import datetime
-from pathlib import Path
+from io import BytesIO
 
-from flask import current_app
 from openpyxl import Workbook
 from sqlalchemy.orm import Session
 
@@ -18,12 +17,12 @@ class ExportService:
         self.session = session
         self.reports = ReportService(session)
 
-    def export(self, report_type: str, payload) -> str:
+    def export(self, report_type: str, payload) -> tuple[BytesIO, str]:
         normalized = report_type.strip().lower()
         if normalized == "sales":
-            report = self.reports.sales_report(payload)
+            report = self.reports.sales_report(payload, paginate=False)
         elif normalized == "inventory":
-            report = self.reports.inventory_report(payload)
+            report = self.reports.inventory_report(payload, paginate=False)
         else:
             raise ValidationError("报表类型只能是销售报表或库存报表。")
 
@@ -84,9 +83,8 @@ class ExportService:
                     ]
                 )
 
-        export_dir = Path(current_app.config["EXPORT_DIR"])
-        export_dir.mkdir(parents=True, exist_ok=True)
         filename = f"{normalized}-report-{datetime.utcnow():%Y%m%d%H%M%S}.xlsx"
-        path = export_dir / filename
-        workbook.save(path)
-        return str(path)
+        stream = BytesIO()
+        workbook.save(stream)
+        stream.seek(0)
+        return stream, filename
