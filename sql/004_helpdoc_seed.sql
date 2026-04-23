@@ -1,0 +1,165 @@
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+
+IF DB_ID(N'SupermarketDB') IS NULL
+BEGIN
+    RAISERROR(N'SupermarketDB does not exist. Run sql/001_core_schema.sql before sql/004_helpdoc_seed.sql.', 16, 1);
+    RETURN;
+END;
+
+USE SupermarketDB;
+
+IF OBJECT_ID(N'dbo.HelpDoc', N'U') IS NULL
+BEGIN
+    RAISERROR(N'HelpDoc table does not exist. Run sql/001_core_schema.sql before sql/004_helpdoc_seed.sql.', 16, 1);
+    RETURN;
+END;
+
+DECLARE @HelpDoc TABLE (
+    ModuleFileName NVARCHAR(255) NOT NULL PRIMARY KEY,
+    HelpTitle NVARCHAR(120) NOT NULL,
+    HelpContent NVARCHAR(MAX) NOT NULL
+);
+
+INSERT INTO @HelpDoc (ModuleFileName, HelpTitle, HelpContent)
+VALUES
+    (
+        N'dashboard',
+        N'工作台帮助',
+        N'工作台会根据当前角色展示可访问模块、常用入口和角色职责。先从卡片进入日常页面，再按导航切换到收银、库存、报表或系统监督模块。'
+    ),
+    (
+        N'staff.list',
+        N'员工管理列表帮助',
+        N'员工管理列表用于管理员查看员工账号、角色、在职状态和联系方式。可按状态筛选员工，并从列表进入新增或编辑页面；权限调整和离职处理会写入系统日志。'
+    ),
+    (
+        N'staff.form',
+        N'员工表单帮助',
+        N'员工表单用于新增账号或维护姓名、电话、角色、密码和在职状态。员工编号由系统生成，不能修改自己的角色或在职状态；保存前请确认角色与岗位一致。'
+    ),
+    (
+        N'suppliers.list',
+        N'供应商列表帮助',
+        N'供应商列表展示公司名称、联系人、联系方式和经营状态。管理员可新增、编辑或停用供应商；仓库员和财务可用于入库前核对和报表对账。'
+    ),
+    (
+        N'suppliers.form',
+        N'供应商表单帮助',
+        N'供应商表单用于维护供应商编号、公司名称、联系人、电话、地址和经营状态。已发生业务记录的供应商应停用而非物理删除，停用后不能参与新的入库。'
+    ),
+    (
+        N'products.list',
+        N'商品与批次列表帮助',
+        N'商品与批次列表用于查看商品基础资料、状态、供应商和批次库存。可按商品编号、名称、分类等条件搜索，进入表单维护商品状态、批次日期和库存信息。'
+    ),
+    (
+        N'products.form',
+        N'商品与批次表单帮助',
+        N'商品表单用于新增或编辑商品资料和批次信息。请确认供应商可用、零售价和库存数值合法、生产日期不晚于到期日期；下架商品不会进入可售候选。'
+    ),
+    (
+        N'members.list',
+        N'会员列表帮助',
+        N'会员列表用于管理员和收银员查看会员资料、手机号、积分和等级。可按手机号检索会员，并从列表进入新增或编辑；已有消费记录的会员不可删除。'
+    ),
+    (
+        N'members.form',
+        N'会员表单帮助',
+        N'会员表单用于创建或维护会员姓名、手机号、生日、积分和等级。手机号是结账绑定会员的关键检索条件，积分变化后会员等级会按集中规则重新计算。'
+    ),
+    (
+        N'pos.index',
+        N'收银台帮助',
+        N'收银台支持按商品编号或批次号添加商品、合并同批次购物车行、绑定会员、查看优惠并提交结账。系统只销售货架库存，并在提交时再次校验批次库存。'
+    ),
+    (
+        N'pos.checkout_result',
+        N'小票摘要帮助',
+        N'小票摘要展示订单号、交易时间、收银员、会员、实收金额、商品明细和命中促销。请核对订单明细中的批次号，确认销售记录落到真实 BatchID。'
+    ),
+    (
+        N'sales.list',
+        N'销售订单列表帮助',
+        N'销售订单列表用于按时间、员工、状态等条件查询销售流水。收银员可查看自己的业务订单并发起作废申请，财务可对账，管理员可进入详情审批。'
+    ),
+    (
+        N'sales.detail',
+        N'销售订单详情帮助',
+        N'订单详情展示订单状态、商品批次、促销和作废动作。仅已完成订单可发起作废申请，管理员只能在待作废审批状态执行批准或驳回。'
+    ),
+    (
+        N'inventory.inbound',
+        N'入库登记帮助',
+        N'入库登记用于按商品和批次增加仓库库存，并保留供应商来源、数量和备注。入库只影响 WarehouseStock；发现误操作时应使用入库回退保留审计痕迹。'
+    ),
+    (
+        N'inventory.scrap',
+        N'库存报废帮助',
+        N'库存报废用于处理损耗、过期或确认不可再售的批次库存。请选择批次、库存位置、数量和原因；报废会扣减库存并写入结构化系统日志。'
+    ),
+    (
+        N'inventory.shelf',
+        N'货架管理帮助',
+        N'货架管理用于上架、货架转移、下架和暂存不可售。上架会把库存从 WarehouseStock 转到 ShelfStock，转移会更新当前货架位置，下架可转回仓库或暂存。'
+    ),
+    (
+        N'reports.alerts',
+        N'库存预警帮助',
+        N'库存预警展示低库存、临期、过期和不可售批次风险。可从批次号进入追溯详情；当前页面不提供预警导出按钮，后续导出将走独立 alerts/export 规格。'
+    ),
+    (
+        N'reports.traceability_lookup',
+        N'批次追溯查询帮助',
+        N'批次追溯查询用于输入 BatchID 并打开该批次生命周期。适合在预警处理、对账异常或库存争议时快速定位目标批次。'
+    ),
+    (
+        N'reports.traceability',
+        N'批次追溯详情帮助',
+        N'批次追溯详情串联入库、上架、销售、下架、报废和作废回滚等生命周期活动。请核对数量、来源、目标状态、操作人和结构化元数据。'
+    ),
+    (
+        N'reports.sales',
+        N'销售报表帮助',
+        N'销售报表用于管理员和财务按订单状态、员工、商品、供应商、批次和日期分析有效销售口径。导出 Excel 时会沿用当前筛选条件。'
+    ),
+    (
+        N'reports.inventory',
+        N'库存报表帮助',
+        N'库存报表用于查看商品、供应商、批次、到期日前等筛选后的库存余额。仓库员可浏览和翻页，管理员与财务可按当前筛选条件导出 Excel。'
+    ),
+    (
+        N'promotions.list',
+        N'促销策略列表帮助',
+        N'促销策略列表展示已配置策略、优惠类型、适用范围、生效时间和状态。管理员和财务可核对策略是否符合商品促销、会员折扣和整单满减的执行顺序。'
+    ),
+    (
+        N'promotions.form',
+        N'促销策略表单帮助',
+        N'促销策略表单用于创建或编辑折扣、满减和买赠规则。请使用有效优惠类型、会员等级、商品范围和时间区间；非法输入不得写入促销策略。'
+    ),
+    (
+        N'system.logs',
+        N'系统日志帮助',
+        N'系统日志用于管理员和财务按日期、操作员和操作类型筛选审计记录，并按当前筛选条件导出日志。备份、恢复、审批和库存动作都应能在这里追踪。'
+    );
+
+BEGIN TRANSACTION;
+
+MERGE dbo.HelpDoc WITH (HOLDLOCK) AS target
+USING @HelpDoc AS source
+    ON target.ModuleFileName = source.ModuleFileName
+WHEN MATCHED THEN
+    UPDATE SET
+        HelpTitle = source.HelpTitle,
+        HelpContent = source.HelpContent
+WHEN NOT MATCHED BY TARGET THEN
+    INSERT (ModuleFileName, HelpTitle, HelpContent)
+    VALUES (source.ModuleFileName, source.HelpTitle, source.HelpContent);
+
+COMMIT TRANSACTION;
+
+DECLARE @SeedCount INT;
+SELECT @SeedCount = COUNT(1) FROM @HelpDoc;
+
+PRINT N'HelpDoc seed completed: ' + CAST(@SeedCount AS NVARCHAR(10)) + N' modules upserted.';

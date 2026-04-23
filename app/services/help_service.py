@@ -7,6 +7,46 @@ from sqlalchemy.orm import Session
 from app.models.enums import StaffRole
 from app.repositories.system_repository import SystemRepository
 
+HELP_MODULE_BY_ENDPOINT: dict[str, str] = {
+    "dashboard": "dashboard",
+    "staff.list_staff": "staff.list",
+    "staff.new_staff": "staff.form",
+    "staff.edit_staff": "staff.form",
+    "staff.create_staff": "staff.form",
+    "staff.update_staff": "staff.form",
+    "suppliers.list_suppliers": "suppliers.list",
+    "suppliers.new_supplier": "suppliers.form",
+    "suppliers.edit_supplier": "suppliers.form",
+    "suppliers.create_supplier": "suppliers.form",
+    "suppliers.update_supplier": "suppliers.form",
+    "products.list_products": "products.list",
+    "products.new_product": "products.form",
+    "products.edit_product": "products.form",
+    "products.create_product": "products.form",
+    "products.update_product": "products.form",
+    "members.list_members": "members.list",
+    "members.new_member": "members.form",
+    "members.edit_member": "members.form",
+    "members.create_member": "members.form",
+    "members.update_member": "members.form",
+    "pos.pos_page": "pos.index",
+    "pos.checkout_result": "pos.checkout_result",
+    "sales.list_sales": "sales.list",
+    "sales.sales_detail": "sales.detail",
+    "inventory.inbound_page": "inventory.inbound",
+    "inventory.scrap_page": "inventory.scrap",
+    "inventory.shelf_page": "inventory.shelf",
+    "reports.alerts": "reports.alerts",
+    "reports.traceability_lookup": "reports.traceability_lookup",
+    "reports.traceability": "reports.traceability",
+    "reports.sales_report": "reports.sales",
+    "reports.inventory_report": "reports.inventory",
+    "promotions.list_promotions": "promotions.list",
+    "promotions.create_promotion": "promotions.form",
+    "promotions.update_promotion": "promotions.form",
+    "system.system_logs": "system.logs",
+}
+
 DEFAULT_HELP: dict[str, dict[str, str]] = {
     "reports": {
         "title": "报表与分析",
@@ -83,31 +123,46 @@ class HelpService:
     def __init__(self, session: Session) -> None:
         self.system = SystemRepository(session)
 
-    def get_help(self, module_name: str, *, role: StaffRole) -> dict[str, str]:
+    @staticmethod
+    def resolve_module_name(endpoint: str | None) -> str | None:
+        if endpoint is None:
+            return None
+        return HELP_MODULE_BY_ENDPOINT.get(endpoint)
+
+    def _missing_help_doc(self, module_name: str) -> dict[str, str]:
+        return {
+            "title": f"HelpDoc 覆盖缺口：{module_name}",
+            "content": (
+                f"SQL Server HelpDoc 表缺少 ModuleFileName={module_name} 的记录。"
+                "请先在真实 SQL Server 环境执行 sql/004_helpdoc_seed.sql，"
+                "或补充该页面对应的 HelpDoc 数据后再完成在线帮助验收。"
+            ),
+        }
+
+    def _role_guidance(self, module_name: str, role: StaffRole) -> str:
+        if module_name in ROLE_GUIDANCE[role]:
+            return ROLE_GUIDANCE[role][module_name]
+
+        category = module_name.split(".", maxsplit=1)[0]
+        if category in ROLE_GUIDANCE[role]:
+            return ROLE_GUIDANCE[role][category]
+
+        return f"{role.label}可查看 {module_name} 页面帮助；请按页面职责完成操作并保留必要证据。"
+
+    def get_help(self, module_name: str, *, role: StaffRole) -> dict[str, object]:
         normalized = module_name.strip().lower()
         document = self.system.get_help_doc(normalized)
-        default = DEFAULT_HELP.get(
-            normalized,
-            {
-                "title": f"{normalized.title()} 帮助",
-                "content": (
-                    "已登录员工可以查看该模块的上下文帮助。"
-                ),
-            },
-        )
-        title = document.help_title if document is not None else default["title"]
-        content = document.help_content if document is not None else default["content"]
-        role_guidance = ROLE_GUIDANCE[role].get(
-            normalized,
-            (
-                f"{role.label}可查看 {normalized} 模块的帮助面板。"
-            ),
-        )
+        fallback = DEFAULT_HELP.get(normalized) or self._missing_help_doc(normalized)
+        has_sql_help_doc = document is not None
+        title = document.help_title if has_sql_help_doc else fallback["title"]
+        content = document.help_content if has_sql_help_doc else fallback["content"]
         return {
             "moduleName": normalized,
             "title": title,
             "content": content,
+            "hasSqlHelpDoc": has_sql_help_doc,
+            "coverageStatus": "covered" if has_sql_help_doc else "missing",
             "role": role.name.lower(),
             "role_label": role.label,
-            "roleGuidance": role_guidance,
+            "roleGuidance": self._role_guidance(normalized, role),
         }

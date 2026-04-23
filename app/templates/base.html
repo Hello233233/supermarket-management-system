@@ -25,6 +25,29 @@
     .workspace-capability {
       padding-left: 1rem;
     }
+
+    .global-help-button {
+      position: fixed;
+      right: 1.5rem;
+      bottom: 1.5rem;
+      z-index: 1040;
+      width: 3.5rem;
+      height: 3.5rem;
+      border-radius: 999px;
+      box-shadow: 0 1rem 2rem rgba(13, 110, 253, 0.22);
+      font-weight: 700;
+    }
+
+    .global-help-button:focus-visible {
+      outline: 0.2rem solid rgba(13, 110, 253, 0.35);
+      outline-offset: 0.2rem;
+    }
+
+    .global-help-module {
+      font-size: 0.75rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
   </style>
   {% block extra_head %}{% endblock %}
 </head>
@@ -109,7 +132,83 @@
     {% block content %}{% endblock %}
   </main>
 
+  {% if g.current_staff and current_help_module %}
+  <button
+    class="btn btn-primary global-help-button"
+    type="button"
+    data-global-help-trigger
+    data-help-module="{{ current_help_module }}"
+    aria-label="打开当前页面帮助"
+  >
+    帮助
+  </button>
+
+  <div
+    class="modal fade"
+    id="global-help-modal"
+    tabindex="-1"
+    aria-labelledby="global-help-title"
+    aria-hidden="true"
+    data-help-url-template="{{ url_for('help.module_help', module_name='__MODULE__') }}"
+  >
+    <div class="modal-dialog modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <div class="text-muted global-help-module" data-global-help-module>{{ current_help_module }}</div>
+            <h2 class="modal-title h5" id="global-help-title">在线帮助</h2>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body" data-global-help-body>
+          <div class="text-muted">点击右下角帮助按钮后，将加载当前页面的 SQL HelpDoc 内容。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  {% if g.current_staff and current_help_module %}
+  <script>
+    (() => {
+      const trigger = document.querySelector("[data-global-help-trigger]");
+      const modalElement = document.getElementById("global-help-modal");
+      if (!trigger || !modalElement || !window.bootstrap) {
+        return;
+      }
+
+      const body = modalElement.querySelector("[data-global-help-body]");
+      const moduleLabel = modalElement.querySelector("[data-global-help-module]");
+      const helpModal = new bootstrap.Modal(modalElement);
+      const urlTemplate = modalElement.dataset.helpUrlTemplate;
+
+      trigger.addEventListener("click", async () => {
+        const moduleName = trigger.dataset.helpModule;
+        moduleLabel.textContent = moduleName;
+        body.innerHTML = '<div class="text-muted">正在加载在线帮助...</div>';
+        helpModal.show();
+
+        try {
+          const response = await fetch(urlTemplate.replace("__MODULE__", encodeURIComponent(moduleName)), {
+            headers: {"Accept": "application/json"}
+          });
+          const payload = await response.json();
+          if (!response.ok) {
+            throw new Error(payload.message || "在线帮助加载失败。");
+          }
+          body.innerHTML = payload.panelHtml;
+        } catch (error) {
+          body.innerHTML = `
+            <div class="alert alert-danger mb-0" role="alert">
+              ${error.message || "在线帮助加载失败，请稍后重试。"}
+            </div>
+          `;
+        }
+      });
+    })();
+  </script>
+  {% endif %}
   {% block extra_scripts %}{% endblock %}
 </body>
 </html>

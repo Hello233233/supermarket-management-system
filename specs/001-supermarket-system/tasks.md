@@ -639,26 +639,56 @@ T045 Role-sensitive help delivery
 
 **Purpose**: 按 `docs/计算机软件综合实验-基本要求.txt` 收口课程硬性模块，优先保证在线帮助、输入模块校验和输出报表模块；同时落地管理员数据库 `.bak` 导出/导入能力，其中恢复必须以维护模式执行。Phase 8 保持为报表与日志跟进，本阶段使用 `T070-T077`。
 
-- [ ] T070 [US4] Create full-page HelpDoc coverage inventory in `specs/001-supermarket-system/tasks.md` and `specs/001-supermarket-system/spec.md`
+- [X] T070 [US4] Create full-page HelpDoc coverage inventory in `specs/001-supermarket-system/tasks.md` and `specs/001-supermarket-system/spec.md`
   模块: `US4 / HelpDoc Coverage Inventory`
   输入依赖: `T045`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
   输出产物: 全部已登录可访问页面的 `moduleName` 与 `HelpDoc.ModuleFileName` 覆盖清单，并按 endpoint、template、角色、页面标题记录页面来源
   前端支持: 清单必须按真实前端页面列出，而不是只列模块名；每项至少包含 endpoint、template、可访问角色、页面标题、`moduleName`、是否在导航或工作台可达。
   验收标准: 覆盖 dashboard、staff/list/form、suppliers/list/form、products/list/form、members/list/form、pos/index/checkout_result、sales/list/detail、inventory/inbound/scrap/shelf、reports/alerts/traceability_lookup/traceability/sales/inventory、promotions/list/form、system/logs 等全部已登录页面；不允许只覆盖 `dashboard`、`promotions`、`reports`、`system` 等示例页面；登录页可排除但必须说明边界。
+  完成记录: 2026-04-23 已在 `specs/001-supermarket-system/spec.md` 的 `HelpDoc Full-Page Coverage Inventory` 小节和本任务下方固化逐页覆盖清单；登录页为未登录公共页，JSON API、导出下载接口、写接口和错误页不作为独立在线帮助页面验收对象。
 
-- [ ] T071 [US4] Create HelpDoc SQL seed script in `sql/004_helpdoc_seed.sql`
+  | Endpoint / Path | Template | Roles | Page Title | moduleName / ModuleFileName | Navigation / Workbench Reachability |
+  |-----------------|----------|-------|------------|-----------------------------|-------------------------------------|
+  | `GET /dashboard` (`dashboard`) | `dashboard.html` | 管理员、收银员、仓库员、财务 | 工作台 | `dashboard` | 导航品牌与登录后默认入口可达，工作台自身可达。 |
+  | `GET /staff` (`staff.list_staff`) | `staff/list.html` | 管理员 | 员工管理 | `staff.list` | 管理员导航与工作台“员工管理”入口可达。 |
+  | `GET /staff/new`, `GET /staff/{staffId}/edit` (`staff.new_staff`, `staff.edit_staff`) | `staff/form.html` | 管理员 | 新增员工 / 编辑员工 | `staff.form` | 从员工管理列表的“新增员工”和“编辑”按钮可达。 |
+  | `GET /suppliers` (`suppliers.list_suppliers`) | `suppliers/list.html` | 管理员、仓库员、财务 | 供应商管理 | `suppliers.list` | 基础资料导航与各角色工作台入口可达。 |
+  | `GET /suppliers/new`, `GET /suppliers/{supplierId}/edit` (`suppliers.new_supplier`, `suppliers.edit_supplier`) | `suppliers/form.html` | 管理员 | 新增供应商 / 编辑供应商 | `suppliers.form` | 从供应商管理列表的新增和编辑入口可达。 |
+  | `GET /products` (`products.list_products`) | `products/list.html` | 管理员、仓库员 | 商品与批次 | `products.list` | 库存作业导航与工作台“商品与批次”入口可达。 |
+  | `GET /products/new`, `GET /products/{productId}/edit` (`products.new_product`, `products.edit_product`) | `products/form.html` | 管理员、仓库员 | 新增商品 / 编辑商品 | `products.form` | 从商品与批次列表的新增和编辑入口可达。 |
+  | `GET /members` (`members.list_members`) | `members/list.html` | 管理员、收银员 | 会员管理 | `members.list` | 收银业务导航与工作台“会员管理”入口可达。 |
+  | `GET /members/new`, `GET /members/{memberId}/edit` (`members.new_member`, `members.edit_member`) | `members/form.html` | 管理员、收银员 | 新增会员 / 编辑会员 | `members.form` | 从会员管理列表的新增和编辑入口可达。 |
+  | `GET /pos` (`pos.pos_page`) | `pos/index.html` | 管理员、收银员 | 收银台 | `pos.index` | 收银业务导航与工作台“收银台”入口可达。 |
+  | `GET /pos/checkout-result/{orderId}` (`pos.checkout_result`) | `pos/checkout_result.html` | 管理员、收银员 | 小票摘要 | `pos.checkout_result` | 从收银台完成结账后的结果跳转可达，不在主导航直接展示。 |
+  | `GET /sales` (`sales.list_sales`) | `sales/list.html` | 管理员、收银员、财务 | 销售订单 | `sales.list` | 收银业务导航与工作台“销售订单”入口可达。 |
+  | `GET /sales/{orderId}` (`sales.sales_detail`) | `sales/detail.html` | 管理员、收银员、财务 | 订单详情 | `sales.detail` | 从销售订单列表的详情入口可达。 |
+  | `GET /inventory/inbound` (`inventory.inbound_page`) | `inventory/inbound.html` | 管理员、仓库员 | 入库登记 | `inventory.inbound` | 库存作业导航与工作台“入库登记”入口可达。 |
+  | `GET /inventory/scrap` (`inventory.scrap_page`) | `inventory/scrap.html` | 管理员、仓库员 | 库存报废 | `inventory.scrap` | 库存作业导航与工作台“库存报废”入口可达。 |
+  | `GET /shelf` (`inventory.shelf_page`) | `inventory/shelf.html` | 管理员、仓库员 | 货架管理 | `inventory.shelf` | 库存作业导航与工作台“货架管理”入口可达。 |
+  | `GET /alerts` (`reports.alerts`) | `reports/alerts.html` | 管理员、仓库员 | 库存预警 | `reports.alerts` | 库存作业导航与工作台“库存预警”入口可达。 |
+  | `GET /traceability` (`reports.traceability_lookup`) | `reports/traceability_lookup.html` | 管理员、仓库员、财务 | 批次追溯查询 | `reports.traceability_lookup` | 库存作业导航与工作台“批次追溯”入口可达。 |
+  | `GET /traceability/{batchId}` (`reports.traceability`) | `reports/traceability.html` | 管理员、仓库员、财务 | 批次追溯 | `reports.traceability` | 从批次追溯查询表单和库存预警批次链接可达。 |
+  | `GET /reports/sales` (`reports.sales_report`) | `reports/sales.html` | 管理员、财务 | 销售报表 | `reports.sales` | 财务分析导航与工作台“销售报表”入口可达。 |
+  | `GET /reports/inventory` (`reports.inventory_report`) | `reports/inventory.html` | 管理员、仓库员、财务 | 库存报表 | `reports.inventory` | 库存作业导航与工作台“库存报表”入口可达。 |
+  | `GET /promotions` (`promotions.list_promotions`) | `promotions/list.html` | 管理员、财务 | 促销策略 | `promotions.list` | 财务分析导航与工作台“促销策略”入口可达。 |
+  | `GET /promotions` embedded form (`promotions.create_promotion` UI region) | `promotions/form.html` included by `promotions/list.html` | 管理员、财务 | 新增促销策略 / 编辑促销策略区 | `promotions.form` | 嵌入促销策略页，随 `/promotions` 页面可达；后续独立编辑入口继续复用该 `moduleName`。 |
+  | `GET /system/logs` (`system.system_logs`) | `system/logs.html` | 管理员、财务 | 系统日志 | `system.logs` | 财务分析导航与工作台“系统日志”入口可达。 |
+
+- [X] T071 [US4] Create HelpDoc SQL seed script in `sql/004_helpdoc_seed.sql`
   模块: `US4 / HelpDoc SQL Seed`
   输入依赖: `T070`, `sql/001_core_schema.sql`, `specs/001-supermarket-system/spec.md`
   输出产物: 可直接复制到 SSMS 执行的 HelpDoc 初始化脚本，并覆盖 T070 清单中每个前端页面的 `moduleName`
   前端支持: SQL seed 中的 `HelpDoc.ModuleFileName` 必须逐项匹配 T070 清单的 `moduleName`，因为全局帮助按钮会按该 key 请求 `/api/help/{moduleName}`；不得只 seed 少量示例模块。
   验收标准: 脚本向 `HelpDoc(ModuleFileName, HelpTitle, HelpContent)` 写入 T070 清单中的全部页面帮助内容；重复执行不产生重复数据；帮助内容来自 SQL Server，而不是仅依赖代码默认文案；任一已登录页面的 `moduleName` 都能在 SQL seed 中找到对应记录。
+  完成记录: 2026-04-23 已新增 `sql/004_helpdoc_seed.sql`，使用 T070 清单中的全部 24 个 `moduleName` 执行幂等 upsert，重复执行只更新标题和正文，不产生重复 `HelpDoc` 数据。
 
-- [ ] T072 [US4] Add global help button and modal in `app/templates/base.html`, `app/blueprints/help/routes.py`, `app/services/help_service.py`
+- [X] T072 [US4] Add global help button and modal in `app/templates/base.html`, `app/blueprints/help/routes.py`, `app/services/help_service.py`
   模块: `US4 / Global Help Entry`
   输入依赖: `T045`, `T070`, `T071`, `specs/001-supermarket-system/contracts/http-interface.md`
   输出产物: 所有已登录页面统一右下角圆形帮助按钮、帮助弹窗、当前页面 `moduleName` 映射和缺失 HelpDoc 数据提示
   前端支持: `base.html` 必须为所有已登录页面提供统一帮助按钮和弹窗容器；每个渲染页面必须能得到当前 `moduleName`；点击后请求 `/api/help/{moduleName}` 并展示 SQL `HelpDoc` 的标题和正文。
   验收标准: 每个已登录页面都能看到帮助按钮；点击后调用 `/api/help/{moduleName}`；弹窗展示 SQL `HelpDoc` 中的 `HelpTitle` 与 `HelpContent`；缺少 SQL HelpDoc 数据时应暴露为覆盖缺口，不能静默用默认文案冒充通过。
+  完成记录: 2026-04-23 已在 `app/services/help_service.py` 固化 endpoint 到 `moduleName` 的映射；`app/blueprints/help/routes.py` 为所有已登录页面注入当前帮助 key；`app/templates/base.html` 提供统一右下角帮助按钮和弹窗，点击后请求 `/api/help/{moduleName}`；缺失 SQL `HelpDoc` 时 API 与弹窗均显示覆盖缺口状态。
 
 - [ ] T073 [US4] Close promotion input validation gaps in `app/services/promotion_admin_service.py`, `app/blueprints/promotions/routes.py`, `app/templates/promotions/form.html`, `tests/contract/test_reporting_system_contract.py`
   模块: `US4 / Promotion Input Validation`
@@ -674,12 +704,13 @@ T045 Role-sensitive help delivery
   前端支持: 审计必须检查管理员导航或工作台是否能进入数据库维护区域；页面是否存在 `.bak` 备份按钮、`.bak` 恢复入口、强确认控件和维护模式提示位；财务和非管理员是否不可见这些入口。
   验收标准: 明确当前是否已有管理员可见的备份/恢复页面入口；数据库导出/导入只指 SQL Server `.bak`，不处理 `.mdf` 或 `.ldf`；若缺少管理员页面入口、真实 `.bak` 备份能力、真实 `.bak` 恢复能力或维护模式防护，必须由 T076/T077 收口；差距清单逐项写明需要修改的 route、template、service 和测试。
 
-- [ ] T075 [US4] Add HelpDoc coverage review checkpoint in `docs/verification-checklist.md` or `specs/001-supermarket-system/quickstart.md`
+- [X] T075 [US4] Add HelpDoc coverage review checkpoint in `docs/verification-checklist.md` or `specs/001-supermarket-system/quickstart.md`
   模块: `US4 / HelpDoc Acceptance Checkpoint`
   输入依赖: `T070`, `T071`, `T072`
   输出产物: 全页面在线帮助人工验收断点，并按页面记录按钮、弹窗、`moduleName` 和 SQL 数据覆盖状态
   前端支持: 人工验收表必须逐页记录页面是否有帮助按钮、点击是否打开弹窗、弹窗是否使用当前页面 `moduleName`、SQL `HelpDoc` 是否有对应数据、不同角色说明是否可区分。
   验收标准: 标记在线帮助完成前必须逐页确认“有 SQL HelpDoc 数据、有页面按钮、有弹窗、有当前页面对应内容”；任一已登录页面缺失不得通过课程在线帮助验收；登录页排除时必须在验收文档中说明。
+  完成记录: 2026-04-23 已在 `docs/verification-checklist.md` 增加“全页面在线帮助专项验收”表，逐页记录按钮、弹窗、当前 `moduleName`、SQL HelpDoc 数据和角色说明差异；明确登录页为未登录公共页面并排除。
 
 - [ ] T076 [US4] Implement admin SQL Server BAK backup page and contract in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`, `tests/contract/test_reporting_system_contract.py`
   模块: `US4 / Admin BAK Backup`

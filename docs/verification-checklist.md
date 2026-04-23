@@ -73,6 +73,37 @@
 | 数据库恢复 | 管理员可在维护模式下执行真实 `.bak` 恢复，恢复前自动安全备份且恢复期间拒绝新业务 | `tests/integration/test_reporting_system_flow.py` | 恢复演练记录、维护模式截图、日志截图 |  |  |
 | 在线帮助 | 同一路由可按角色显示差异化帮助 | `tests/contract/test_reporting_system_contract.py` | 帮助面板截图 |  |  |
 
+### 全页面在线帮助专项验收
+
+登录页是未登录公共页面，本轮在线帮助验收明确排除。下表只覆盖已登录可访问页面；验收前必须先在真实 SQL Server 业务库执行 `sql/004_helpdoc_seed.sql`，并确认每个 `moduleName` 都能在 `HelpDoc.ModuleFileName` 中查到。任一页面缺少帮助按钮、弹窗、当前页面 `moduleName`、SQL HelpDoc 数据或角色说明差异时，本项不得通过。
+
+| 页面 | moduleName | 访问角色 | 帮助按钮 | 弹窗打开 | 使用当前 moduleName | SQL HelpDoc 数据 | 角色说明可区分 | 人工证据 | 结果 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 工作台 | `dashboard` | 管理员、收银员、仓库员、财务 |  |  |  |  |  |  |  |  |
+| 员工管理列表 | `staff.list` | 管理员 |  |  |  |  |  |  |  |  |
+| 员工新增/编辑表单 | `staff.form` | 管理员 |  |  |  |  |  |  |  |  |
+| 供应商管理列表 | `suppliers.list` | 管理员、仓库员、财务 |  |  |  |  |  |  |  |  |
+| 供应商新增/编辑表单 | `suppliers.form` | 管理员 |  |  |  |  |  |  |  |  |
+| 商品与批次列表 | `products.list` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
+| 商品新增/编辑表单 | `products.form` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
+| 会员管理列表 | `members.list` | 管理员、收银员 |  |  |  |  |  |  |  |  |
+| 会员新增/编辑表单 | `members.form` | 管理员、收银员 |  |  |  |  |  |  |  |  |
+| 收银台 | `pos.index` | 管理员、收银员 |  |  |  |  |  |  |  |  |
+| 小票摘要 | `pos.checkout_result` | 管理员、收银员 |  |  |  |  |  |  |  |  |
+| 销售订单列表 | `sales.list` | 管理员、收银员、财务 |  |  |  |  |  |  |  |  |
+| 销售订单详情 | `sales.detail` | 管理员、收银员、财务 |  |  |  |  |  |  |  |  |
+| 入库登记 | `inventory.inbound` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
+| 库存报废 | `inventory.scrap` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
+| 货架管理 | `inventory.shelf` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
+| 库存预警 | `reports.alerts` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
+| 批次追溯查询 | `reports.traceability_lookup` | 管理员、仓库员、财务 |  |  |  |  |  |  |  |  |
+| 批次追溯详情 | `reports.traceability` | 管理员、仓库员、财务 |  |  |  |  |  |  |  |  |
+| 销售报表 | `reports.sales` | 管理员、财务 |  |  |  |  |  |  |  |  |
+| 库存报表 | `reports.inventory` | 管理员、仓库员、财务 |  |  |  |  |  |  |  |  |
+| 促销策略列表 | `promotions.list` | 管理员、财务 |  |  |  |  |  |  |  |  |
+| 促销策略表单区 | `promotions.form` | 管理员、财务 |  |  |  |  |  |  |  |  |
+| 系统日志 | `system.logs` | 管理员、财务 |  |  |  |  |  |  |  |  |
+
 ## 六、Phase 7 收尾项
 
 | 项目 | 目标 | 自动化证据 | 人工证据 | 结果 | 备注 |

@@ -375,6 +375,37 @@
 - **CAR-010**: 管理员数据库恢复能力 MUST 通过 Web 管理界面导入 SQL Server `.bak` 文件或选择服务器可访问的 `.bak` 路径执行真实恢复；恢复不得被“读取 manifest 并登记日志”混同为真实恢复。
 - **CAR-011**: `.bak` 恢复 MUST 以维护模式执行：恢复前阻止新业务、自动生成当前库安全备份、处理活动连接、执行真实 SQL Server 恢复、记录成功或失败日志，并在恢复后重新连接数据库或提示管理员重启应用。
 
+### HelpDoc Full-Page Coverage Inventory
+
+本清单固定在线帮助的页面覆盖边界。`moduleName` 必须与 `HelpDoc.ModuleFileName` 完全一致，统一使用小写点分命名；全局帮助按钮后续按当前页面的 `moduleName` 请求 `/api/help/{moduleName}`。登录页属于未登录公共页面，当前排除；JSON API、导出下载接口、POST/PATCH/DELETE 写接口和错误页不作为独立在线帮助页面验收对象。
+
+| Endpoint / Path | Template | Roles | Page Title | moduleName / ModuleFileName | Navigation / Workbench Reachability |
+|-----------------|----------|-------|------------|-----------------------------|-------------------------------------|
+| `GET /dashboard` (`dashboard`) | `dashboard.html` | 管理员、收银员、仓库员、财务 | 工作台 | `dashboard` | 导航品牌与登录后默认入口可达，工作台自身可达。 |
+| `GET /staff` (`staff.list_staff`) | `staff/list.html` | 管理员 | 员工管理 | `staff.list` | 管理员导航与工作台“员工管理”入口可达。 |
+| `GET /staff/new`, `GET /staff/{staffId}/edit` (`staff.new_staff`, `staff.edit_staff`) | `staff/form.html` | 管理员 | 新增员工 / 编辑员工 | `staff.form` | 从员工管理列表的“新增员工”和“编辑”按钮可达。 |
+| `GET /suppliers` (`suppliers.list_suppliers`) | `suppliers/list.html` | 管理员、仓库员、财务 | 供应商管理 | `suppliers.list` | 基础资料导航与各角色工作台入口可达。 |
+| `GET /suppliers/new`, `GET /suppliers/{supplierId}/edit` (`suppliers.new_supplier`, `suppliers.edit_supplier`) | `suppliers/form.html` | 管理员 | 新增供应商 / 编辑供应商 | `suppliers.form` | 从供应商管理列表的新增和编辑入口可达。 |
+| `GET /products` (`products.list_products`) | `products/list.html` | 管理员、仓库员 | 商品与批次 | `products.list` | 库存作业导航与工作台“商品与批次”入口可达。 |
+| `GET /products/new`, `GET /products/{productId}/edit` (`products.new_product`, `products.edit_product`) | `products/form.html` | 管理员、仓库员 | 新增商品 / 编辑商品 | `products.form` | 从商品与批次列表的新增和编辑入口可达。 |
+| `GET /members` (`members.list_members`) | `members/list.html` | 管理员、收银员 | 会员管理 | `members.list` | 收银业务导航与工作台“会员管理”入口可达。 |
+| `GET /members/new`, `GET /members/{memberId}/edit` (`members.new_member`, `members.edit_member`) | `members/form.html` | 管理员、收银员 | 新增会员 / 编辑会员 | `members.form` | 从会员管理列表的新增和编辑入口可达。 |
+| `GET /pos` (`pos.pos_page`) | `pos/index.html` | 管理员、收银员 | 收银台 | `pos.index` | 收银业务导航与工作台“收银台”入口可达。 |
+| `GET /pos/checkout-result/{orderId}` (`pos.checkout_result`) | `pos/checkout_result.html` | 管理员、收银员 | 小票摘要 | `pos.checkout_result` | 从收银台完成结账后的结果跳转可达，不在主导航直接展示。 |
+| `GET /sales` (`sales.list_sales`) | `sales/list.html` | 管理员、收银员、财务 | 销售订单 | `sales.list` | 收银业务导航与工作台“销售订单”入口可达。 |
+| `GET /sales/{orderId}` (`sales.sales_detail`) | `sales/detail.html` | 管理员、收银员、财务 | 订单详情 | `sales.detail` | 从销售订单列表的详情入口可达。 |
+| `GET /inventory/inbound` (`inventory.inbound_page`) | `inventory/inbound.html` | 管理员、仓库员 | 入库登记 | `inventory.inbound` | 库存作业导航与工作台“入库登记”入口可达。 |
+| `GET /inventory/scrap` (`inventory.scrap_page`) | `inventory/scrap.html` | 管理员、仓库员 | 库存报废 | `inventory.scrap` | 库存作业导航与工作台“库存报废”入口可达。 |
+| `GET /shelf` (`inventory.shelf_page`) | `inventory/shelf.html` | 管理员、仓库员 | 货架管理 | `inventory.shelf` | 库存作业导航与工作台“货架管理”入口可达。 |
+| `GET /alerts` (`reports.alerts`) | `reports/alerts.html` | 管理员、仓库员 | 库存预警 | `reports.alerts` | 库存作业导航与工作台“库存预警”入口可达。 |
+| `GET /traceability` (`reports.traceability_lookup`) | `reports/traceability_lookup.html` | 管理员、仓库员、财务 | 批次追溯查询 | `reports.traceability_lookup` | 库存作业导航与工作台“批次追溯”入口可达。 |
+| `GET /traceability/{batchId}` (`reports.traceability`) | `reports/traceability.html` | 管理员、仓库员、财务 | 批次追溯 | `reports.traceability` | 从批次追溯查询表单和库存预警批次链接可达。 |
+| `GET /reports/sales` (`reports.sales_report`) | `reports/sales.html` | 管理员、财务 | 销售报表 | `reports.sales` | 财务分析导航与工作台“销售报表”入口可达。 |
+| `GET /reports/inventory` (`reports.inventory_report`) | `reports/inventory.html` | 管理员、仓库员、财务 | 库存报表 | `reports.inventory` | 库存作业导航与工作台“库存报表”入口可达。 |
+| `GET /promotions` (`promotions.list_promotions`) | `promotions/list.html` | 管理员、财务 | 促销策略 | `promotions.list` | 财务分析导航与工作台“促销策略”入口可达。 |
+| `GET /promotions` embedded form (`promotions.create_promotion` UI region) | `promotions/form.html` included by `promotions/list.html` | 管理员、财务 | 新增促销策略 / 编辑促销策略区 | `promotions.form` | 嵌入促销策略页，随 `/promotions` 页面可达；后续独立编辑入口继续复用该 `moduleName`。 |
+| `GET /system/logs` (`system.system_logs`) | `system/logs.html` | 管理员、财务 | 系统日志 | `system.logs` | 财务分析导航与工作台“系统日志”入口可达。 |
+
 ### Alert Product Export Decision
 
 - **Decision**: 本轮仅完成规格决策，不实现预警商品导出；当前 `/alerts` 页面不放置导出按钮，避免用户误以为该能力已交付。
