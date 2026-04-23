@@ -22,7 +22,7 @@ def _payload() -> dict[str, object]:
 @inventory_bp.get("/inventory/inbound")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def inbound_page():
-    products = ProductService(get_session()).list_products()
+    products = ProductService(get_session()).list_products().items
     return render_template("inventory/inbound.html", page_title="入库登记", products=products)
 
 
@@ -46,6 +46,12 @@ def revert_inbound(record_id: str):
     return jsonify(payload)
 
 
+@inventory_bp.get("/inventory/scrap")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def scrap_page():
+    return render_template("inventory/scrap.html", page_title="库存报废")
+
+
 @inventory_bp.post("/inventory/scrap")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def scrap_inventory():
@@ -56,7 +62,7 @@ def scrap_inventory():
 @inventory_bp.get("/shelf")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def shelf_page():
-    products = ProductService(get_session()).list_products()
+    products = ProductService(get_session()).list_products().items
     return render_template("inventory/shelf.html", page_title="货架管理", products=products)
 
 

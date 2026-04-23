@@ -5,6 +5,38 @@
   <div class="card-body p-4">
     <h1 class="h4 mb-2">货架管理</h1>
     <p class="text-muted mb-4">在仓库与货架位置之间流转库存，并保持每个批次仅有一个有效货架位置。</p>
+    <form class="border rounded p-3 mb-4" method="post" action="{{ url_for('inventory.putaway') }}">
+      <h2 class="h6 mb-3">上架</h2>
+      <div class="row g-3 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label" for="putaway_batch_id">批次号</label>
+          <input class="form-control" id="putaway_batch_id" name="batch_id" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="putaway_quantity">数量</label>
+          <input class="form-control" id="putaway_quantity" name="quantity" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="putaway_location">货架位置</label>
+          <input class="form-control" id="putaway_location" name="location" required>
+        </div>
+      </div>
+      <button class="btn btn-primary mt-3" type="submit">确认上架</button>
+    </form>
+    <form class="border rounded p-3 mb-4" method="post" action="{{ url_for('inventory.transfer') }}">
+      <h2 class="h6 mb-3">货架转移</h2>
+      <div class="row g-3 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label" for="transfer_batch_id">批次号</label>
+          <input class="form-control" id="transfer_batch_id" name="batch_id" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="transfer_location">新货架位置</label>
+          <input class="form-control" id="transfer_location" name="location" required>
+        </div>
+      </div>
+      <button class="btn btn-primary mt-3" type="submit">确认转移</button>
+    </form>
     <form class="border rounded p-3 mb-4" method="post" action="{{ url_for('inventory.remove_from_shelf') }}">
       <h2 class="h6 mb-3">下架处理</h2>
       <div class="row g-3 align-items-end">

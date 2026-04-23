@@ -198,6 +198,19 @@ NAVIGATION_SPEC = (
                     "inventory.inbound_page",
                     "inventory.create_inbound",
                     "inventory.revert_inbound",
+                },
+            },
+            {
+                "label": "库存报废",
+                "endpoint": "inventory.scrap_page",
+                "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE),
+                "description": "登记仓库或货架库存的报废原因，并扣减对应批次库存。",
+                "role_hints": {
+                    StaffRole.ADMIN: "核查并记录需要报废处理的异常库存。",
+                    StaffRole.WAREHOUSE: "按批次、位置和数量登记库存报废。",
+                },
+                "related_endpoints": {
+                    "inventory.scrap_page",
                     "inventory.scrap_inventory",
                 },
             },

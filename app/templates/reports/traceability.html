@@ -43,17 +43,54 @@
 <div class="card shadow-sm">
   <div class="card-body">
     <h2 class="h5 mb-3">生命周期活动</h2>
-    <ul class="list-group list-group-flush">
-      {% for item in activities %}
-      <li class="list-group-item">
-        <div class="fw-semibold">{{ item.operationType }}</div>
-        <div class="small text-muted">{{ item.timestamp }}</div>
-        <div>{{ item.message }}</div>
-      </li>
-      {% else %}
-      <li class="list-group-item text-muted">当前还没有可展示的生命周期记录。</li>
-      {% endfor %}
-    </ul>
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead>
+          <tr>
+            <th>生命周期</th>
+            <th>时间</th>
+            <th>数量</th>
+            <th>来源</th>
+            <th>目标状态</th>
+            <th>操作人</th>
+            <th>说明</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in activities %}
+          <tr>
+            <td>
+              <span class="badge text-bg-primary">{{ item.lifecycleLabel or item.operationType }}</span>
+              <div class="small text-muted mt-1">{{ item.operationType }}</div>
+            </td>
+            <td class="small text-nowrap">{{ item.timestamp }}</td>
+            <td>{{ item.quantity or "-" }}</td>
+            <td>{{ item.source or "-" }}</td>
+            <td>{{ item.targetStatus or "-" }}</td>
+            <td>{{ item.actorId or "-" }}</td>
+            <td>
+              <div>{{ item.message }}</div>
+              {% if item.metadata %}
+              <details class="small text-muted mt-2">
+                <summary>元数据</summary>
+                <dl class="row mb-0 mt-2">
+                  {% for key, value in item.metadata.items() %}
+                  <dt class="col-sm-4">{{ key }}</dt>
+                  <dd class="col-sm-8">{{ value }}</dd>
+                  {% endfor %}
+                </dl>
+              </details>
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td class="text-muted" colspan="7">当前还没有可展示的生命周期记录。</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 </div>
 {% endblock %}

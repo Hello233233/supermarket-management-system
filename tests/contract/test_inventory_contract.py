@@ -4,6 +4,8 @@ import json
 from datetime import date, timedelta
 from decimal import Decimal
 
+from flask import template_rendered
+
 from app.models.enums import BusinessStatus, ProductStatus, StaffRole
 from app.models.product import Product
 from app.models.product_batch import ProductBatch
@@ -18,6 +20,97 @@ def _login(client, *, account: str, password: str = "password123") -> None:
         json={"account": account, "password": password},
     )
     assert response.status_code == 200
+
+
+def _get_with_rendered_context(app, client, path: str):
+    rendered_templates = []
+
+    def record_template(sender, template, context, **extra) -> None:
+        rendered_templates.append((template.name, dict(context)))
+
+    template_rendered.connect(record_template, app)
+    try:
+        response = client.get(path)
+    finally:
+        template_rendered.disconnect(record_template, app)
+
+    contexts = {template_name: context for template_name, context in rendered_templates}
+    return response, contexts
+
+
+def test_inventory_pages_pass_product_items_to_templates(app, client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+
+    _login(client, account="warehouse")
+
+    inbound, inbound_contexts = _get_with_rendered_context(app, client, "/inventory/inbound")
+    shelf, shelf_contexts = _get_with_rendered_context(app, client, "/shelf")
+    scrap = client.get("/inventory/scrap")
+
+    assert inbound.status_code == 200
+    assert shelf.status_code == 200
+    assert scrap.status_code == 200
+    assert b'action="/inventory/scrap"' in scrap.data
+    shelf_html = shelf.get_data(as_text=True)
+    assert 'action="/shelf/putaway"' in shelf_html
+    assert 'id="putaway_batch_id" name="batch_id"' in shelf_html
+    assert 'id="putaway_quantity" name="quantity"' in shelf_html
+    assert 'id="putaway_location" name="location"' in shelf_html
+    assert "确认上架" in shelf_html
+    assert 'action="/shelf/transfer"' in shelf_html
+    assert 'id="transfer_batch_id" name="batch_id"' in shelf_html
+    assert 'id="transfer_location" name="location"' in shelf_html
+    assert "确认转移" in shelf_html
+    assert '<option value="warehouse">转回仓库</option>' in shelf_html
+    assert '<option value="unavailable">暂存不可售</option>' in shelf_html
+
+    for contexts, template_name in (
+        (inbound_contexts, "inventory/inbound.html"),
+        (shelf_contexts, "inventory/shelf.html"),
+    ):
+        products = contexts[template_name]["products"]
+        assert isinstance(products, list)
+        assert [product.product_id for product in products] == ["PRD1"]
+
+
+def test_inventory_scrap_entry_is_visible_to_inventory_roles(app, client, db_session) -> None:
+    seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_staff(db_session, staff_id="C001", account="cashier", role=StaffRole.CASHIER.value)
+
+    for account in ("admin", "warehouse"):
+        client.post("/logout")
+        _login(client, account=account)
+
+        dashboard, contexts = _get_with_rendered_context(app, client, "/dashboard")
+        assert dashboard.status_code == 200
+
+        dashboard_context = contexts["dashboard.html"]
+        navigation_items = [
+            item
+            for section in dashboard_context["navigation_sections"]
+            for item in section["items"]
+        ]
+        dashboard_items = [
+            item
+            for section in dashboard_context["dashboard_sections"]
+            for item in section["items"]
+        ]
+
+        assert any(
+            item["label"] == "库存报废" and item["href"] == "/inventory/scrap"
+            for item in navigation_items
+        )
+        assert any(
+            item["label"] == "库存报废" and item["href"] == "/inventory/scrap"
+            for item in dashboard_items
+        )
+
+    client.post("/logout")
+    _login(client, account="cashier")
+    forbidden = client.get("/inventory/scrap")
+    assert forbidden.status_code == 403
 
 
 def test_suppliers_endpoint_enforces_roles_and_returns_shape(client, db_session) -> None:

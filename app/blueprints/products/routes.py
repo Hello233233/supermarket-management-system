@@ -6,6 +6,7 @@ from flask import Blueprint, flash, g, jsonify, redirect, render_template, reque
 
 from app.models.enums import ProductStatus, StaffRole
 from app.policies.rbac import roles_required
+from app.repositories.supplier_repository import SupplierRepository
 from app.services.product_service import ProductService
 from app.utils.db import get_session
 
@@ -46,6 +47,27 @@ def _product_to_dict(product) -> dict[str, object]:
     }
 
 
+def _supplier_form_options(session, product=None):
+    repository = SupplierRepository(session)
+    suppliers, _total = repository.list_filtered(
+        keywords=(),
+        active_only=True,
+        page=1,
+        page_size=1000,
+    )
+    if product is None:
+        return suppliers, False
+
+    current_supplier = repository.get_by_id(product.supplier_id)
+    current_supplier_disabled = False
+    if current_supplier is not None and all(
+        supplier.supplier_id != current_supplier.supplier_id for supplier in suppliers
+    ):
+        suppliers.append(current_supplier)
+        current_supplier_disabled = True
+    return suppliers, current_supplier_disabled
+
+
 @products_bp.get("")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def list_products():
@@ -78,14 +100,30 @@ def list_products():
 @products_bp.get("/new")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def new_product():
-    return render_template("products/form.html", page_title="新增商品", product=None)
+    session = get_session()
+    suppliers, current_supplier_disabled = _supplier_form_options(session)
+    return render_template(
+        "products/form.html",
+        page_title="新增商品",
+        product=None,
+        suppliers=suppliers,
+        current_supplier_disabled=current_supplier_disabled,
+    )
 
 
 @products_bp.get("/<product_id>/edit")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def edit_product(product_id: str):
-    product = ProductService(get_session()).get_product(product_id)
-    return render_template("products/form.html", page_title="编辑商品", product=product)
+    session = get_session()
+    product = ProductService(session).get_product(product_id)
+    suppliers, current_supplier_disabled = _supplier_form_options(session, product)
+    return render_template(
+        "products/form.html",
+        page_title="编辑商品",
+        product=product,
+        suppliers=suppliers,
+        current_supplier_disabled=current_supplier_disabled,
+    )
 
 
 @products_bp.post("")
