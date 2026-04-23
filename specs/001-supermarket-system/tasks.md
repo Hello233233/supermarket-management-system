@@ -599,32 +599,37 @@ T045 Role-sensitive help delivery
 - [ ] T065 [US4] Add system log export contract and tests in `tests/contract/test_reporting_system_contract.py`
   模块: `US4 / System Logs Export Contract`
   输入依赖: `T038`, `T044`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
-  输出产物: `/system/logs/export` 权限、筛选参数和文件响应契约测试
-  验收标准: 管理员和财务可按日期、操作员、操作类型导出日志；未授权角色被拒绝；导出响应包含可下载文件并覆盖操作时间、操作人、操作类型、内容和结构化元数据。
+  输出产物: `/system/logs/export` 权限、筛选参数、文件响应契约测试，以及日志页面导出入口的 HTML 可见性断言
+  前端支持: `/system/logs` 页面必须让管理员和财务看到日志筛选表单与“导出日志”入口；导出链接必须携带当前日期、操作员、操作类型筛选条件；未授权角色不得看到或调用导出能力。
+  验收标准: 管理员和财务可按日期、操作员、操作类型导出日志；未授权角色被拒绝；导出响应包含可下载文件并覆盖操作时间、操作人、操作类型、内容和结构化元数据；契约测试断言日志页面 HTML 中存在筛选控件、导出入口和当前筛选参数。
 
 - [ ] T066 [US4] Implement system log export service, route, and page download entry in `app/services/system_service.py`, `app/blueprints/system/routes.py`, `app/templates/system/logs.html`
   模块: `US4 / System Logs Export`
   输入依赖: `T065`
-  输出产物: 系统日志导出服务、`/system/logs/export` 路由和日志页面下载入口
-  验收标准: 导出结果使用与 `/system/logs` 当前筛选一致的日期、操作员、操作类型口径；页面提供明确下载入口；导出不改变日志数据。
+  输出产物: 系统日志导出服务、`/system/logs/export` 路由、日志页面筛选表单和按当前筛选条件下载的页面入口
+  前端支持: `app/templates/system/logs.html` 必须提供日期范围、操作员、操作类型筛选表单；筛选提交后分页链接和导出按钮都必须保留筛选参数；管理员和财务可见导出入口，其他角色不可见且不可访问。
+  验收标准: 导出结果使用与 `/system/logs` 当前筛选一致的日期、操作员、操作类型口径；页面提供明确下载入口；导出不改变日志数据；分页、筛选和导出在页面上使用同一组 query 参数。
 
 - [ ] T067 [US4] Complete inventory report filters, pagination, and export entry in `app/services/report_service.py`, `app/blueprints/reports/routes.py`, `app/templates/reports/inventory.html`
   模块: `US4 / Inventory Report UI`
   输入依赖: `T043`, `specs/001-supermarket-system/spec.md`
-  输出产物: 库存报表页面筛选表单、分页浏览和按当前筛选条件导出 Excel 的入口
-  验收标准: 页面支持商品、供应商、批次、到期日期等筛选；列表支持分页；导出入口保留当前筛选条件并调用库存报表导出口径。
+  输出产物: 库存报表页面筛选表单、分页浏览、按当前筛选条件导出 Excel 的入口，以及角色可见性控制
+  前端支持: `app/templates/reports/inventory.html` 必须展示商品、供应商、批次号、到期日前筛选控件；分页链接必须保留筛选参数；管理员和财务可见“导出 Excel”按钮，仓储员可浏览库存报表但不显示无权限导出入口。
+  验收标准: 页面支持商品、供应商、批次、到期日期等筛选；列表支持分页；导出入口保留当前筛选条件并调用库存报表导出口径；仓储员访问页面时可查看筛选和分页但不能看到导出按钮。
 
 - [ ] T068 [US4] Add inventory report filter, pagination, and Excel export coverage in `tests/contract/test_reporting_system_contract.py` and `tests/integration/test_reporting_system_flow.py`
   模块: `US4 / Inventory Report Tests`
   输入依赖: `T067`
-  输出产物: 库存报表筛选、分页和 Excel 导出的契约/集成测试
-  验收标准: 测试覆盖 `/reports/inventory` 筛选参数、分页元数据和 `/reports/export?report=inventory` 文件响应；导出结果与页面筛选口径一致。
+  输出产物: 库存报表筛选、分页、Excel 导出和页面 HTML 入口的契约/集成测试
+  前端支持: 测试必须验证库存报表页面存在筛选控件、当前筛选值、分页链接和导出链接；导出链接必须包含当前筛选参数；仓储员页面不应出现无权限导出入口。
+  验收标准: 测试覆盖 `/reports/inventory` 筛选参数、分页元数据和 `/reports/export?report=inventory` 文件响应；导出结果与页面筛选口径一致；HTML 断言证明用户能从页面完成筛选、翻页和有权限导出。
 
 - [ ] T069 [US4] Decide alert product report export specification in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, and `specs/001-supermarket-system/tasks.md`
   模块: `US4 / Alert Export Specification Decision`
   输入依赖: `T041`, `T065-T068`
-  输出产物: 预警商品报表输出的规格决策记录、导出入口选择和后续实现任务拆分
-  验收标准: 明确是否采用独立 `/alerts/export` 或扩展 `/reports/export`；明确 RBAC、筛选参数、Excel 字段和是否导出全部筛选结果；本任务仅做规格决策，不进入实现。
+  输出产物: 预警商品报表输出的规格决策记录、导出入口选择、前端入口归属和后续实现任务拆分
+  前端支持: 规格决策必须明确预警导出按钮放置位置；若采用独立 `/alerts/export`，入口归属 `/alerts` 页面；若扩展 `/reports/export`，必须明确按钮 URL、筛选参数和角色可见性；若本轮继续延后，必须明确当前 `/alerts` 页面不放导出按钮。
+  验收标准: 明确是否采用独立 `/alerts/export` 或扩展 `/reports/export`；明确 RBAC、筛选参数、Excel 字段、是否导出全部筛选结果和页面按钮归属；本任务仅做规格决策，不进入实现；后续任务能直接据此修改 route、template 和测试。
 
 ---
 
@@ -635,47 +640,55 @@ T045 Role-sensitive help delivery
 - [ ] T070 [US4] Create full-page HelpDoc coverage inventory in `specs/001-supermarket-system/tasks.md` and `specs/001-supermarket-system/spec.md`
   模块: `US4 / HelpDoc Coverage Inventory`
   输入依赖: `T045`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
-  输出产物: 全部已登录可访问页面的 `moduleName` 与 `HelpDoc.ModuleFileName` 覆盖清单
-  验收标准: 覆盖 dashboard、导航入口页面、业务列表页、输入表单页、报表页、系统日志页、促销页等全部已登录页面；不允许只覆盖 `dashboard`、`promotions`、`reports`、`system` 等示例页面。
+  输出产物: 全部已登录可访问页面的 `moduleName` 与 `HelpDoc.ModuleFileName` 覆盖清单，并按 endpoint、template、角色、页面标题记录页面来源
+  前端支持: 清单必须按真实前端页面列出，而不是只列模块名；每项至少包含 endpoint、template、可访问角色、页面标题、`moduleName`、是否在导航或工作台可达。
+  验收标准: 覆盖 dashboard、staff/list/form、suppliers/list/form、products/list/form、members/list/form、pos/index/checkout_result、sales/list/detail、inventory/inbound/scrap/shelf、reports/alerts/traceability_lookup/traceability/sales/inventory、promotions/list/form、system/logs 等全部已登录页面；不允许只覆盖 `dashboard`、`promotions`、`reports`、`system` 等示例页面；登录页可排除但必须说明边界。
 
 - [ ] T071 [US4] Create HelpDoc SQL seed script in `sql/004_helpdoc_seed.sql`
   模块: `US4 / HelpDoc SQL Seed`
   输入依赖: `T070`, `sql/001_core_schema.sql`, `specs/001-supermarket-system/spec.md`
-  输出产物: 可直接复制到 SSMS 执行的 HelpDoc 初始化脚本
-  验收标准: 脚本向 `HelpDoc(ModuleFileName, HelpTitle, HelpContent)` 写入 T070 清单中的全部页面帮助内容；重复执行不产生重复数据；帮助内容来自 SQL Server，而不是仅依赖代码默认文案。
+  输出产物: 可直接复制到 SSMS 执行的 HelpDoc 初始化脚本，并覆盖 T070 清单中每个前端页面的 `moduleName`
+  前端支持: SQL seed 中的 `HelpDoc.ModuleFileName` 必须逐项匹配 T070 清单的 `moduleName`，因为全局帮助按钮会按该 key 请求 `/api/help/{moduleName}`；不得只 seed 少量示例模块。
+  验收标准: 脚本向 `HelpDoc(ModuleFileName, HelpTitle, HelpContent)` 写入 T070 清单中的全部页面帮助内容；重复执行不产生重复数据；帮助内容来自 SQL Server，而不是仅依赖代码默认文案；任一已登录页面的 `moduleName` 都能在 SQL seed 中找到对应记录。
 
 - [ ] T072 [US4] Add global help button and modal in `app/templates/base.html`, `app/blueprints/help/routes.py`, `app/services/help_service.py`
   模块: `US4 / Global Help Entry`
   输入依赖: `T045`, `T070`, `T071`, `specs/001-supermarket-system/contracts/http-interface.md`
-  输出产物: 所有已登录页面统一右下角圆形帮助按钮、帮助弹窗和当前页面 `moduleName` 映射
-  验收标准: 每个已登录页面都能看到帮助按钮；点击后调用 `/api/help/{moduleName}`；弹窗展示 SQL `HelpDoc` 中的 `HelpTitle` 与 `HelpContent`；缺少 SQL HelpDoc 数据时应暴露为覆盖缺口。
+  输出产物: 所有已登录页面统一右下角圆形帮助按钮、帮助弹窗、当前页面 `moduleName` 映射和缺失 HelpDoc 数据提示
+  前端支持: `base.html` 必须为所有已登录页面提供统一帮助按钮和弹窗容器；每个渲染页面必须能得到当前 `moduleName`；点击后请求 `/api/help/{moduleName}` 并展示 SQL `HelpDoc` 的标题和正文。
+  验收标准: 每个已登录页面都能看到帮助按钮；点击后调用 `/api/help/{moduleName}`；弹窗展示 SQL `HelpDoc` 中的 `HelpTitle` 与 `HelpContent`；缺少 SQL HelpDoc 数据时应暴露为覆盖缺口，不能静默用默认文案冒充通过。
 
 - [ ] T073 [US4] Close promotion input validation gaps in `app/services/promotion_admin_service.py`, `app/blueprints/promotions/routes.py`, `app/templates/promotions/form.html`, `tests/contract/test_reporting_system_contract.py`
   模块: `US4 / Promotion Input Validation`
   输入依赖: `T040`, `T059`, `T060`, `specs/001-supermarket-system/spec.md`
-  输出产物: 促销新增/修改表单与服务端校验闭环
-  验收标准: 有限值字段使用选择输入；服务端校验折扣类型、折扣值范围、时间区间、商品存在性和会员等级合法性；非法输入不写入策略且给出明确错误反馈。
+  输出产物: 促销新增/修改表单、编辑入口、有限值选择控件、页面错误反馈与服务端校验闭环
+  前端支持: 促销页面必须支持新增和修改两类操作；列表页提供编辑入口；表单有限值字段使用选择输入，包括优惠类型、状态、会员等级、商品范围；会员等级选项来自集中规则，商品选择来自商品列表；非法输入后页面显示明确错误反馈。
+  验收标准: 有限值字段使用选择输入；服务端校验折扣类型、折扣值范围、时间区间、商品存在性和会员等级合法性；非法输入不写入策略且给出明确错误反馈；契约测试覆盖页面编辑入口、表单选项来源和错误回显，不只覆盖 JSON 后端报错。
 
 - [ ] T074 [US4] Audit admin database backup and restore entry coverage in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`, `specs/001-supermarket-system/contracts/http-interface.md`
   模块: `US4 / Admin Database Coverage Inventory`
   输入依赖: `T044`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
-  输出产物: 管理员数据库备份/恢复页面入口、路由、按钮、维护模式入口和当前实现差距清单
-  验收标准: 明确当前是否已有管理员可见的备份/恢复页面入口；数据库导出/导入只指 SQL Server `.bak`，不处理 `.mdf` 或 `.ldf`；若缺少管理员页面入口、真实 `.bak` 备份能力、真实 `.bak` 恢复能力或维护模式防护，必须由 T076/T077 收口。
+  输出产物: 管理员数据库备份/恢复页面入口、路由、按钮、维护模式入口、RBAC 可见性和当前实现差距清单
+  前端支持: 审计必须检查管理员导航或工作台是否能进入数据库维护区域；页面是否存在 `.bak` 备份按钮、`.bak` 恢复入口、强确认控件和维护模式提示位；财务和非管理员是否不可见这些入口。
+  验收标准: 明确当前是否已有管理员可见的备份/恢复页面入口；数据库导出/导入只指 SQL Server `.bak`，不处理 `.mdf` 或 `.ldf`；若缺少管理员页面入口、真实 `.bak` 备份能力、真实 `.bak` 恢复能力或维护模式防护，必须由 T076/T077 收口；差距清单逐项写明需要修改的 route、template、service 和测试。
 
 - [ ] T075 [US4] Add HelpDoc coverage review checkpoint in `docs/verification-checklist.md` or `specs/001-supermarket-system/quickstart.md`
   模块: `US4 / HelpDoc Acceptance Checkpoint`
   输入依赖: `T070`, `T071`, `T072`
-  输出产物: 全页面在线帮助人工验收断点
-  验收标准: 标记在线帮助完成前必须逐页确认“有 SQL HelpDoc 数据、有页面按钮、有弹窗、有当前页面对应内容”；任一页面缺失不得通过课程在线帮助验收。
+  输出产物: 全页面在线帮助人工验收断点，并按页面记录按钮、弹窗、`moduleName` 和 SQL 数据覆盖状态
+  前端支持: 人工验收表必须逐页记录页面是否有帮助按钮、点击是否打开弹窗、弹窗是否使用当前页面 `moduleName`、SQL `HelpDoc` 是否有对应数据、不同角色说明是否可区分。
+  验收标准: 标记在线帮助完成前必须逐页确认“有 SQL HelpDoc 数据、有页面按钮、有弹窗、有当前页面对应内容”；任一已登录页面缺失不得通过课程在线帮助验收；登录页排除时必须在验收文档中说明。
 
 - [ ] T076 [US4] Implement admin SQL Server BAK backup page and contract in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`, `tests/contract/test_reporting_system_contract.py`
   模块: `US4 / Admin BAK Backup`
   输入依赖: `T074`, `specs/001-supermarket-system/contracts/http-interface.md`
-  输出产物: 管理员专属 `.bak` 导出入口、备份触发契约和 `SystemLogs` 记录
-  验收标准: 管理员可通过页面触发 SQL Server 完整 `.bak` 备份；非管理员不可见且不可调用；响应包含备份文件名或路径、生成时间和结果状态；成功或失败均写入 `SystemLogs`，且不提供 `.mdf` 或 `.ldf` 复制/下载路径。
+  输出产物: 管理员专属 `.bak` 导出页面入口、备份原因输入、触发按钮、结果状态展示、备份触发契约和 `SystemLogs` 记录
+  前端支持: 管理员必须能在 Web 页面触发 SQL Server `.bak` 备份；页面至少包含备份原因输入、触发按钮、结果状态、备份文件名或路径、生成时间展示；非管理员不可见入口且不可调用接口。
+  验收标准: 管理员可通过页面触发 SQL Server 完整 `.bak` 备份；非管理员不可见且不可调用；响应包含备份文件名或路径、生成时间和结果状态；成功或失败均写入 `SystemLogs`，且不提供 `.mdf` 或 `.ldf` 复制/下载路径；测试断言页面按钮可见性和 POST 契约，不允许只有后端接口没有页面入口。
 
 - [ ] T077 [US4] Implement admin SQL Server BAK restore workflow in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`, `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`
   模块: `US4 / Admin BAK Restore`
   输入依赖: `T074`, `T076`
-  输出产物: 管理员专属 `.bak` 导入/恢复页面、强确认流程、维护模式防护、安全备份、连接处理、恢复结果日志和验收覆盖
-  验收标准: 管理员可通过 Web 管理界面导入 SQL Server `.bak` 文件或选择服务器可访问的 `.bak` 路径执行真实恢复；恢复前必须强确认并自动生成当前库安全备份；恢复期间必须进入维护模式并拒绝新的登录、结账、入库、作废审批、报表导出等业务请求；恢复过程必须处理应用数据库连接和 SQL Server 独占访问；恢复成功、失败、取消、安全备份、维护模式进入/退出和连接重建结果均写入 `SystemLogs`；不得以读取 manifest 登记日志冒充真实恢复。
+  输出产物: 管理员专属 `.bak` 导入/恢复页面、上传或服务器路径输入、强确认流程、维护模式防护、安全备份、连接处理、恢复结果展示、恢复结果日志和验收覆盖
+  前端支持: 管理员恢复流程必须有可见 Web 表单；页面支持上传 `.bak` 或填写服务器可访问 `.bak` 路径，提供强确认控件、恢复前安全备份提示、维护模式进入/退出状态和恢复成功/失败结果展示；恢复期间业务页面应显示维护模式或被拒绝，不能只存在服务端内部状态。
+  验收标准: 管理员可通过 Web 管理界面导入 SQL Server `.bak` 文件或选择服务器可访问的 `.bak` 路径执行真实恢复；恢复前必须强确认并自动生成当前库安全备份；恢复期间必须进入维护模式并拒绝新的登录、结账、入库、作废审批、报表导出等业务请求；恢复过程必须处理应用数据库连接和 SQL Server 独占访问；恢复成功、失败、取消、安全备份、维护模式进入/退出和连接重建结果均写入 `SystemLogs`；不得以读取 manifest 登记日志冒充真实恢复；测试覆盖恢复入口可见性、强确认缺失被拒绝、维护模式下关键业务请求被拦截。
