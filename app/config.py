@@ -33,9 +33,12 @@ class BaseConfig:
         os.getenv("SQL_SERVER_TRUST_SERVER_CERTIFICATE"),
         default=True,
     )
+    SQL_SERVER_BACKUP_DIR = os.getenv("SQL_SERVER_BACKUP_DIR")
 
     LOG_DIR = Path(os.getenv("LOG_DIR", str(BASE_DIR / "logs")))
     EXPORT_DIR = Path(os.getenv("EXPORT_DIR", str(BASE_DIR / "exports")))
+    MAINTENANCE_STATE_DIR = os.getenv("MAINTENANCE_STATE_DIR")
+    MAINTENANCE_LOCK_STALE_MINUTES = int(os.getenv("MAINTENANCE_LOCK_STALE_MINUTES", "120"))
 
     SQL_ECHO = _as_bool(os.getenv("SQL_ECHO"), default=False)
     SESSION_COOKIE_HTTPONLY = True

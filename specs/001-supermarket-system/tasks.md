@@ -690,19 +690,31 @@ T045 Role-sensitive help delivery
   验收标准: 每个已登录页面都能看到帮助按钮；点击后调用 `/api/help/{moduleName}`；弹窗展示 SQL `HelpDoc` 中的 `HelpTitle` 与 `HelpContent`；缺少 SQL HelpDoc 数据时应暴露为覆盖缺口，不能静默用默认文案冒充通过。
   完成记录: 2026-04-23 已在 `app/services/help_service.py` 固化 endpoint 到 `moduleName` 的映射；`app/blueprints/help/routes.py` 为所有已登录页面注入当前帮助 key；`app/templates/base.html` 提供统一右下角帮助按钮和弹窗，点击后请求 `/api/help/{moduleName}`；缺失 SQL `HelpDoc` 时 API 与弹窗均显示覆盖缺口状态。
 
-- [ ] T073 [US4] Close promotion input validation gaps in `app/services/promotion_admin_service.py`, `app/blueprints/promotions/routes.py`, `app/templates/promotions/form.html`, `tests/contract/test_reporting_system_contract.py`
+- [X] T073 [US4] Close promotion input validation gaps in `app/services/promotion_admin_service.py`, `app/blueprints/promotions/routes.py`, `app/templates/promotions/form.html`, `tests/contract/test_reporting_system_contract.py`
   模块: `US4 / Promotion Input Validation`
   输入依赖: `T040`, `T059`, `T060`, `specs/001-supermarket-system/spec.md`
   输出产物: 促销新增/修改表单、编辑入口、有限值选择控件、页面错误反馈与服务端校验闭环
   前端支持: 促销页面必须支持新增和修改两类操作；列表页提供编辑入口；表单有限值字段使用选择输入，包括优惠类型、状态、会员等级、商品范围；会员等级选项来自集中规则，商品选择来自商品列表；非法输入后页面显示明确错误反馈。
   验收标准: 有限值字段使用选择输入；服务端校验折扣类型、折扣值范围、时间区间、商品存在性和会员等级合法性；非法输入不写入策略且给出明确错误反馈；契约测试覆盖页面编辑入口、表单选项来源和错误回显，不只覆盖 JSON 后端报错。
+  完成记录: 2026-04-23 已复用集中会员等级规则与商品列表作为促销表单选项来源；`/promotions/{strategyId}/edit` 提供编辑入口并复用同一表单；表单提交失败时在促销页面回显服务端错误和原输入；服务端补齐非有限数值与门槛金额边界；契约测试覆盖编辑入口、选项来源、错误回显和非法输入不写入策略。
 
-- [ ] T074 [US4] Audit admin database backup and restore entry coverage in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`, `specs/001-supermarket-system/contracts/http-interface.md`
+- [X] T074 [US4] Audit admin database backup and restore entry coverage in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`, `specs/001-supermarket-system/contracts/http-interface.md`
   模块: `US4 / Admin Database Coverage Inventory`
   输入依赖: `T044`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
   输出产物: 管理员数据库备份/恢复页面入口、路由、按钮、维护模式入口、RBAC 可见性和当前实现差距清单
   前端支持: 审计必须检查管理员导航或工作台是否能进入数据库维护区域；页面是否存在 `.bak` 备份按钮、`.bak` 恢复入口、强确认控件和维护模式提示位；财务和非管理员是否不可见这些入口。
   验收标准: 明确当前是否已有管理员可见的备份/恢复页面入口；数据库导出/导入只指 SQL Server `.bak`，不处理 `.mdf` 或 `.ldf`；若缺少管理员页面入口、真实 `.bak` 备份能力、真实 `.bak` 恢复能力或维护模式防护，必须由 T076/T077 收口；差距清单逐项写明需要修改的 route、template、service 和测试。
+  完成记录: 2026-04-23 已在 `app/services/system_service.py` 增加 `database_maintenance_audit()`，在 `app/blueprints/system/routes.py` 仅为管理员会话注入 `/system/logs` HTML/JSON 审计 payload，并在 `app/templates/system/logs.html` 为管理员显示“数据库备份/恢复覆盖审计”区；财务仍只能查看日志页，不显示该审计区。`specs/001-supermarket-system/contracts/http-interface.md` 已新增 T074 覆盖审计小节；当时 `/system/backup` 与 `/system/restore` 都还是占位实现，后续由 T076/T077 分别收口。
+
+  | 检查项 | 当前结论 | 后续收口 |
+  |--------|----------|----------|
+  | 管理员页面入口 | 管理员可经“财务分析 / 系统日志”进入当前审计页；尚未独立命名为数据库维护页。 | T076 可在同页添加 `.bak` 备份操作区；T077 可在同页添加恢复操作区与维护模式状态。 |
+  | `.bak` 备份按钮 | 审计时页面没有备份原因输入、触发按钮、备份文件名或生成时间结果位。 | 已由 T076 收口。 |
+  | `.bak` 备份 route/service | 审计时 `POST /system/backup` 管理员可调，但 `SystemService.create_backup()` 只写 `exports/backup-*.json` manifest。 | 已由 T076 收口。 |
+  | `.bak` 恢复入口 | 当前页面没有 `.bak` 上传、服务器路径输入、强确认控件或恢复结果位。 | T077 修改 `app/templates/system/logs.html` 并补契约测试覆盖强确认缺失被拒绝。 |
+  | `.bak` 恢复 route/service | `POST /system/restore` 管理员可调，但 `SystemService.restore_backup()` 只读取 JSON manifest 并登记 `system.restore`。 | T077 修改 `app/blueprints/system/routes.py` 与 `app/services/system_service.py`，执行真实 SQL Server `.bak` 恢复，禁止以 manifest 登记冒充恢复。 |
+  | 维护模式防护 | 当前无维护模式进入/退出状态，无登录、结账、入库、作废审批、报表导出等业务请求拦截。 | T077 增加维护模式防护并在 `tests/integration/test_reporting_system_flow.py` 覆盖关键业务请求被拒绝。 |
+  | RBAC 可见性 | 写接口已限制管理员；本次页面审计区仅管理员可见，财务不显示数据库维护入口，仓储员/收银员无法进入 `/system/logs`。 | T076/T077 继续保持非管理员不可见且不可调用。 |
 
 - [X] T075 [US4] Add HelpDoc coverage review checkpoint in `docs/verification-checklist.md` or `specs/001-supermarket-system/quickstart.md`
   模块: `US4 / HelpDoc Acceptance Checkpoint`
@@ -712,16 +724,18 @@ T045 Role-sensitive help delivery
   验收标准: 标记在线帮助完成前必须逐页确认“有 SQL HelpDoc 数据、有页面按钮、有弹窗、有当前页面对应内容”；任一已登录页面缺失不得通过课程在线帮助验收；登录页排除时必须在验收文档中说明。
   完成记录: 2026-04-23 已在 `docs/verification-checklist.md` 增加“全页面在线帮助专项验收”表，逐页记录按钮、弹窗、当前 `moduleName`、SQL HelpDoc 数据和角色说明差异；明确登录页为未登录公共页面并排除。
 
-- [ ] T076 [US4] Implement admin SQL Server BAK backup page and contract in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`, `tests/contract/test_reporting_system_contract.py`
+- [X] T076 [US4] Implement admin SQL Server BAK backup page and contract in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`, `tests/contract/test_reporting_system_contract.py`
   模块: `US4 / Admin BAK Backup`
   输入依赖: `T074`, `specs/001-supermarket-system/contracts/http-interface.md`
   输出产物: 管理员专属 `.bak` 导出页面入口、备份原因输入、触发按钮、结果状态展示、备份触发契约和 `SystemLogs` 记录
   前端支持: 管理员必须能在 Web 页面触发 SQL Server `.bak` 备份；页面至少包含备份原因输入、触发按钮、结果状态、备份文件名或路径、生成时间展示；非管理员不可见入口且不可调用接口。
   验收标准: 管理员可通过页面触发 SQL Server 完整 `.bak` 备份；非管理员不可见且不可调用；响应包含备份文件名或路径、生成时间和结果状态；成功或失败均写入 `SystemLogs`，且不提供 `.mdf` 或 `.ldf` 复制/下载路径；测试断言页面按钮可见性和 POST 契约，不允许只有后端接口没有页面入口。
+  完成记录: 2026-04-23 已将 `app/services/system_service.py` 的 `create_backup()` 从 JSON manifest 升级为真实 SQL Server `BACKUP DATABASE ... TO DISK = N'...bak'` 执行；备份路径优先使用 SQL Server 实例默认备份目录，必要时可通过 `SQL_SERVER_BACKUP_DIR` 显式覆盖，只有无法获得 SQL Server 备份目录且不在真实 SQL Server 环境时才退回 `EXPORT_DIR`。成功返回 `backupPath`、`backupFileName`、`generatedAt`、`database`、`backupDirectorySource` 和 `status=created`，失败返回 `DatabaseOperationError` 并同样写入 `SystemLogs`。为避免出现“页面成功但磁盘与 `msdb` 无备份痕迹”的误报，成功前现已追加 `RESTORE HEADERONLY` 与 `RESTORE VERIFYONLY WITH CHECKSUM` 校验，校验不过即整体按失败处理；同时备份语句已迁移到专用 autocommit SQL Server 维护连接，避免 `BACKUP DATABASE` 落在事务内触发 3021。`app/templates/system/logs.html` 为管理员增加备份原因输入、触发按钮和结果展示区；财务页面不显示该表单。`tests/contract/test_reporting_system_contract.py` 已覆盖管理员页面可见性、SQLite 环境默认拒绝真实 `.bak` 备份、mock SQL Server 执行器时返回 `.bak` 元数据并写日志，以及备份校验失败时必须 fail closed。
 
-- [ ] T077 [US4] Implement admin SQL Server BAK restore workflow in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`, `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`
+- [X] T077 [US4] Implement admin SQL Server BAK restore workflow in `app/blueprints/system/routes.py`, `app/services/system_service.py`, `app/templates/system/logs.html`, `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`
   模块: `US4 / Admin BAK Restore`
   输入依赖: `T074`, `T076`
   输出产物: 管理员专属 `.bak` 导入/恢复页面、上传或服务器路径输入、强确认流程、维护模式防护、安全备份、连接处理、恢复结果展示、恢复结果日志和验收覆盖
   前端支持: 管理员恢复流程必须有可见 Web 表单；页面支持上传 `.bak` 或填写服务器可访问 `.bak` 路径，提供强确认控件、恢复前安全备份提示、维护模式进入/退出状态和恢复成功/失败结果展示；恢复期间业务页面应显示维护模式或被拒绝，不能只存在服务端内部状态。
   验收标准: 管理员可通过 Web 管理界面导入 SQL Server `.bak` 文件或选择服务器可访问的 `.bak` 路径执行真实恢复；恢复前必须强确认并自动生成当前库安全备份；恢复期间必须进入维护模式并拒绝新的登录、结账、入库、作废审批、报表导出等业务请求；恢复过程必须处理应用数据库连接和 SQL Server 独占访问；恢复成功、失败、取消、安全备份、维护模式进入/退出和连接重建结果均写入 `SystemLogs`；不得以读取 manifest 登记日志冒充真实恢复；测试覆盖恢复入口可见性、强确认缺失被拒绝、维护模式下关键业务请求被拦截。
+  完成记录: 2026-04-28 已将 `POST /system/restore` 从 JSON manifest 登记替换为真实 SQL Server `.bak` 恢复流程：管理员页面新增 `.bak` 上传、服务器路径输入、恢复原因、风险确认、数据库名强确认、维护模式状态和恢复结果展示；route 支持 JSON 与 HTML 表单结果回填，并对 HTML 恢复使用 303 重定向回 `/system/logs`，避免刷新或回车重复提交。`SystemService.restore_backup()` 现在要求强确认，恢复前调用当前库安全备份，进入维护模式，关闭应用连接，通过 master 维护连接执行 `RESTORE HEADERONLY` / `RESTORE FILELISTONLY` / `RESTORE DATABASE ... WITH REPLACE, RECOVERY, CHECKSUM`，恢复后执行连接重建探测，并记录维护模式进入/退出、安全备份、恢复成功/失败/取消和连接重建日志。应用级维护模式会拒绝新的登录、结账、入库、作废审批、报表导出等业务请求，同时保留管理员日志页/恢复接口用于观察和完成恢复。为支持同机多 worker/多进程并发部署，维护模式状态已改为 `MAINTENANCE_STATE_DIR` 或 `LOG_DIR/maintenance` 下的共享状态文件，恢复流程使用原子 `restore.lock` 防止并发恢复；前端恢复表单会在提交后禁用按钮显示“恢复中”，并对上传文件与服务器路径做互斥控制。契约与集成测试已补充恢复入口可见性、强确认缺失拒绝、mock SQL Server 恢复审计和维护模式业务拦截覆盖；真实 SQL Server 连通验收由人工在目标数据库环境执行。

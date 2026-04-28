@@ -12,7 +12,7 @@
   </div>
 </div>
 
-{% with strategy=None, form_title="新增促销策略", submit_label="创建策略", form_action=url_for('promotions.create_promotion') %}
+{% with strategy=form_strategy, form_title=form_title, submit_label=submit_label, form_action=form_action %}
   {% include "promotions/form.html" %}
 {% endwith %}
 
@@ -28,6 +28,7 @@
             <th>适用范围</th>
             <th>生效时间</th>
             <th>状态</th>
+            <th>操作</th>
           </tr>
         </thead>
         <tbody>
@@ -51,10 +52,13 @@
             <td>{{ strategy.product_id or strategy.member_level_req or strategy.threshold_amount or "全局" }}</td>
             <td>{{ strategy.start_time }} 至 {{ strategy.end_time }}</td>
             <td>{{ "启用" if strategy.status == 1 else "停用" }}</td>
+            <td>
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('promotions.edit_promotion', strategy_id=strategy.strategy_id) }}">编辑</a>
+            </td>
           </tr>
           {% else %}
           <tr>
-            <td colspan="5" class="text-center text-muted py-4">暂无促销策略。</td>
+            <td colspan="6" class="text-center text-muted py-4">暂无促销策略。</td>
           </tr>
           {% endfor %}
         </tbody>

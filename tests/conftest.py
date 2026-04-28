@@ -28,6 +28,9 @@ def app(tmp_path):
             "SECRET_KEY": "test-secret",
             "WTF_CSRF_ENABLED": False,
             "DATABASE_URL": f"sqlite:///{db_path.as_posix()}",
+            "LOG_DIR": tmp_path / "logs",
+            "EXPORT_DIR": tmp_path / "exports",
+            "MAINTENANCE_STATE_DIR": tmp_path / "maintenance",
         }
     )
     with app.app_context():

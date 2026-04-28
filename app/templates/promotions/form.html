@@ -1,42 +1,57 @@
 <div class="card shadow-sm">
   <div class="card-body">
     <h2 class="h5 mb-3">{{ form_title or "新增促销策略" }}</h2>
+    {% if form_error %}
+    <div class="alert alert-danger" role="alert" data-promotion-form-error>{{ form_error }}</div>
+    {% endif %}
+    {% set values = form_values|default({}, true) %}
+    {% set strategy_id_value = values.get('strategy_id', strategy.strategy_id if strategy else '') %}
+    {% set strategy_name_value = values.get('strategy_name', strategy.strategy_name if strategy else '') %}
+    {% set discount_type_value = values.get('discount_type', strategy.discount_type if strategy else 'discount') %}
+    {% set discount_value_value = values.get('discount_value', strategy.discount_value if strategy and strategy.discount_value is not none else '') %}
+    {% set threshold_amount_value = values.get('threshold_amount', strategy.threshold_amount if strategy and strategy.threshold_amount is not none else '') %}
+    {% set member_level_value = values.get('member_level_req', strategy.member_level_req if strategy else '') %}
+    {% set product_id_value = values.get('product_id', strategy.product_id if strategy else '') %}
+    {% set status_value = values.get('status', strategy.status if strategy else 1) %}
+    {% set start_time_value = values.get('start_time', strategy.start_time.strftime('%Y/%m/%d') if strategy else '') %}
+    {% set end_time_value = values.get('end_time', strategy.end_time.strftime('%Y/%m/%d') if strategy else '') %}
+    {% set remarks_value = values.get('remarks', strategy.remarks if strategy and strategy.remarks else '') %}
     <form method="post" action="{{ form_action or url_for('promotions.create_promotion') }}" class="row g-3">
       {% if strategy %}
       <input type="hidden" name="_method" value="PATCH">
       {% endif %}
       <div class="col-md-4">
         <label class="form-label" for="strategy_id">策略编号</label>
-        <input class="form-control" id="strategy_id" name="strategy_id" value="{{ strategy.strategy_id if strategy else '' }}" {% if strategy %}readonly{% endif %}>
+        <input class="form-control" id="strategy_id" name="strategy_id" value="{{ strategy_id_value }}" {% if strategy %}readonly{% endif %} required>
       </div>
       <div class="col-md-8">
         <label class="form-label" for="strategy_name">策略名称</label>
-        <input class="form-control" id="strategy_name" name="strategy_name" value="{{ strategy.strategy_name if strategy else '' }}">
+        <input class="form-control" id="strategy_name" name="strategy_name" value="{{ strategy_name_value }}" required>
       </div>
       <div class="col-md-4">
         <label class="form-label" for="discount_type">优惠类型</label>
         <select class="form-select" id="discount_type" name="discount_type">
-          <option value="discount" {% if strategy and strategy.discount_type == 'discount' %}selected{% endif %}>折扣</option>
-          <option value="reduction" {% if strategy and strategy.discount_type == 'reduction' %}selected{% endif %}>满减</option>
-          <option value="bogo" {% if strategy and strategy.discount_type == 'bogo' %}selected{% endif %}>买赠</option>
+          <option value="discount" {% if discount_type_value == 'discount' %}selected{% endif %}>折扣</option>
+          <option value="reduction" {% if discount_type_value == 'reduction' %}selected{% endif %}>满减</option>
+          <option value="bogo" {% if discount_type_value == 'bogo' %}selected{% endif %}>买赠</option>
         </select>
       </div>
       <div class="col-md-4">
         <label class="form-label" for="discount_value">优惠值</label>
-        <input class="form-control" id="discount_value" name="discount_value" value="{{ strategy.discount_value if strategy and strategy.discount_value is not none else '' }}">
+        <input class="form-control" id="discount_value" name="discount_value" type="number" min="0" step="0.01" value="{{ discount_value_value }}">
       </div>
       <div class="col-md-4">
         <label class="form-label" for="threshold_amount">门槛金额</label>
-        <input class="form-control" id="threshold_amount" name="threshold_amount" value="{{ strategy.threshold_amount if strategy and strategy.threshold_amount is not none else '' }}">
+        <input class="form-control" id="threshold_amount" name="threshold_amount" type="number" min="0" step="0.01" value="{{ threshold_amount_value }}">
       </div>
       <div class="col-md-4">
         <label class="form-label" for="member_level_req">会员等级</label>
         <select class="form-select" id="member_level_req" name="member_level_req">
-          <option value="" {% if not strategy or not strategy.member_level_req %}selected{% endif %}>不限会员等级</option>
+          <option value="" {% if not member_level_value %}selected{% endif %}>不限会员等级</option>
           {% for rule in member_level_rules %}
           <option
             value="{{ rule.level }}"
-            {% if strategy and strategy.member_level_req == rule.level %}selected{% endif %}
+            {% if member_level_value == rule.level %}selected{% endif %}
           >
             {{ rule.display_name }}（{{ rule.level }}，{{ '%.2f'|format(rule.min_points) }} 分起）
           </option>
@@ -44,11 +59,11 @@
         </select>
       </div>
       <div class="col-md-4">
-        <label class="form-label" for="product_id">商品</label>
+        <label class="form-label" for="product_id">商品范围</label>
         <select class="form-select" id="product_id" name="product_id">
-          <option value="">所有符合条件的商品</option>
+          <option value="" {% if not product_id_value %}selected{% endif %}>所有符合条件的商品</option>
           {% for product in products %}
-          <option value="{{ product.product_id }}" {% if strategy and strategy.product_id == product.product_id %}selected{% endif %}>
+          <option value="{{ product.product_id }}" {% if product_id_value == product.product_id %}selected{% endif %}>
             {{ product.product_id }} - {{ product.product_name }}
           </option>
           {% endfor %}
@@ -57,14 +72,14 @@
       <div class="col-md-4">
         <label class="form-label" for="status">状态</label>
         <select class="form-select" id="status" name="status">
-          <option value="1" {% if not strategy or strategy.status == 1 %}selected{% endif %}>启用</option>
-          <option value="0" {% if strategy and strategy.status == 0 %}selected{% endif %}>停用</option>
+          <option value="1" {% if status_value|string == '1' %}selected{% endif %}>启用</option>
+          <option value="0" {% if status_value|string == '0' %}selected{% endif %}>停用</option>
         </select>
       </div>
       <div class="col-md-6">
         <label class="form-label" for="start_time">开始时间</label>
         <div class="sales-date-field" data-date-field>
-          <input class="form-control sales-date-field__input" id="start_time" name="start_time" type="text" inputmode="numeric" autocomplete="off" value="{{ strategy.start_time.strftime('%Y/%m/%d') if strategy else '' }}" placeholder="年/月/日" data-date-input data-date-label="开始时间">
+          <input class="form-control sales-date-field__input" id="start_time" name="start_time" type="text" inputmode="numeric" autocomplete="off" value="{{ start_time_value }}" placeholder="年/月/日" data-date-input data-date-label="开始时间" required>
           <button class="sales-date-field__toggle" type="button" aria-label="打开开始时间日历" data-date-toggle>
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M11 1a.75.75 0 0 1 .75.75V2h.5A1.75 1.75 0 0 1 14 3.75v8.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5A1.75 1.75 0 0 1 3.75 2h.5v-.25a.75.75 0 0 1 1.5 0V2h4.5v-.25A.75.75 0 0 1 11 1Zm1.25 4.5h-8.5a.25.25 0 0 0-.25.25v6.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-6.5a.25.25 0 0 0-.25-.25Zm-8.5-2a.25.25 0 0 0-.25.25V4h8.5v-.25a.25.25 0 0 0-.25-.25h-.5v.25a.75.75 0 0 1-1.5 0V3.5h-4.5v.25a.75.75 0 0 1-1.5 0V3.5h-.5Z"/>
@@ -96,7 +111,7 @@
       <div class="col-md-6">
         <label class="form-label" for="end_time">结束时间</label>
         <div class="sales-date-field" data-date-field>
-          <input class="form-control sales-date-field__input" id="end_time" name="end_time" type="text" inputmode="numeric" autocomplete="off" value="{{ strategy.end_time.strftime('%Y/%m/%d') if strategy else '' }}" placeholder="年/月/日" data-date-input data-date-label="结束时间">
+          <input class="form-control sales-date-field__input" id="end_time" name="end_time" type="text" inputmode="numeric" autocomplete="off" value="{{ end_time_value }}" placeholder="年/月/日" data-date-input data-date-label="结束时间" required>
           <button class="sales-date-field__toggle" type="button" aria-label="打开结束时间日历" data-date-toggle>
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M11 1a.75.75 0 0 1 .75.75V2h.5A1.75 1.75 0 0 1 14 3.75v8.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5A1.75 1.75 0 0 1 3.75 2h.5v-.25a.75.75 0 0 1 1.5 0V2h4.5v-.25A.75.75 0 0 1 11 1Zm1.25 4.5h-8.5a.25.25 0 0 0-.25.25v6.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-6.5a.25.25 0 0 0-.25-.25Zm-8.5-2a.25.25 0 0 0-.25.25V4h8.5v-.25a.25.25 0 0 0-.25-.25h-.5v.25a.75.75 0 0 1-1.5 0V3.5h-4.5v.25a.75.75 0 0 1-1.5 0V3.5h-.5Z"/>
@@ -127,7 +142,7 @@
       </div>
       <div class="col-12">
         <label class="form-label" for="remarks">备注</label>
-        <textarea class="form-control" id="remarks" name="remarks" rows="2">{{ strategy.remarks if strategy else '' }}</textarea>
+        <textarea class="form-control" id="remarks" name="remarks" rows="2">{{ remarks_value }}</textarea>
       </div>
       <div class="col-12">
         <button type="submit" class="btn btn-primary">{{ submit_label or "保存策略" }}</button>

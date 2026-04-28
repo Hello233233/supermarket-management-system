@@ -177,6 +177,8 @@ class PromotionAdminService:
             and strategy.discount_value <= 0
         ):
             raise ValidationError("优惠值必须大于 0。")
+        if strategy.threshold_amount is not None and strategy.threshold_amount <= 0:
+            raise ValidationError("门槛金额必须大于 0。")
 
     @staticmethod
     def _text(raw: object, *, field_name: str) -> str:
@@ -190,9 +192,12 @@ class PromotionAdminService:
         if raw in (None, ""):
             return None
         try:
-            return Decimal(str(raw))
+            value = Decimal(str(raw))
         except Exception as exc:  # pragma: no cover
             raise ValidationError("数字字段格式不正确。") from exc
+        if not value.is_finite():
+            raise ValidationError("数字字段格式不正确。")
+        return value
 
     @staticmethod
     def _datetime(raw: object, *, field_name: str, is_end: bool) -> datetime:

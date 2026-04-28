@@ -105,8 +105,21 @@
 
 - `/system/backup` 的当前目标语义为管理员触发 SQL Server 完整 `.bak` 备份；不得将 `.mdf` 或 `.ldf` 文件复制、下载或取出定义为 Web 管理功能。
 - `/system/backup` 必须只允许管理员访问，并在成功或失败后记录 `SystemLogs`；成功响应应包含备份文件名或路径、生成时间和结果状态。
+- `/system/backup` 应优先使用 SQL Server 实例默认备份目录；若部署环境需要显式覆盖，可通过应用配置 `SQL_SERVER_BACKUP_DIR` 指向 SQL Server 服务账号可写的目录。只有在无法获得 SQL Server 备份目录且不处于真实 SQL Server 环境时，才允许退回应用 `EXPORT_DIR`。
+- `/system/backup` 不得仅以“`BACKUP DATABASE` 未抛异常”就返回成功；必须在成功响应前完成服务端校验，至少确认 `RESTORE HEADERONLY` 可读取备份头，且 `RESTORE VERIFYONLY WITH CHECKSUM` 通过。
+- `/system/backup` 必须通过专用的非事务 SQL Server 维护连接执行；不得复用处于 ORM/会话事务中的连接执行 `BACKUP DATABASE`，否则会触发 SQL Server 3021。
 - `/system/restore` 的当前目标语义为管理员通过 Web 管理界面导入 SQL Server `.bak` 文件或选择服务器可访问的 `.bak` 路径，并以真实 SQL Server 恢复覆盖当前业务库；不得仅以“读取 manifest 并登记日志”宣称真实恢复。
 - `/system/restore` 必须只允许管理员访问，必须要求强确认，并必须在恢复前自动触发当前业务库安全备份；安全备份成功后才允许继续恢复。
-- `/system/restore` 必须进入维护模式，阻止新的登录、结账、入库、作废审批、报表导出等业务请求，关闭或断开应用数据库连接，并在 SQL Server 获得恢复所需独占访问后执行恢复。
+- `/system/restore` 必须进入维护模式，阻止新的登录、结账、入库、作废审批、报表导出等业务请求，关闭或断开应用数据库连接，并在 SQL Server 获得恢复所需独占访问后执行恢复；维护模式状态不得只保存在单个 Python 进程内，必须让同一应用服务器上的多 worker/多进程可见，并用恢复锁拒绝并发恢复提交。
 - `/system/restore` 的成功响应必须包含恢复来源、恢复完成时间、恢复前安全备份文件名或路径、连接重建结果和结果状态；失败响应必须包含失败阶段、失败原因和恢复前安全备份信息。
 - `/system/restore` 的成功、失败、取消、维护模式进入/退出、安全备份和连接重建结果都必须写入 `SystemLogs`。
+
+### T074 Database Maintenance Coverage Audit
+
+- 当前管理员可达入口为 `GET /system/logs` 页面中的“数据库备份/恢复覆盖审计”区；该区域只对管理员显示，财务仍只具备日志查看与导出能力。
+- 当前 route 层已有 `POST /system/backup` 与 `POST /system/restore`，且都通过 RBAC 限制为管理员；非管理员不得看到页面审计区，也不得调用写接口。
+- 当前 service 层的 `create_backup` 已通过专用 autocommit SQL Server 维护连接执行真实 `BACKUP DATABASE ... TO DISK = N'...bak'`，并在返回成功前进一步执行 `RESTORE HEADERONLY` 与 `RESTORE VERIFYONLY WITH CHECKSUM` 校验，记录 `system.backup` 成功/失败日志；不再生成 JSON manifest 作为备份产物。备份路径优先取 SQL Server 实例默认备份目录，其次取配置 `SQL_SERVER_BACKUP_DIR`，最后才退回应用 `EXPORT_DIR`。
+- 当前 service 层的 `restore_backup` 已改为真实 SQL Server `.bak` 恢复流程：恢复前要求强确认与风险勾选，自动触发当前库安全备份，进入跨进程共享维护模式，获取恢复锁，断开应用数据库连接，通过专用 master 维护连接执行 `RESTORE HEADERONLY`、`RESTORE FILELISTONLY` 和 `RESTORE DATABASE ... WITH REPLACE, RECOVERY, CHECKSUM`，并在恢复后重建连接。
+- 当前 `app/templates/system/logs.html` 已有管理员专属 `.bak` 备份按钮、备份原因输入和结果展示位，也已提供 `.bak` 上传、服务器路径输入、强确认控件、维护模式状态、恢复前安全备份状态和连接重建结果位。
+- T076 已修改 `app/blueprints/system/routes.py`、`app/services/system_service.py`、`app/templates/system/logs.html` 与 `tests/contract/test_reporting_system_contract.py`，将备份从 JSON manifest 升级为管理员页面可触发的 SQL Server `.bak` 备份。
+- T077 已修改 `app/blueprints/system/routes.py`、`app/services/system_service.py`、`app/templates/system/logs.html`、`tests/contract/test_reporting_system_contract.py` 与 `tests/integration/test_reporting_system_flow.py`，实现真实 `.bak` 恢复、强确认、恢复前安全备份、维护模式业务拦截和恢复结果审计；真实 SQL Server 连通验收由人工在目标数据库环境执行。

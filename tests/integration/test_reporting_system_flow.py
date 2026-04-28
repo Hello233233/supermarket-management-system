@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app.models.enums import StaffRole
+from app.utils.maintenance import enter_maintenance_mode, exit_maintenance_mode
 from tests.conftest import seed_batch, seed_member, seed_product_graph, seed_staff
 
 
@@ -10,8 +11,11 @@ def _login(client, account: str) -> None:
 
 
 def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
+    app,
     client,
     db_session,
+    monkeypatch,
+    tmp_path,
 ) -> None:
     seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
     seed_staff(db_session, staff_id="C001", account="cashier", role=StaffRole.CASHIER.value)
@@ -304,6 +308,42 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
 
     client.post("/logout")
     _login(client, "admin")
+    app.config["EXPORT_DIR"] = str(tmp_path / "sql-backups")
+
+    def fake_execute_backup(self, *, backup_path, expected_database):
+        backup_path.parent.mkdir(parents=True, exist_ok=True)
+        backup_path.write_bytes(b"mock-sql-server-backup")
+        return "supermarket"
+
+    def fake_verify_backup(self, *, backup_path, expected_database):
+        assert backup_path.exists()
+
+    def fake_execute_restore(self, *, backup_path, expected_database):
+        assert str(backup_path).endswith(".bak")
+        return {
+            "database": expected_database,
+            "backupDatabase": expected_database,
+            "fileCount": 2,
+            "moveCount": 2,
+            "verificationMethod": "mocked restore",
+        }
+
+    monkeypatch.setattr(
+        "app.services.system_service.SystemService._execute_sql_server_backup",
+        fake_execute_backup,
+    )
+    monkeypatch.setattr(
+        "app.services.system_service.SystemService._verify_sql_server_backup",
+        fake_verify_backup,
+    )
+    monkeypatch.setattr(
+        "app.services.system_service.SystemService._execute_sql_server_restore",
+        fake_execute_restore,
+    )
+    monkeypatch.setattr(
+        "app.services.system_service.SystemService._close_application_database_connections",
+        lambda self: None,
+    )
 
     backup_response = client.post("/system/backup", json={"reason": "US4 verification"})
     backup_payload = backup_response.get_json()
@@ -311,7 +351,12 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
 
     restore_response = client.post(
         "/system/restore",
-        json={"backup_path": backup_payload["backupPath"], "reason": "Recovery rehearsal"},
+        json={
+            "backup_path": backup_payload["backupPath"],
+            "reason": "Recovery rehearsal",
+            "acknowledge_restore": True,
+            "confirmation": "supermarket",
+        },
     )
     assert restore_response.status_code == 200
 
@@ -325,3 +370,58 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
     assert logs_payload["logs"][0]["operationType"] == "system.restore"
     assert logs_payload["logs"][0]["metadata"]["backup_path"] == backup_payload["backupPath"]
     assert inbound_payload["recordId"].startswith("INB-")
+
+
+def test_database_restore_maintenance_mode_blocks_business_requests(
+    app,
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
+    seed_staff(db_session, staff_id="C001", account="cashier", role=StaffRole.CASHIER.value)
+
+    _login(client, "admin")
+    with app.app_context():
+        enter_maintenance_mode(
+            reason="Recovery rehearsal",
+            actor_id="A001",
+            stage="restore",
+            message="正在执行 SQL Server .bak 恢复。",
+        )
+
+    try:
+        checkout = client.post("/api/pos/checkout", json={"items": []})
+        assert checkout.status_code == 503
+        assert checkout.get_json()["maintenance"]["enabled"] is True
+
+        inbound = client.post(
+            "/inventory/inbound",
+            json={"batch_id": "B001", "quantity": "1.000"},
+        )
+        assert inbound.status_code == 503
+
+        approve_void = client.post(
+            "/sales/ORD-MISSING/void-approve",
+            json={"reason": "Maintenance should block this first"},
+        )
+        assert approve_void.status_code == 503
+
+        export_response = client.get(
+            "/reports/export",
+            query_string={"report": "sales"},
+            headers={"Accept": "application/json"},
+        )
+        assert export_response.status_code == 503
+
+        logs_response = client.get("/system/logs", headers={"Accept": "application/json"})
+        assert logs_response.status_code == 200
+
+        client.post("/logout")
+        login_response = client.post(
+            "/login",
+            json={"account": "cashier", "password": "password123"},
+        )
+        assert login_response.status_code == 503
+    finally:
+        with app.app_context():
+            exit_maintenance_mode(stage="idle", message="测试结束。")

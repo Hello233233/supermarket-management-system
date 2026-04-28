@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flask import Flask, g, redirect, render_template, request, session, url_for
+from flask import Flask, g, jsonify, redirect, render_template, request, session, url_for
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.blueprints.auth.routes import auth_bp
 from app.blueprints.help.routes import help_bp
@@ -22,6 +23,7 @@ from app.models.enums import EmploymentStatus, StaffRole
 from app.repositories.staff_repository import StaffRepository
 from app.utils.db import close_session, get_session, init_db
 from app.utils.errors import register_error_handlers
+from app.utils.maintenance import get_maintenance_state, is_maintenance_mode_enabled
 from app.utils.navigation import (
     build_dashboard_sections,
     build_navigation,
@@ -45,20 +47,80 @@ def create_app(config_overrides: dict | None = None) -> Flask:
     init_db(app)
     register_error_handlers(app)
 
+    def _maintenance_response():
+        if not is_maintenance_mode_enabled():
+            return None
+
+        endpoint = request.endpoint or ""
+        allowed_endpoints = {
+            "static",
+            "auth.logout",
+            "system.system_logs",
+            "system.restore_backup",
+            "system.export_logs",
+        }
+        if endpoint in allowed_endpoints or endpoint.startswith("static"):
+            return None
+
+        state = get_maintenance_state()
+        message = "系统正在数据库恢复维护模式中，请稍后再试。"
+        wants_json = (
+            request.path.startswith("/api/")
+            or request.is_json
+            or "application/json" in request.headers.get("Accept", "")
+        )
+        if wants_json:
+            return jsonify({"error": message, "maintenance": state}), 503
+        return (
+            render_template(
+                "base.html",
+                page_title="维护模式",
+                error_message=message,
+                maintenance_state=state,
+            ),
+            503,
+        )
+
     @app.before_request
-    def load_request_context() -> None:
-        db_session = get_session()
-        staff_id = session.get("staff_id")
-        if staff_id:
-            g.current_staff = StaffRepository(db_session).get_by_id(staff_id)
-            if (
-                g.current_staff is None
-                or int(g.current_staff.employment_status) != int(EmploymentStatus.ACTIVE)
-            ):
-                session.clear()
-                g.current_staff = None
-        else:
+    def load_request_context():
+        maintenance_response = _maintenance_response()
+        if maintenance_response is not None:
             g.current_staff = None
+            return maintenance_response
+
+        try:
+            db_session = get_session()
+            staff_id = session.get("staff_id")
+            if staff_id:
+                g.current_staff = StaffRepository(db_session).get_by_id(staff_id)
+                if (
+                    g.current_staff is None
+                    or int(g.current_staff.employment_status) != int(EmploymentStatus.ACTIVE)
+                ):
+                    session.clear()
+                    g.current_staff = None
+            else:
+                g.current_staff = None
+        except SQLAlchemyError as error:
+            close_session(error)
+            g.current_staff = None
+            message = "数据库连接暂不可用，可能正在恢复或重启，请稍后刷新。"
+            wants_json = (
+                request.path.startswith("/api/")
+                or request.is_json
+                or "application/json" in request.headers.get("Accept", "")
+            )
+            if wants_json:
+                return jsonify({"error": message}), 503
+            return (
+                render_template(
+                    "base.html",
+                    page_title="数据库连接暂不可用",
+                    error_message=message,
+                ),
+                503,
+            )
+        return None
 
     @app.teardown_request
     def shutdown_request(error: BaseException | None) -> None:
@@ -84,10 +146,11 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         current_staff = getattr(g, "current_staff", None)
         current_role = resolve_role(current_staff)
         if current_role is None:
-            return {}
+            return {"maintenance_state": get_maintenance_state()}
         return {
             "StaffRole": StaffRole,
             "current_role": current_role,
+            "maintenance_state": get_maintenance_state(),
             "navigation_sections": build_navigation(
                 current_role,
                 active_endpoint=request.endpoint,

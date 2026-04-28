@@ -9,7 +9,9 @@ from openpyxl import load_workbook
 
 from app.models import OrderDetail, SystemLog
 from app.models.enums import StaffRole
-from tests.conftest import seed_batch, seed_order, seed_product_graph, seed_staff
+from app.models.promotion import PromotionStrategy
+from app.utils.errors import DatabaseOperationError
+from tests.conftest import seed_batch, seed_order, seed_product_graph, seed_promotion, seed_staff
 
 
 def _login(client, *, account: str, password: str = "password123") -> None:
@@ -252,6 +254,7 @@ def test_system_log_page_filters_and_export_contract(client, db_session) -> None
     assert "operation_type=system.restore" in html
     assert "已登记恢复演练。" in html
     assert "登记入库。" not in html
+    assert 'data-backup-form' not in html
 
     export_response = client.get("/system/logs/export", query_string=query)
     assert export_response.status_code == 200
@@ -273,6 +276,410 @@ def test_system_log_page_filters_and_export_contract(client, db_session) -> None
     client.post("/logout")
     _login(client, account="cashier")
     assert client.get("/system/logs/export", query_string=query).status_code == 403
+
+
+def test_admin_backup_restore_page_hides_forms_from_finance_and_shows_them_to_admin(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+
+    _login(client, account="finance")
+    finance_page = client.get("/system/logs")
+    finance_html = finance_page.get_data(as_text=True)
+    assert finance_page.status_code == 200
+    assert 'data-backup-form' not in finance_html
+    assert 'data-restore-form' not in finance_html
+    assert 'id="backup_reason"' not in finance_html
+    assert 'id="server_backup_path"' not in finance_html
+    assert 'id="restore_confirmation"' not in finance_html
+    assert 'name="reason"' not in finance_html
+    assert "SQL Server .bak 备份" not in finance_html
+    assert "SQL Server .bak 恢复" not in finance_html
+
+    client.post("/logout")
+    _login(client, account="admin")
+    admin_page = client.get("/system/logs")
+    admin_html = admin_page.get_data(as_text=True)
+    assert admin_page.status_code == 200
+    assert 'data-backup-form' in admin_html
+    assert 'id="backup_reason"' in admin_html
+    assert 'name="reason"' in admin_html
+    assert 'action="/system/backup"' in admin_html
+    assert "创建 .bak 备份" in admin_html
+    assert 'data-backup-result' in admin_html
+    assert 'data-restore-form' in admin_html
+    assert 'data-restore-result' in admin_html
+    assert 'id="server_backup_path"' in admin_html
+    assert 'name="backup_file"' in admin_html
+    assert 'id="acknowledge_restore"' in admin_html
+    assert 'id="restore_confirmation"' in admin_html
+    assert 'action="/system/restore"' in admin_html
+    assert "执行 .bak 恢复" in admin_html
+    assert "覆盖审计" not in admin_html
+    assert "T077" not in admin_html
+    assert "检查项" not in admin_html
+    assert "维护模式状态" in admin_html
+
+
+def test_system_backup_contract_rejects_sqlite_and_logs_failure(client, db_session) -> None:
+    seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
+    _login(client, account="admin")
+
+    response = client.post("/system/backup", json={"reason": "SQLite should fail"})
+    payload = response.get_json()
+    assert response.status_code == 500
+    assert "SQL Server" in payload["error"]
+
+    db_session.expire_all()
+    log = (
+        db_session.query(SystemLog)
+        .filter(SystemLog.operation_type == "system.backup")
+        .order_by(SystemLog.operation_time.desc())
+        .first()
+    )
+    assert log is not None
+    metadata = json.loads(log.operation_description)["metadata"]
+    assert metadata["status"] == "failed"
+    assert metadata["reason"] == "SQLite should fail"
+    assert metadata["backup_path"].endswith(".bak")
+    assert metadata["backup_directory_source"] == "app_export"
+    assert "SQLite" not in metadata["backup_path"]
+
+
+def test_system_backup_contract_returns_bak_metadata_and_writes_logs(
+    app,
+    client,
+    db_session,
+    monkeypatch,
+    tmp_path,
+) -> None:
+    seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
+    app.config["EXPORT_DIR"] = str(tmp_path / "sql-backups")
+
+    def fake_execute_backup(self, *, backup_path, expected_database):
+        assert backup_path.suffix == ".bak"
+        backup_path.parent.mkdir(parents=True, exist_ok=True)
+        backup_path.write_bytes(b"mock-sql-server-backup")
+        return "SupermarketDB"
+
+    def fake_verify_backup(self, *, backup_path, expected_database):
+        assert backup_path.suffix == ".bak"
+        assert expected_database == "SupermarketDB"
+        assert backup_path.exists()
+
+    monkeypatch.setattr(
+        "app.services.system_service.SystemService._execute_sql_server_backup",
+        fake_execute_backup,
+    )
+    monkeypatch.setattr(
+        "app.services.system_service.SystemService._verify_sql_server_backup",
+        fake_verify_backup,
+    )
+
+    _login(client, account="admin")
+
+    json_response = client.post("/system/backup", json={"reason": "Pre-release backup"})
+    json_payload = json_response.get_json()
+    assert json_response.status_code == 201
+    assert json_payload["status"] == "created"
+    assert json_payload["database"] == "SupermarketDB"
+    assert json_payload["reason"] == "Pre-release backup"
+    assert json_payload["backupPath"].endswith(".bak")
+    assert json_payload["backupFileName"].endswith(".bak")
+    assert json_payload["backupDirectorySource"] == "app_export"
+    assert json_payload["verificationMethod"] == "RESTORE HEADERONLY + VERIFYONLY"
+    assert ".mdf" not in json_payload["backupPath"]
+    assert ".ldf" not in json_payload["backupPath"]
+    assert (
+        json_payload["message"]
+        == "已完成 SQL Server .bak 备份，并通过 RESTORE HEADERONLY / VERIFYONLY 校验。"
+    )
+
+    html_response = client.post("/system/backup", data={"reason": "Manual verification backup"})
+    html = html_response.get_data(as_text=True)
+    assert html_response.status_code == 201
+    assert 'data-backup-result' in html
+    assert "最近一次备份结果" in html
+    assert "Manual verification backup" in html
+    assert ".bak" in html
+    assert "已完成 SQL Server .bak 备份，并通过 RESTORE HEADERONLY / VERIFYONLY 校验。" in html
+    assert "app_export" in html
+    assert "RESTORE HEADERONLY + VERIFYONLY" in html
+
+    db_session.expire_all()
+    log = (
+        db_session.query(SystemLog)
+        .filter(SystemLog.operation_type == "system.backup")
+        .order_by(SystemLog.operation_time.desc())
+        .first()
+    )
+    assert log is not None
+    payload = json.loads(log.operation_description)
+    assert payload["message"] == "已完成 SQL Server .bak 备份。"
+    assert payload["metadata"]["status"] == "created"
+    assert payload["metadata"]["database"] == "SupermarketDB"
+    assert payload["metadata"]["backup_path"].endswith(".bak")
+    assert payload["metadata"]["backup_file_name"].endswith(".bak")
+    assert payload["metadata"]["backup_directory_source"] == "app_export"
+    assert payload["metadata"]["verification_method"] == "RESTORE HEADERONLY + VERIFYONLY"
+
+
+def test_system_backup_contract_treats_verification_failure_as_failed_backup(
+    app,
+    client,
+    db_session,
+    monkeypatch,
+    tmp_path,
+) -> None:
+    seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
+    app.config["EXPORT_DIR"] = str(tmp_path / "sql-backups")
+
+    def fake_execute_backup(self, *, backup_path, expected_database):
+        backup_path.parent.mkdir(parents=True, exist_ok=True)
+        backup_path.write_bytes(b"mock-sql-server-backup")
+        return "SupermarketDB"
+
+    def fake_verify_backup(self, *, backup_path, expected_database):
+        raise DatabaseOperationError(
+            "SQL Server .bak 备份校验失败：RESTORE HEADERONLY 未返回备份头信息。"
+        )
+
+    monkeypatch.setattr(
+        "app.services.system_service.SystemService._execute_sql_server_backup",
+        fake_execute_backup,
+    )
+    monkeypatch.setattr(
+        "app.services.system_service.SystemService._verify_sql_server_backup",
+        fake_verify_backup,
+    )
+
+    _login(client, account="admin")
+
+    response = client.post("/system/backup", json={"reason": "Verification must fail closed"})
+    payload = response.get_json()
+    assert response.status_code == 500
+    assert (
+        payload["error"]
+        == "SQL Server .bak 备份校验失败：RESTORE HEADERONLY 未返回备份头信息。"
+    )
+
+    db_session.expire_all()
+    log = (
+        db_session.query(SystemLog)
+        .filter(SystemLog.operation_type == "system.backup")
+        .order_by(SystemLog.operation_time.desc())
+        .first()
+    )
+    assert log is not None
+    log_payload = json.loads(log.operation_description)
+    assert log_payload["metadata"]["status"] == "failed"
+    assert log_payload["metadata"]["reason"] == "Verification must fail closed"
+    assert log_payload["metadata"]["verification_method"] == "RESTORE HEADERONLY + VERIFYONLY"
+    assert "RESTORE HEADERONLY" in log_payload["metadata"]["error"]
+
+
+def test_system_restore_contract_requires_strong_confirmation_and_logs_cancelled(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
+    _login(client, account="admin")
+
+    response = client.post(
+        "/system/restore",
+        json={
+            "backup_path": "C:/sql-backups/supermarket-full.bak",
+            "reason": "Missing confirmation should stop restore",
+            "acknowledge_restore": True,
+        },
+    )
+    payload = response.get_json()
+    assert response.status_code == 400
+    assert "恢复确认不正确" in payload["error"]
+
+    db_session.expire_all()
+    log = (
+        db_session.query(SystemLog)
+        .filter(SystemLog.operation_type == "system.restore")
+        .order_by(SystemLog.operation_time.desc())
+        .first()
+    )
+    assert log is not None
+    log_payload = json.loads(log.operation_description)
+    assert log_payload["metadata"]["status"] == "cancelled"
+    assert log_payload["metadata"]["stage"] == "confirmation"
+    assert log_payload["metadata"]["backup_path"].endswith(".bak")
+
+
+def test_system_restore_contract_returns_restore_metadata_and_writes_audit_logs(
+    app,
+    client,
+    db_session,
+    monkeypatch,
+    tmp_path,
+) -> None:
+    seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
+    app.config["EXPORT_DIR"] = str(tmp_path / "sql-backups")
+
+    def fake_execute_backup(self, *, backup_path, expected_database):
+        backup_path.parent.mkdir(parents=True, exist_ok=True)
+        backup_path.write_bytes(b"mock-safety-backup")
+        return "supermarket"
+
+    def fake_verify_backup(self, *, backup_path, expected_database):
+        assert backup_path.exists()
+
+    def fake_execute_restore(self, *, backup_path, expected_database):
+        assert str(backup_path).endswith(".bak")
+        assert expected_database == "supermarket"
+        return {
+            "database": expected_database,
+            "backupDatabase": "supermarket",
+            "fileCount": 2,
+            "moveCount": 2,
+            "verificationMethod": "mocked restore",
+        }
+
+    monkeypatch.setattr(
+        "app.services.system_service.SystemService._execute_sql_server_backup",
+        fake_execute_backup,
+    )
+    monkeypatch.setattr(
+        "app.services.system_service.SystemService._verify_sql_server_backup",
+        fake_verify_backup,
+    )
+    monkeypatch.setattr(
+        "app.services.system_service.SystemService._execute_sql_server_restore",
+        fake_execute_restore,
+    )
+    monkeypatch.setattr(
+        "app.services.system_service.SystemService._close_application_database_connections",
+        lambda self: None,
+    )
+
+    _login(client, account="admin")
+    response = client.post(
+        "/system/restore",
+        json={
+            "backup_path": "C:/sql-backups/supermarket-full.bak",
+            "reason": "Recovery rehearsal",
+            "acknowledge_restore": True,
+            "confirmation": "supermarket",
+        },
+    )
+    payload = response.get_json()
+    assert response.status_code == 200
+    assert payload["status"] == "restored"
+    assert payload["backupPath"].endswith(".bak")
+    assert payload["safetyBackup"]["status"] == "created"
+    assert payload["safetyBackup"]["backupPath"].endswith(".bak")
+    assert payload["connectionRebuild"]["status"] == "rebuilt"
+    assert payload["restoreMetadata"]["verificationMethod"] == "mocked restore"
+
+    db_session.expire_all()
+    operation_types = {
+        row[0]
+        for row in db_session.query(SystemLog.operation_type)
+        .filter(SystemLog.staff_id == "A001")
+        .all()
+    }
+    assert {
+        "system.maintenance.enter",
+        "system.backup",
+        "system.restore.connection_rebuild",
+        "system.restore",
+        "system.maintenance.exit",
+    } <= operation_types
+    restore_log = (
+        db_session.query(SystemLog)
+        .filter(SystemLog.operation_type == "system.restore")
+        .order_by(SystemLog.operation_time.desc())
+        .first()
+    )
+    assert restore_log is not None
+    restore_payload = json.loads(restore_log.operation_description)
+    assert restore_payload["metadata"]["status"] == "restored"
+    assert restore_payload["metadata"]["safety_backup"]["backup_path"].endswith(".bak")
+    assert restore_payload["metadata"]["connection_rebuild"]["status"] == "rebuilt"
+
+
+def test_promotion_page_edit_entry_options_and_form_error_feedback(client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_product_graph(db_session)
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-EDIT",
+        strategy_name="Editable Milk Discount",
+        product_id="PRD1",
+        member_level_req="gold",
+    )
+
+    _login(client, account="finance")
+
+    page = client.get("/promotions")
+    html = page.get_data(as_text=True)
+    assert page.status_code == 200
+    assert 'href="/promotions/PROMO-EDIT/edit"' in html
+    assert 'id="discount_type" name="discount_type"' in html
+    assert 'id="status" name="status"' in html
+    assert 'id="member_level_req" name="member_level_req"' in html
+    assert 'id="product_id" name="product_id"' in html
+    assert 'value="gold"' in html
+    assert "高级会员" in html
+    assert 'value="PRD1"' in html
+    assert "PRD1 - Milk" in html
+
+    edit_page = client.get("/promotions/PROMO-EDIT/edit")
+    edit_html = edit_page.get_data(as_text=True)
+    assert edit_page.status_code == 200
+    assert 'action="/promotions/PROMO-EDIT"' in edit_html
+    assert 'name="_method" value="PATCH"' in edit_html
+    assert 'value="PROMO-EDIT" readonly' in edit_html
+    assert "保存修改" in edit_html
+    assert "Editable Milk Discount" in edit_html
+
+    selected_product = edit_html.index('value="PRD1"')
+    assert "selected" in edit_html[selected_product : selected_product + 120]
+    selected_level = edit_html.index('value="gold"')
+    assert "selected" in edit_html[selected_level : selected_level + 120]
+
+    invalid_update = client.post(
+        "/promotions/PROMO-EDIT",
+        data={"_method": "PATCH", "discount_value": "1.50"},
+    )
+    invalid_update_html = invalid_update.get_data(as_text=True)
+    assert invalid_update.status_code == 400
+    assert "折扣值必须在 0 到 1 之间。" in invalid_update_html
+    assert 'data-promotion-form-error' in invalid_update_html
+    assert 'value="1.50"' in invalid_update_html
+    assert "Editable Milk Discount" in invalid_update_html
+
+    db_session.expire_all()
+    unchanged = db_session.get(PromotionStrategy, "PROMO-EDIT")
+    assert unchanged is not None
+    assert unchanged.discount_value == Decimal("0.10")
+
+    invalid_create = client.post(
+        "/promotions",
+        data={
+            "strategy_id": "PROMO-BAD",
+            "strategy_name": "Missing Product",
+            "discount_type": "discount",
+            "discount_value": "0.10",
+            "product_id": "PRD-NOPE",
+            "member_level_req": "gold",
+            "start_time": "2026/04/01",
+            "end_time": "2026/04/30",
+            "status": "1",
+        },
+    )
+    invalid_create_html = invalid_create.get_data(as_text=True)
+    assert invalid_create.status_code == 404
+    assert "未找到商品 PRD-NOPE。" in invalid_create_html
+    assert 'value="PROMO-BAD"' in invalid_create_html
+    assert db_session.get(PromotionStrategy, "PROMO-BAD") is None
 
 
 def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_session) -> None:
@@ -388,21 +795,14 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
     assert client.get("/reports/sales", headers={"Accept": "application/json"}).status_code == 403
     assert client.get("/promotions/active").status_code == 403
     assert client.post("/system/backup", json={}).status_code == 403
+    assert client.post("/system/restore", json={}).status_code == 403
 
     client.post("/logout")
     _login(client, account="admin")
-
-    backup_response = client.post("/system/backup", json={"reason": "Nightly backup"})
-    backup_payload = backup_response.get_json()
-    assert backup_response.status_code == 201
-    assert backup_payload["status"] == "created"
-    assert backup_payload["backupPath"].endswith(".json")
-
-    restore_response = client.post(
-        "/system/restore",
-        json={"backup_path": backup_payload["backupPath"], "reason": "Recovery drill"},
-    )
-    restore_payload = restore_response.get_json()
-    assert restore_response.status_code == 200
-    assert restore_payload["status"] == "restored"
-    assert restore_payload["backupPath"] == backup_payload["backupPath"]
+    admin_logs = client.get("/system/logs")
+    admin_logs_html = admin_logs.get_data(as_text=True)
+    assert admin_logs.status_code == 200
+    assert 'data-backup-form' in admin_logs_html
+    assert 'action="/system/backup"' in admin_logs_html
+    assert 'data-restore-form' in admin_logs_html
+    assert 'action="/system/restore"' in admin_logs_html
