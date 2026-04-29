@@ -578,6 +578,8 @@ T045 Role-sensitive help delivery
 - **最小可演示闭环**: `T001-T031`
 - **含账务纠偏能力**: `T001-T037`
 - **完整课程/实验交付范围**: `T001-T077`
+- **新增待执行 UI 边界收口任务**: `T078-T084`
+- **新增待执行业务缺陷收口任务**: `T085-T091`
 
 ---
 
@@ -739,3 +741,124 @@ T045 Role-sensitive help delivery
   前端支持: 管理员恢复流程必须有可见 Web 表单；页面支持上传 `.bak` 或填写服务器可访问 `.bak` 路径，提供强确认控件、恢复前安全备份提示、维护模式进入/退出状态和恢复成功/失败结果展示；恢复期间业务页面应显示维护模式或被拒绝，不能只存在服务端内部状态。
   验收标准: 管理员可通过 Web 管理界面导入 SQL Server `.bak` 文件或选择服务器可访问的 `.bak` 路径执行真实恢复；恢复前必须强确认并自动生成当前库安全备份；恢复期间必须进入维护模式并拒绝新的登录、结账、入库、作废审批、报表导出等业务请求；恢复过程必须处理应用数据库连接和 SQL Server 独占访问；恢复成功、失败、取消、安全备份、维护模式进入/退出和连接重建结果均写入 `SystemLogs`；不得以读取 manifest 登记日志冒充真实恢复；测试覆盖恢复入口可见性、强确认缺失被拒绝、维护模式下关键业务请求被拦截。
   完成记录: 2026-04-28 已将 `POST /system/restore` 从 JSON manifest 登记替换为真实 SQL Server `.bak` 恢复流程：管理员页面新增 `.bak` 上传、服务器路径输入、恢复原因、风险确认、数据库名强确认、维护模式状态和恢复结果展示；route 支持 JSON 与 HTML 表单结果回填，并对 HTML 恢复使用 303 重定向回 `/system/logs`，避免刷新或回车重复提交。`SystemService.restore_backup()` 现在要求强确认，恢复前调用当前库安全备份，进入维护模式，关闭应用连接，通过 master 维护连接执行 `RESTORE HEADERONLY` / `RESTORE FILELISTONLY` / `RESTORE DATABASE ... WITH REPLACE, RECOVERY, CHECKSUM`，恢复后执行连接重建探测，并记录维护模式进入/退出、安全备份、恢复成功/失败/取消和连接重建日志。应用级维护模式会拒绝新的登录、结账、入库、作废审批、报表导出等业务请求，同时保留管理员日志页/恢复接口用于观察和完成恢复。为支持同机多 worker/多进程并发部署，维护模式状态已改为 `MAINTENANCE_STATE_DIR` 或 `LOG_DIR/maintenance` 下的共享状态文件，恢复流程使用原子 `restore.lock` 防止并发恢复；前端恢复表单会在提交后禁用按钮显示“恢复中”，并对上传文件与服务器路径做互斥控制。契约与集成测试已补充恢复入口可见性、强确认缺失拒绝、mock SQL Server 恢复审计和维护模式业务拦截覆盖；真实 SQL Server 连通验收由人工在目标数据库环境执行。
+  确认记录: 2026-04-28 用户已在真实 SQL Server 环境完成人工验收：执行恢复后，新添加的人员数据随数据库回退而消失，说明 `.bak` 恢复确实覆盖当前业务库；回车重复提交问题已通过 HTML 恢复后的 303 PRG 行为收口。后续不再继续把数据库维护 UI 扩展在系统日志页，改由 `T078-T084` 拆分为独立数据库维护页面；本次只登记任务，不执行这些新任务。
+
+---
+
+## Phase 10: UI Boundary Closure - Database Maintenance Page Split
+
+**Purpose**: 将已经完成的 SQL Server `.bak` 备份/恢复能力从“系统日志”页面语义中拆出，形成管理员专属数据库维护入口；系统日志页回归日志筛选、查看和导出职责。  
+**Status**: 待执行。本阶段仅登记后续任务，不在本轮开始实现。
+
+- [ ] T078 [US4] Confirm independent database maintenance page scope in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/contracts/http-interface.md`
+  模块: `US4 / Database Maintenance UI Boundary`
+  输入依赖: `T074`, `T076`, `T077`
+  输出产物: 规格、计划和 HTTP 契约中的页面边界说明，明确 `/system/logs` 只承载日志能力，数据库备份/恢复归属管理员数据库维护页。
+  前端支持: 规格必须明确系统日志页不显示 `.bak` 备份/恢复表单、覆盖审计表或开发态检查项；数据库维护页作为单独页面承载备份、恢复、维护模式状态和最近结果。
+  验收标准: 后续 UI skill 和实现任务可直接依据规格判断两个页面的边界；不再以“系统日志页中的维护区”作为最终交付口径。
+
+- [ ] T079 [US4] Add administrator database maintenance route and page shell in `app/blueprints/system/routes.py`, `app/templates/system/database_maintenance.html`
+  模块: `US4 / Database Maintenance Route`
+  输入依赖: `T078`
+  输出产物: 管理员专属 `GET /system/database-maintenance` 页面入口、页面标题、维护状态和最近备份/恢复结果承载位。
+  前端支持: 页面只提供数据库维护工作区骨架和必要状态位，不引入开发态覆盖审计表；页面命名应与系统日志页区分清楚。
+  验收标准: 管理员可访问数据库维护页；财务、仓库员、收银员不可访问；维护模式期间管理员仍可进入该页面观察恢复状态。
+
+- [ ] T080 [US4] Move backup and restore forms out of system logs into the database maintenance page in `app/templates/system/logs.html`, `app/templates/system/database_maintenance.html`, `app/blueprints/system/routes.py`
+  模块: `US4 / Backup Restore UI Relocation`
+  输入依赖: `T079`
+  输出产物: 备份表单、恢复表单、强确认控件、上传/服务器路径互斥逻辑、提交后禁用状态和恢复结果展示迁移到数据库维护页。
+  前端支持: `/system/logs` 仅保留日志筛选、分页和导出入口；数据库维护页保留 `.bak` 备份/恢复完整交互，并避免回车或刷新重复提交。
+  验收标准: 备份/恢复能力仍调用既有 `POST /system/backup` 与 `POST /system/restore`；HTML 恢复成功后的 PRG 目标改为数据库维护页；系统日志页不再出现数据库维护表单。
+
+- [ ] T081 [US4] Update navigation and role-visible entry points for database maintenance in `app/templates/base.html`, `app/templates/dashboard.html`, `app/blueprints/system/routes.py`
+  模块: `US4 / Database Maintenance Navigation`
+  输入依赖: `T079`
+  输出产物: 管理员可见的数据库维护导航或工作台入口，以及财务可见的系统日志入口边界。
+  前端支持: 财务仍可从财务分析进入系统日志，但不看到数据库维护入口；管理员可清晰进入数据库维护页，不需要借道系统日志页。
+  验收标准: 不同角色的导航与工作台入口符合 RBAC；数据库维护入口只对管理员展示，非管理员直接访问被拒绝。
+
+- [ ] T082 [US4] Add HelpDoc coverage for the database maintenance page in `specs/001-supermarket-system/spec.md`, `app/services/help_service.py`, `sql/004_helpdoc_seed.sql`, `docs/verification-checklist.md`
+  模块: `US4 / Database Maintenance HelpDoc`
+  输入依赖: `T078`, `T079`
+  输出产物: 新增 `system.database_maintenance` 或等价 `moduleName` 的页面清单、帮助映射、SQL seed、人工验收清单项，以及可在 SSMS 中复制执行的真实库 HelpDoc upsert 说明。
+  前端支持: 数据库维护页应有独立帮助内容；系统日志页帮助内容只说明日志筛选、查看和导出，不描述备份/恢复表单。
+  验收标准: 全局帮助按钮在数据库维护页可加载对应 SQL HelpDoc；T070 页面清单或后续清单补充该页面，且重复执行 seed 不产生重复数据；实现时若具备真实 SQL Server 连接和权限，应在用户确认后将新增 HelpDoc 记录 upsert 到真实业务库，否则必须让用户可直接从 `sql/004_helpdoc_seed.sql` 或验收文档复制 SQL 到 SSMS 新建查询执行。
+
+- [ ] T083 [US4] Update page-separation contract and integration coverage in `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`
+  模块: `US4 / Database Maintenance Page Separation Tests`
+  输入依赖: `T080`, `T081`
+  输出产物: 系统日志页与数据库维护页分离后的 HTML、RBAC、PRG 目标和维护模式拦截测试。
+  前端支持: 测试应断言 `/system/logs` 不含备份/恢复表单，管理员数据库维护页含完整表单，财务只能看到日志能力。
+  验收标准: 覆盖管理员页面可见性、非管理员不可见/不可调用、恢复 HTML 303 跳转到数据库维护页、维护模式期间业务请求仍被拒绝。
+
+- [ ] T084 [US4] Update manual verification notes for separated system logs and database maintenance in `docs/verification-checklist.md`, `specs/001-supermarket-system/quickstart.md`
+  模块: `US4 / Manual Verification Boundary`
+  输入依赖: `T080`, `T081`, `T082`
+  输出产物: 人工验收清单中分别记录系统日志页、数据库维护页、在线帮助、真实库 HelpDoc seed/upsert 执行方式和真实 SQL Server `.bak` 恢复验证步骤。
+  前端支持: 验收说明必须按页面分开描述，不再要求或暗示系统日志页承载数据库维护表单。
+  验收标准: 人工验收能独立确认日志查询/导出、数据库备份、数据库恢复、维护模式和帮助内容；新增页面 HelpDoc 必须能在真实业务库 `HelpDoc` 表查询到；真实数据库连通验证仍由人工在目标 SQL Server 环境执行，或在用户授权连接后由实现过程执行。
+
+---
+
+## Phase 11: Defect Closure - Business Rules and Input Constraints
+
+**Purpose**: 登记 2026-04-28 人工巡检确认的业务逻辑、输入约束和页面职责缺陷；本阶段不涉及 UI 样式美化。  
+**Status**: 待执行。本轮仅确认缺陷并写入任务，不开始实现。
+
+- [ ] T085 [US1] Adopt integer-only quantity policy and normalized product unit input in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `app/templates/products/form.html`, `app/templates/pos/index.html`, `app/static/js/pos.js`, `app/services/product_service.py`, `app/services/checkout_service.py`, `app/services/stock_service.py`, `tests/contract/test_pos_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/integration/test_checkout_flow.py`
+  模块: `US1 / Integer Quantity and Normalized Unit Policy`
+  输入依赖: `T025`, `T026`, `T029`, `T030`, `T031`
+  确认依据: `app/static/js/pos.js` 当前购物车数量输入为 `step="0.001"`，变更时只校验 `> 0` 与库存上限；`app/services/checkout_service.py` 的 `_aggregate_items()` 只校验数量为正数并聚合；`app/templates/products/form.html` 当前 `Unit` 为自由文本，容易出现 `30个每箱`、`30/箱`、`三十个每盒` 等混乱表述。
+  决策记录: 2026-04-28 已决定采用课程版本整数模型：当前系统不支持称重/散装小数商品，土豆、面粉等按盒、袋、包等预包装商品建档；商品单位允许表达 `500g/瓶`、`30个/箱` 等包装规格，但必须由规格数量、规格单位、包装单位等受控字段组合生成；SQL 数量字段可继续保留 `DECIMAL(18,3)` 作为历史设计与兼容能力，但页面、服务和契约不得开放小数数量输入。
+  输出产物: 规格/计划/数据模型/HTTP 契约中的整数数量口径和规范化商品单位口径、商品单位组件输入、商品/批次/库存动作/POS 数量输入约束、结账与库存服务端整数校验和测试覆盖。
+  前端支持: 商品新增/编辑页不得自由填写完整 `Unit` 文本，必须通过受控组件生成 `500g/瓶`、`30个/箱`、`袋` 等规范化单位；商品批次库存、入库、报废、上架、下架和 POS 购物车数量输入均应使用整数约束；不得提示或提供称重/散装小数销售能力。
+  验收标准: 前端和后端都拒绝小数、零和负数数量；直接调用 `/api/pos/checkout`、库存动作 POST 或商品批次维护不能绕过整数校验；商品单位服务端拒绝非规范自由文本并保存规范化结果；库存上限校验仍保持；订单明细数量与扣减库存一致。
+
+- [ ] T086 [US2] Add inbound batch auto-fill or batch selection rule in `app/blueprints/inventory/routes.py`, `app/templates/inventory/inbound.html`, `app/services/inbound_service.py`, `tests/contract/test_inventory_contract.py`
+  模块: `US2 / Inbound Batch Autofill`
+  输入依赖: `T018`, `T019`, `T022`, `T052`
+  确认依据: `inbound_page()` 已取 `products` 但 `app/templates/inventory/inbound.html` 未使用；入库模板只提供必填手输 `batch_id`；`InboundService.create_inbound()` 只自动生成入库记录号 `INB-*`，不生成或自动填充批次号。
+  输出产物: 入库页批次号自动填写或选择现有批次的明确规则，以及与后端入库语义一致的校验。
+  前端支持: 仓储员执行入库时不应被迫凭空手输批次号；页面应支持选择商品/批次后自动填入可入库批次号，或按规格明确生成新批次号。
+  验收标准: 入库 POST 仍保留服务端批次存在性、正整数数量和库存变更校验；页面传入的数据来源明确；契约测试覆盖批次号自动填充/候选数据存在。
+
+- [ ] T087 [US2] Add scrap batch existence pre-check in `app/blueprints/inventory/routes.py`, `app/templates/inventory/scrap.html`, `app/services/scrap_service.py`, `tests/contract/test_inventory_contract.py`
+  模块: `US2 / Scrap Batch Precheck`
+  输入依赖: `T018`, `T019`, `T023`, `T051`
+  确认依据: `scrap_page()` 只渲染报废表单，批次号为纯手输；当前批次不存在只会在最终提交时报错，服务端 fail closed 但缺少报废前的批次确认步骤。
+  输出产物: 按 `BatchID` 查询并确认批次存在、当前仓库/货架库存、可报废位置和正整数数量的预检流程。
+  前端支持: 报废前应先展示批次存在性、商品名、当前库存和可报废位置；不存在的批次应在提交前给出明确反馈。
+  验收标准: 预检不能替代最终 POST 的服务端校验；绕过预检直接提交仍需被服务端拦截；测试覆盖存在批次、不存在批次、小数/非正数量和最终报废提交。
+
+- [ ] T088 [US4] Reuse shared date field and parser for inventory report expiry filter in `app/templates/reports/inventory.html`, `app/static/js/sales-date-field.js`, `app/services/report_service.py`, `tests/contract/test_reporting_system_contract.py`
+  模块: `US4 / Inventory Report Date Consistency`
+  输入依赖: `T038`, `T039`, `T067`, `T068`
+  确认依据: `app/templates/reports/inventory.html` 的 `expiring_before` 当前是原生 `type="date"`；已有共享日期控件 `sales-date-field.js` 已在销售订单页和商品表单复用；`ReportService._parse_inventory_filters()` 仅接受 ISO 日期。
+  输出产物: 库存报表到期日前筛选复用共享日期控件和统一日期解析规则。
+  前端支持: 库存报表日期输入应与系统已有日期控件一致，支持同一输入格式和提交完成行为。
+  验收标准: `/reports/inventory` 页面暴露共享日期控件结构；`YYYY/MM/DD` 与 `YYYY-MM-DD` 等约定格式按同一口径解析；库存报表导出继续复用当前筛选条件。
+
+- [ ] T089 [US4] Reuse shared date field and enforce date constraints for sales report and export in `app/templates/reports/sales.html`, `app/services/report_service.py`, `app/services/sales_query_service.py`, `app/services/export_service.py`, `tests/contract/test_reporting_system_contract.py`
+  模块: `US4 / Sales Report Date Constraints`
+  输入依赖: `T034`, `T038`, `T039`, `T043`, `T068`
+  确认依据: `app/templates/reports/sales.html` 当前使用原生 `type="date"`；销售订单页已用共享日期控件并限制不得晚于今天；`ReportService._parse_sales_filters()` 未复用 `SalesQueryService` 的开始日期不得晚于结束日期、开始/结束不得晚于今天等约束，导出也走同一报表服务。
+  输出产物: 销售报表开始/结束日期复用共享控件，并在报表与导出路径统一执行日期约束。
+  前端支持: 销售报表日期控件应设置不得晚于今天；页面筛选和导出链接使用同一规范化日期参数。
+  验收标准: `start <= end`、开始/结束不晚于今天的规则同时作用于页面和 `/reports/export?report=sales`；非法日期返回明确错误；契约测试覆盖页面和导出。
+
+- [ ] T090 [US4] Decide promotion management page split in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `app/services/help_service.py`, `sql/004_helpdoc_seed.sql`, `docs/verification-checklist.md`, `app/blueprints/promotions/routes.py`, `app/templates/promotions/list.html`, `tests/contract/test_reporting_system_contract.py`
+  模块: `US4 / Promotion Page Boundary Decision`
+  输入依赖: `T040`, `T059`, `T060`, `T073`
+  确认依据: 当前合同和测试均按一个 `/promotions` 页面承载列表、新建表单和编辑表单；这不是已确认 bug，而是页面职责边界决策。
+  输出产物: 明确保留单页管理，或拆分为 `/promotions` 列表、`/promotions/new` 新建、`/promotions/{strategyId}/edit` 编辑的决策记录、HelpDoc 覆盖策略和后续实现范围。
+  前端支持: 若拆页，列表页只负责查询与入口，新建/编辑页承载表单；每个新增已登录页面都必须有独立或明确复用的 `moduleName` 与 SQL HelpDoc 数据；若保留单页，应明确当前单页是验收口径。
+  验收标准: 决策同步到 HTTP contract、路由、模板、HelpDoc 映射、SQL seed、人工验收清单和契约测试；若新增 `/promotions/new` 或 `/promotions/{strategyId}/edit` 页面，必须同步真实库 HelpDoc upsert 执行方式，不得在未改合同和 HelpDoc 覆盖的情况下把当前实现直接视为缺陷。
+
+- [ ] T091 [US2] Decide and harden shelf operation constraints in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `app/templates/inventory/shelf.html`, `app/services/shelf_service.py`, `app/services/stock_service.py`, `tests/contract/test_inventory_contract.py`
+  模块: `US2 / Shelf Operation Constraints`
+  输入依赖: `T018`, `T019`, `T024`, `T050`
+  确认依据: 货架核心服务端已有批次、数量、库存上限和非法目标校验；但页面数量字段仅 `required`，不是 `type="number"` 且无 `min/step`；“暂存不可售”当前只是下架目标元数据，库存仍加回 `WarehouseStock`，需要明确业务语义。
+  输出产物: 货架页正整数数量输入约束、区域/货架/层位选择器、规范化 `ShelfLocation` 规则、暂存不可售语义决策、原因必填规则和追溯/日志展示口径。
+  前端支持: 上架/转移货架位置不得再让用户自由填写完整位置文本，必须通过区域、货架、层位三个选择器生成规范化货架位置；上架/下架数量字段必须表达正整数约束；选择暂存不可售时应要求原因并明确后续状态含义。
+  验收标准: 服务端仍作为最终约束来源，并拒绝非法区域、货架、层位或绕过选择器提交的任意位置文本；测试覆盖非法目标、小数/非正数量、非法货架位置组件、上架超仓库库存、下架超货架库存、暂存不可售原因缺失和日志/追溯元数据。

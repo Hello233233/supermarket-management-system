@@ -6,6 +6,8 @@
 - `WarehouseStock` 与 `ShelfStock` 是同一批次在两个业务位置上的数量真值。
 - 销售、上架、报废、入库回退、作废回滚都必须通过明确的业务动作改变库存。
 - 有历史业务记录的主数据实体不得物理删除，应通过状态字段停用。
+- 当前课程版本不支持称重或散装小数数量商品；所有销售数量、库存数量和库存动作数量在业务层按正整数处理。SQL 字段可继续保留 `DECIMAL(18,3)` 精度作为历史设计与兼容能力，但应用层、页面和契约不得开放小数数量输入。
+- `Products.Unit` 仍保存文本，但必须是由受控单位组件生成的规范化展示值，例如 `500g/瓶`、`30个/箱`、`袋`。该文本描述每个整数销售单位的包装规格，不代表可按 0.5 瓶、0.25 箱等小数数量销售。
 
 ## Core Entities
 
@@ -54,7 +56,7 @@
 | ProductID | 商品编号 | 主键 |
 | SupplierID | 供应商编号 | 外键 -> `Suppliers` |
 | ProductName | 商品名称 | 必填 |
-| Unit | 零售单位 | 必填 |
+| Unit | 零售单位/包装规格 | 必填；保存规范化文本，如 `500g/瓶`、`30个/箱`、`袋`，不得自由手写非规范表述 |
 | RetailPrice | 零售价 | >= 0 |
 | ProductStatus | 商品状态 | 0 在售 / 1 下架或停用 |
 | Category | 分类 | 必填 |
@@ -66,6 +68,7 @@
 **状态规则**:
 - 下架商品不得新增销售
 - 有历史销售或库存记录的商品不得物理删除
+- 商品单位必须由规格数量、规格单位、包装单位等受控字段组合并规范化后保存；不得保存 `30个每箱`、`30/箱`、`三十个每盒` 等自由文本变体
 
 ### ProductBatches
 
@@ -76,8 +79,8 @@
 | ManufactureDate | 生产日期 | <= ExpiryDate |
 | ExpiryDate | 到期日期 | >= ManufactureDate |
 | PurchasePrice | 进货单价 | >= 0 |
-| WarehouseStock | 仓库库存 | >= 0 |
-| ShelfStock | 货架库存 | >= 0 |
+| WarehouseStock | 仓库库存 | >= 0，业务层必须为整数 |
+| ShelfStock | 货架库存 | >= 0，业务层必须为整数 |
 | ShelfLocation | 当前货架位置 | 单批次仅一个活跃位置 |
 
 **关系**:
@@ -88,6 +91,7 @@
 - 入库只增加 `WarehouseStock`
 - 上架是 `WarehouseStock -> ShelfStock` 的批次内转移
 - 作废回滚返回原始 `BatchID` 的 `ShelfStock`
+- 销售、入库、上架、下架、报废、作废回滚涉及的数量均必须为正整数
 - 过期、下架或无 `ShelfStock` 的批次不得参与结账
 
 ### Members
@@ -141,13 +145,14 @@
 | OrderDetailID | 订单明细编号 | 主键 |
 | OrderID | 流水号 | 外键 -> `Orders` |
 | BatchID | 批次编号 | 外键 -> `ProductBatches` |
-| Quantity | 销售数量 | > 0，可支持小数 |
+| Quantity | 销售数量 | > 0，当前版本必须为整数 |
 | SalesPrice | 销售单价 | >= 0 |
 
 **核心规则**:
 - 订单明细必须落到实际 `BatchID`
 - 按商品编号加入购物车时，系统默认按先到期先出选择批次
 - 扫码时直接指定 `BatchID`
+- 当前版本不支持同一销售行按称重小数拆分批次；土豆、面粉等按预包装盒/袋/包作为离散商品销售
 
 ### PromotionStrategies
 

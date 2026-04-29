@@ -33,6 +33,11 @@
 | PATCH | `/members/{memberId}` | 修改会员信息 | 管理员、收银员 |
 | DELETE | `/members/{memberId}` | 删除无消费记录会员 | 管理员、收银员 |
 
+Product contract notes:
+- 商品新增/编辑页面不得要求用户自由填写完整 `Unit` 文本；必须通过规格数量、规格单位、包装单位等受控字段生成规范化单位，例如 `500g/瓶`、`30个/箱`、`袋`。
+- 服务端必须校验并规范化商品单位组件后再保存到 `Products.Unit`；应拒绝 `30个每箱`、`30/箱`、`三十个每盒` 等非规范单位表述。
+- 规范化商品单位只描述每个整数销售单位的规格，不改变当前版本 POS 和库存动作数量必须为正整数的约束。
+
 ## Inventory Operations
 
 | Method | Path | Purpose | Roles |
@@ -45,6 +50,12 @@
 | POST | `/shelf/putaway` | 上架 | 仓储员、管理员 |
 | POST | `/shelf/transfer` | 货架转移 | 仓储员、管理员 |
 | POST | `/shelf/remove` | 下架或暂存 | 管理员、仓储员 |
+
+Shelf operation contract notes:
+- 当前版本所有库存动作数量必须为正整数；`/inventory/inbound`、`/inventory/scrap`、`/shelf/putaway`、`/shelf/remove` 不得接受小数、零或负数数量。
+- `GET /shelf` 必须为上架与货架转移提供区域、货架、层位选择数据；页面不得要求用户自由填写完整货架位置文本。
+- `POST /shelf/putaway` 与 `POST /shelf/transfer` 必须提交并校验区域、货架、层位组件，服务端统一规范化为 `ShelfLocation`（例如 `A-03-02`）后写入批次和结构化日志。
+- 直接提交非法区域、货架、层位或绕过选择器提交任意 `shelf_location` 文本时，服务端必须拒绝并返回明确错误。
 
 ## Promotions
 
@@ -88,6 +99,8 @@
 ## Contract Notes
 
 - `/api/pos/checkout` 必须输出最终使用的 `BatchID` 列表、订单号、金额汇总与已应用促销结果。
+- `/api/pos/products` 与 `/api/pos/batches/{batchId}` 返回的可售批次用于整数数量购物车；当前版本不提供称重/散装小数数量销售能力。
+- `/api/pos/checkout` 的每条商品数量必须为正整数；服务端必须拒绝小数、零或负数数量，不能只依赖前端输入控件。
 - 作废审批接口必须只允许管理员访问，并严格校验订单当前状态。
 - 所有删除接口都必须先执行“是否存在历史业务记录”的服务端校验。
 - `/reports/export?report=inventory` 必须使用与 `/reports/inventory` 一致的筛选参数和结果口径。

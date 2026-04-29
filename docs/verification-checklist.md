@@ -77,6 +77,8 @@
 
 登录页是未登录公共页面，本轮在线帮助验收明确排除。下表只覆盖已登录可访问页面；验收前必须先在真实 SQL Server 业务库执行 `sql/004_helpdoc_seed.sql`，并确认每个 `moduleName` 都能在 `HelpDoc.ModuleFileName` 中查到。任一页面缺少帮助按钮、弹窗、当前页面 `moduleName`、SQL HelpDoc 数据或角色说明差异时，本项不得通过。
 
+后续若新增任何已登录页面，例如独立数据库维护页或拆分后的促销新建/编辑页，必须同步更新页面清单、`app/services/help_service.py` 的 `moduleName` 映射、`sql/004_helpdoc_seed.sql` 的幂等 upsert 数据和本验收表。实现时若具备真实 SQL Server 连接与权限，应在用户确认后直接对真实业务库执行 HelpDoc upsert；若无法连接或权限不足，必须提供可复制到 SSMS 新建查询执行的 SQL，并由人工执行后在下表记录证据。
+
 | 页面 | moduleName | 访问角色 | 帮助按钮 | 弹窗打开 | 使用当前 moduleName | SQL HelpDoc 数据 | 角色说明可区分 | 人工证据 | 结果 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 工作台 | `dashboard` | 管理员、收银员、仓库员、财务 |  |  |  |  |  |  |  |  |
