@@ -1,4 +1,9 @@
 {% extends "base.html" %}
+{% from "shared/date_field.html" import date_field %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/sales-list.css') }}">
+{% endblock %}
 
 {% block content %}
 <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3">
@@ -41,14 +46,7 @@
         <input class="form-control" id="batch_id" name="batch_id" value="{{ filters.batchId or '' }}">
       </div>
       <div class="col-md-2">
-        <label class="form-label" for="expiring_before">到期日前</label>
-        <input
-          class="form-control"
-          id="expiring_before"
-          name="expiring_before"
-          type="date"
-          value="{{ filters.expiringBefore or '' }}"
-        >
+        {{ date_field("expiring_before", "expiring_before", "到期日前", filters.expiringBefore.replace("-", "/") if filters.expiringBefore else "") }}
       </div>
       <div class="col-md-2 d-flex gap-2">
         <button class="btn btn-primary flex-fill" type="submit">筛选</button>
@@ -108,4 +106,8 @@
     {% endif %}
   </div>
 </nav>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
 {% endblock %}

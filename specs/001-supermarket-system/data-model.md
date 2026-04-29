@@ -4,6 +4,7 @@
 
 - 以 `BatchID` 为库存与销售的最小可追踪原子。
 - `WarehouseStock` 与 `ShelfStock` 是同一批次在两个业务位置上的数量真值。
+- 当前 SQL 结构没有独立“不可售库存”字段；暂存不可售数量从 `ShelfStock` 移回 `WarehouseStock`，并通过结构化 `SystemLogs` 记录 `held_unavailable` 状态、原因和来源货位。
 - 销售、上架、报废、入库回退、作废回滚都必须通过明确的业务动作改变库存。
 - 有历史业务记录的主数据实体不得物理删除，应通过状态字段停用。
 - 当前课程版本不支持称重或散装小数数量商品；所有销售数量、库存数量和库存动作数量在业务层按正整数处理。SQL 字段可继续保留 `DECIMAL(18,3)` 精度作为历史设计与兼容能力，但应用层、页面和契约不得开放小数数量输入。
@@ -90,6 +91,7 @@
 - 销售只扣减 `ShelfStock`
 - 入库只增加 `WarehouseStock`
 - 上架是 `WarehouseStock -> ShelfStock` 的批次内转移
+- 暂存不可售是 `ShelfStock -> WarehouseStock` 的批次内转移，并以日志元数据标识不可售效果；它不同于报废，不减少总库存
 - 作废回滚返回原始 `BatchID` 的 `ShelfStock`
 - 销售、入库、上架、下架、报废、作废回滚涉及的数量均必须为正整数
 - 过期、下架或无 `ShelfStock` 的批次不得参与结账

@@ -180,7 +180,7 @@ class CheckoutService:
                 amount = Decimal(str(quantity))
             except Exception as exc:  # pragma: no cover
                 raise ValidationError("数量格式不正确。") from exc
-            if amount <= 0:
-                raise ValidationError("数量必须大于 0。")
-            aggregated[batch_id] += amount
+            if amount <= 0 or amount != amount.to_integral_value():
+                raise ValidationError("数量必须为正整数。")
+            aggregated[batch_id] += _qty(amount)
         return aggregated

@@ -18,13 +18,11 @@ class ShelfService:
     def putaway(self, payload: Mapping[str, object], *, actor_id: str) -> dict[str, str]:
         batch_id = str(payload.get("batch_id", "")).strip()
         quantity = payload.get("quantity")
-        location = str(payload.get("location", "")).strip()
         if not batch_id:
             raise ValidationError("批次号不能为空。")
         if quantity in (None, ""):
             raise ValidationError("数量不能为空。")
-        if not location:
-            raise ValidationError("货架位置不能为空。")
+        location = StockService.normalize_shelf_location(payload)
 
         with UnitOfWork.from_session(self.session) as uow:
             stock = StockService(uow)
@@ -45,11 +43,9 @@ class ShelfService:
 
     def transfer(self, payload: Mapping[str, object], *, actor_id: str) -> dict[str, str]:
         batch_id = str(payload.get("batch_id", "")).strip()
-        location = str(payload.get("location", "")).strip()
         if not batch_id:
             raise ValidationError("批次号不能为空。")
-        if not location:
-            raise ValidationError("货架位置不能为空。")
+        location = StockService.normalize_shelf_location(payload)
 
         with UnitOfWork.from_session(self.session) as uow:
             stock = StockService(uow)
@@ -72,6 +68,8 @@ class ShelfService:
             raise ValidationError("批次号不能为空。")
         if quantity in (None, ""):
             raise ValidationError("数量不能为空。")
+        if target.strip().lower() in {"unavailable", "hold"} and not reason:
+            raise ValidationError("暂存不可售必须填写原因。")
 
         with UnitOfWork.from_session(self.session) as uow:
             stock = StockService(uow)

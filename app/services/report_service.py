@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime
 from decimal import Decimal
 from math import ceil
 
@@ -186,7 +186,7 @@ class ReportService:
         return list(self.session.scalars(statement))
 
     def _parse_sales_filters(self, payload: Mapping[str, object]) -> SalesReportFilters:
-        return SalesReportFilters(
+        filters = SalesReportFilters(
             status=SalesQueryService._parse_status(payload.get("status")),
             staff_id=str(payload.get("staff_id") or payload.get("staffId") or "").strip() or None,
             product_id=str(payload.get("product_id") or payload.get("productId") or "").strip()
@@ -198,15 +198,20 @@ class ReportService:
             end=self._parse_datetime(payload.get("end"), field_name="end", is_end=True),
             page=self._parse_positive_int(payload.get("page"), default=1),
         )
+        if filters.start and filters.end and filters.start > filters.end:
+            raise ValidationError("开始时间必须早于结束时间。")
+        if filters.start and filters.start.date() > date.today():
+            raise ValidationError("开始时间不能晚于今天。")
+        if filters.end and filters.end.date() > date.today():
+            raise ValidationError("结束时间不能晚于今天。")
+        return filters
 
     def _parse_inventory_filters(self, payload: Mapping[str, object]) -> InventoryReportFilters:
         expiring_before = payload.get("expiring_before") or payload.get("expiringBefore")
-        parsed_expiring_before = None
-        if expiring_before:
-            try:
-                parsed_expiring_before = date.fromisoformat(str(expiring_before))
-            except ValueError as exc:
-                raise ValidationError("到期日期格式不正确。") from exc
+        parsed_expiring_before = SalesQueryService.parse_date_filter(
+            expiring_before,
+            field_label="到期日期",
+        )
         return InventoryReportFilters(
             product_id=str(payload.get("product_id") or payload.get("productId") or "").strip()
             or None,
@@ -312,18 +317,11 @@ class ReportService:
 
     @staticmethod
     def _parse_datetime(raw_value: object, *, field_name: str, is_end: bool) -> datetime | None:
-        if raw_value in (None, ""):
-            return None
-        text = str(raw_value).strip()
-        try:
-            if "T" in text or " " in text:
-                return datetime.fromisoformat(text)
-            parsed_date = date.fromisoformat(text)
-        except ValueError as exc:
-            field_labels = {"start": "开始时间", "end": "结束时间"}
-            label = field_labels.get(field_name, field_name)
-            raise ValidationError(f"{label}格式不正确。") from exc
-        return datetime.combine(parsed_date, time.max if is_end else time.min)
+        return SalesQueryService.parse_datetime_filter(
+            raw_value,
+            field_name=field_name,
+            is_end=is_end,
+        )
 
     @staticmethod
     def _parse_positive_int(raw_value: object, *, default: int) -> int:

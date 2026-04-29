@@ -111,7 +111,7 @@ def seed_product_graph(db_session) -> tuple[Supplier, Product]:
         product_id="PRD1",
         supplier_id=supplier.supplier_id,
         product_name="Milk",
-        unit="box",
+        unit="盒",
         retail_price=Decimal("12.50"),
         product_status=ProductStatus.ACTIVE.value,
         category="Dairy",

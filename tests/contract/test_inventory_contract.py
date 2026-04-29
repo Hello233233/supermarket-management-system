@@ -52,15 +52,22 @@ def test_inventory_pages_pass_product_items_to_templates(app, client, db_session
     assert shelf.status_code == 200
     assert scrap.status_code == 200
     assert b'action="/inventory/scrap"' in scrap.data
+    scrap_html = scrap.get_data(as_text=True)
+    assert 'id="scrap_product_id"' in scrap_html
+    assert 'data-scrap-preview' in scrap_html
     shelf_html = shelf.get_data(as_text=True)
     assert 'action="/shelf/putaway"' in shelf_html
     assert 'id="putaway_batch_id" name="batch_id"' in shelf_html
     assert 'id="putaway_quantity" name="quantity"' in shelf_html
-    assert 'id="putaway_location" name="location"' in shelf_html
+    assert 'id="putaway_shelf_area" name="shelf_area"' in shelf_html
+    assert 'id="putaway_shelf_number" name="shelf_number"' in shelf_html
+    assert 'id="putaway_shelf_level" name="shelf_level"' in shelf_html
     assert "确认上架" in shelf_html
     assert 'action="/shelf/transfer"' in shelf_html
     assert 'id="transfer_batch_id" name="batch_id"' in shelf_html
-    assert 'id="transfer_location" name="location"' in shelf_html
+    assert 'id="transfer_shelf_area" name="shelf_area"' in shelf_html
+    assert 'id="transfer_shelf_number" name="shelf_number"' in shelf_html
+    assert 'id="transfer_shelf_level" name="shelf_level"' in shelf_html
     assert "确认转移" in shelf_html
     assert '<option value="warehouse">转回仓库</option>' in shelf_html
     assert '<option value="unavailable">暂存不可售</option>' in shelf_html
@@ -202,7 +209,9 @@ def test_products_endpoint_enforces_roles_and_returns_qr_label(client, db_sessio
             "product_id": "PRD2",
             "supplier_id": "SUP1",
             "product_name": "Yogurt",
-            "unit": "cup",
+            "unit_spec_quantity": "180",
+            "unit_spec_unit": "g",
+            "unit_package_unit": "杯",
             "retail_price": "6.50",
             "category": "Dairy",
             "batch_id": "B-PROD2",
@@ -216,6 +225,9 @@ def test_products_endpoint_enforces_roles_and_returns_qr_label(client, db_sessio
     assert payload["productId"] == "PRD2"
     assert payload["batchId"] == "B-PROD2"
     assert payload["qrLabel"].startswith("data:image/png;base64,")
+    created_product = db_session.get(Product, "PRD2")
+    assert created_product is not None
+    assert created_product.unit == "180g/杯"
 
     client.post("/logout")
     _login(client, account="cashier")
@@ -225,7 +237,9 @@ def test_products_endpoint_enforces_roles_and_returns_qr_label(client, db_sessio
             "product_id": "PRD3",
             "supplier_id": "SUP1",
             "product_name": "Juice",
-            "unit": "bottle",
+            "unit_spec_quantity": "500",
+            "unit_spec_unit": "ml",
+            "unit_package_unit": "瓶",
             "retail_price": "8.50",
             "category": "Drinks",
         },
@@ -255,7 +269,7 @@ def test_product_edit_validates_master_data_and_batch_inputs(client, db_session)
         product_id="S00001",
         supplier_id=active_supplier.supplier_id,
         product_name="Original Milk",
-        unit="box",
+        unit="盒",
         retail_price=Decimal("12.50"),
         product_status=ProductStatus.ACTIVE.value,
         category="Dairy",
@@ -264,7 +278,7 @@ def test_product_edit_validates_master_data_and_batch_inputs(client, db_session)
         product_id="S00002",
         supplier_id=active_supplier.supplier_id,
         product_name="Other Milk",
-        unit="box",
+        unit="盒",
         retail_price=Decimal("10.00"),
         product_status=ProductStatus.ACTIVE.value,
         category="Dairy",
@@ -278,7 +292,7 @@ def test_product_edit_validates_master_data_and_batch_inputs(client, db_session)
         purchase_price=Decimal("8.00"),
         warehouse_stock=Decimal("2.000"),
         shelf_stock=Decimal("1.000"),
-        shelf_location="A-01",
+        shelf_location="A-01-01",
     )
     other_batch = ProductBatch(
         batch_id="B-OTHER",
@@ -301,7 +315,7 @@ def test_product_edit_validates_master_data_and_batch_inputs(client, db_session)
     valid_payload = {
         "supplier_id": "SUP-A",
         "product_name": "Updated Milk",
-        "unit": "box",
+        "unit": "盒",
         "retail_price": "13.00",
         "product_status": str(ProductStatus.ACTIVE.value),
         "category": "Fresh Dairy",
@@ -311,7 +325,9 @@ def test_product_edit_validates_master_data_and_batch_inputs(client, db_session)
         "purchase_price": "8.50",
         "warehouse_stock": "4.000",
         "shelf_stock": "2.000",
-        "shelf_location": "A-09",
+        "shelf_area": "A",
+        "shelf_number": "09",
+        "shelf_level": "01",
     }
     updated = client.patch("/products/S00001", json=valid_payload)
     assert updated.status_code == 200
@@ -326,12 +342,15 @@ def test_product_edit_validates_master_data_and_batch_inputs(client, db_session)
     assert refreshed_batch is not None
     assert refreshed_batch.warehouse_stock == Decimal("4.000")
     assert refreshed_batch.shelf_stock == Decimal("2.000")
-    assert refreshed_batch.shelf_location == "A-09"
+    assert refreshed_batch.shelf_location == "A-09-01"
 
     invalid_cases = [
         ({**valid_payload, "supplier_id": "NOPE", "product_name": "Should Not Save"}, 404),
         ({**valid_payload, "supplier_id": "SUP-X", "product_name": "Should Not Save"}, 409),
         ({**valid_payload, "retail_price": "-1.00", "product_name": "Should Not Save"}, 400),
+        ({**valid_payload, "unit": "30个每箱", "product_name": "Should Not Save"}, 400),
+        ({**valid_payload, "warehouse_stock": "1.500", "product_name": "Should Not Save"}, 400),
+        ({**valid_payload, "shelf_number": "99", "product_name": "Should Not Save"}, 400),
         (
             {
                 **valid_payload,
@@ -371,7 +390,7 @@ def test_product_list_supports_search_and_pagination(client, db_session) -> None
                 product_id=f"P{index:04d}",
                 supplier_id=supplier.supplier_id,
                 product_name=f"{category} Product {index:04d}",
-                unit="bag",
+                unit="袋",
                 retail_price=Decimal("5.00"),
                 product_status=ProductStatus.ACTIVE.value,
                 category=category,
@@ -417,7 +436,7 @@ def test_inventory_endpoints_enforce_roles_and_validate_payloads(client, db_sess
 
     inbound = client.post(
         "/inventory/inbound",
-        json={"batch_id": "B001", "quantity": "10.000", "remark": "first inbound"},
+        json={"batch_id": "B001", "quantity": "10", "remark": "first inbound"},
     )
     inbound_payload = inbound.get_json()
     assert inbound.status_code == 201
@@ -448,29 +467,44 @@ def test_inventory_endpoints_enforce_roles_and_validate_payloads(client, db_sess
 
     reinbound = client.post(
         "/inventory/inbound",
-        json={"batch_id": "B001", "quantity": "4.000"},
+        json={"batch_id": "B001", "quantity": "4"},
     )
     assert reinbound.status_code == 201
 
     putaway = client.post(
         "/shelf/putaway",
-        json={"batch_id": "B001", "quantity": "4.000", "location": "A-01"},
+        json={
+            "batch_id": "B001",
+            "quantity": "4",
+            "shelf_area": "A",
+            "shelf_number": "01",
+            "shelf_level": "01",
+        },
     )
     assert putaway.status_code == 200
-    assert putaway.get_json()["location"] == "A-01"
+    assert putaway.get_json()["location"] == "A-01-01"
 
     transfer = client.post(
         "/shelf/transfer",
-        json={"batch_id": "B001", "location": "A-02"},
+        json={
+            "batch_id": "B001",
+            "shelf_area": "A",
+            "shelf_number": "02",
+            "shelf_level": "01",
+        },
     )
     assert transfer.status_code == 200
-    assert transfer.get_json()["location"] == "A-02"
+    assert transfer.get_json()["location"] == "A-02-01"
+
+    preview = client.get("/inventory/scrap/preview", query_string={"batch_id": "B001"})
+    assert preview.status_code == 200
+    assert preview.get_json()["batchId"] == "B001"
 
     scrap = client.post(
         "/inventory/scrap",
         json={
             "batch_id": "B001",
-            "quantity": "1.000",
+            "quantity": "1",
             "location": "shelf",
             "reason": "damaged",
         },
@@ -482,7 +516,7 @@ def test_inventory_endpoints_enforce_roles_and_validate_payloads(client, db_sess
         "/shelf/remove",
         json={
             "batch_id": "B001",
-            "quantity": "3.000",
+            "quantity": "3",
             "target_status": "warehouse",
             "reason": "temporary off-shelf",
         },
@@ -494,7 +528,13 @@ def test_inventory_endpoints_enforce_roles_and_validate_payloads(client, db_sess
 
     putaway_again = client.post(
         "/shelf/putaway",
-        json={"batch_id": "B001", "quantity": "1.000", "location": "A-03"},
+        json={
+            "batch_id": "B001",
+            "quantity": "1",
+            "shelf_area": "A",
+            "shelf_number": "03",
+            "shelf_level": "01",
+        },
     )
     assert putaway_again.status_code == 200
 
@@ -502,7 +542,7 @@ def test_inventory_endpoints_enforce_roles_and_validate_payloads(client, db_sess
         "/shelf/remove",
         json={
             "batch_id": "B001",
-            "quantity": "1.000",
+            "quantity": "1",
             "target_status": "unavailable",
             "reason": "quality check",
         },
@@ -514,18 +554,46 @@ def test_inventory_endpoints_enforce_roles_and_validate_payloads(client, db_sess
         "/inventory/scrap",
         json={
             "batch_id": "B001",
-            "quantity": "1.000",
+            "quantity": "1",
             "location": "truck",
             "reason": "invalid location",
         },
     )
     assert bad_scrap.status_code == 400
 
+    bad_fraction = client.post(
+        "/shelf/remove",
+        json={
+            "batch_id": "B001",
+            "quantity": "1.500",
+            "target_status": "warehouse",
+            "reason": "fraction",
+        },
+    )
+    assert bad_fraction.status_code == 400
+
+    bad_location = client.post(
+        "/shelf/transfer",
+        json={
+            "batch_id": "B001",
+            "shelf_area": "Z",
+            "shelf_number": "01",
+            "shelf_level": "01",
+        },
+    )
+    assert bad_location.status_code == 400
+
+    missing_hold_reason = client.post(
+        "/shelf/remove",
+        json={"batch_id": "B001", "quantity": "1", "target_status": "unavailable"},
+    )
+    assert missing_hold_reason.status_code == 400
+
     client.post("/logout")
     _login(client, account="cashier")
     forbidden = client.post(
         "/inventory/inbound",
-        json={"batch_id": "B001", "quantity": "1.000"},
+        json={"batch_id": "B001", "quantity": "1"},
     )
     assert forbidden.status_code == 403
 
@@ -538,9 +606,10 @@ def test_inbound_revert_rejects_repeated_reversal(client, db_session) -> None:
     _login(client, account="warehouse")
     inbound = client.post(
         "/inventory/inbound",
-        json={"batch_id": "B010", "quantity": "5.000"},
+        json={"product_id": "PRD1", "quantity": "5"},
     )
     record_id = inbound.get_json()["recordId"]
+    assert inbound.get_json()["batchId"] == "B010"
 
     first = client.post(f"/inventory/inbound/{record_id}/revert", json={})
     assert first.status_code == 200

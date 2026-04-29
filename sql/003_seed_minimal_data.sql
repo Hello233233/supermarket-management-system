@@ -18,7 +18,7 @@ BEGIN TRANSACTION;
     - Staff passwords are stored as Werkzeug hashes, not plaintext.
     - The seeded order is made numerically consistent with its detail rows and promotion:
       2 x 10.99 = 21.98 total, discount 10.99, actual paid 10.99.
-    - Current shelf stock is seeded as 48.000 to remain consistent with the completed
+    - Current shelf stock is seeded as 48 to remain consistent with the completed
       order that already consumed 2 units from the shelf batch.
 */
 
@@ -126,8 +126,8 @@ BEGIN
         '2026-01-01',
         '2027-01-01',
         6.50,
-        400.000,
-        48.000,
+        400,
+        48,
         N'A-01-01'
     );
 END;
@@ -209,7 +209,7 @@ IF NOT EXISTS (
     FROM OrderDetails
     WHERE OrderID = N'ORD202604010001'
       AND BatchID = N'BAT202603120012'
-      AND Quantity = 2.000
+      AND Quantity = 2
       AND SalesPrice = 10.99
 )
 BEGIN
@@ -222,7 +222,7 @@ BEGIN
     VALUES (
         N'ORD202604010001',
         N'BAT202603120012',
-        2.000,
+        2,
         10.99
     );
 END;

@@ -30,7 +30,7 @@ def test_inventory_report_page_exposes_filters_pagination_and_export(client, db_
             warehouse_stock="1.000",
             shelf_stock="1.000",
             expiry_offset_days=30,
-            shelf_location="R-01",
+            shelf_location="R-01-01",
         )
 
     _login(client, account="finance")
@@ -39,7 +39,7 @@ def test_inventory_report_page_exposes_filters_pagination_and_export(client, db_
         query_string={
             "product_id": "PRD1",
             "supplier_id": "SUP1",
-            "expiring_before": "2099-01-01",
+            "expiring_before": "2099/01/01",
             "page": "2",
         },
     )
@@ -50,6 +50,9 @@ def test_inventory_report_page_exposes_filters_pagination_and_export(client, db_
     assert 'id="supplier_id" name="supplier_id"' in html
     assert 'id="batch_id" name="batch_id"' in html
     assert 'id="expiring_before"' in html
+    assert 'name="expiring_before"' in html
+    assert "data-date-field" in html
+    assert 'data-date-input' in html
     assert "PRD1 - Milk" in html
     assert "SUP1 - Fresh Foods" in html
     assert "第 2 / 2 页" in html
@@ -67,7 +70,7 @@ def test_inventory_report_page_exposes_filters_pagination_and_export(client, db_
         query_string={
             "product_id": "PRD1",
             "supplier_id": "SUP1",
-            "expiring_before": "2099-01-01",
+            "expiring_before": "2099/01/01",
             "page": "2",
         },
         headers={"Accept": "application/json"},
@@ -133,7 +136,7 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
         warehouse_stock="0.000",
         shelf_stock="2.000",
         expiry_offset_days=30,
-        shelf_location="S-01",
+        shelf_location="S-01-01",
     )
     order = seed_order(
         db_session,
@@ -158,15 +161,19 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
         "product_id": "PRD1",
         "supplier_id": "SUP1",
         "batch_id": "B-SALES",
-        "start": order.transaction_time.date().isoformat(),
-        "end": order.transaction_time.date().isoformat(),
+        "start": order.transaction_time.strftime("%Y/%m/%d"),
+        "end": order.transaction_time.strftime("%Y/%m/%d"),
     }
     response = client.get("/reports/sales", query_string=query)
     html = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert 'id="start" name="start"' in html
-    assert 'id="end" name="end"' in html
+    assert 'id="start"' in html
+    assert 'name="start"' in html
+    assert 'id="end"' in html
+    assert 'name="end"' in html
+    assert 'data-max-date="today"' in html
+    assert 'data-date-input' in html
     assert 'id="status" name="status"' in html
     assert 'id="staff_id" name="staff_id"' in html
     assert 'id="product_id" name="product_id"' in html
@@ -194,6 +201,23 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
     assert rows[0] == ("订单号", "交易时间", "员工", "状态", "原始金额", "实收金额", "是否计入销售")
     assert rows[1][0] == "ORD-SALES"
     assert not (tmp_path / "relative-exports").exists()
+
+    today = datetime.today()
+    inverted_range = client.get(
+        "/reports/sales",
+        query_string={
+            "start": today.strftime("%Y/%m/%d"),
+            "end": (today - timedelta(days=1)).strftime("%Y/%m/%d"),
+        },
+    )
+    assert inverted_range.status_code == 400
+
+    future_day = (datetime.today() + timedelta(days=1)).strftime("%Y/%m/%d")
+    future_export = client.get(
+        "/reports/export",
+        query_string={"report": "sales", "start": future_day},
+    )
+    assert future_export.status_code == 400
 
 
 def test_system_log_page_filters_and_export_contract(client, db_session) -> None:
@@ -671,6 +695,7 @@ def test_promotion_page_edit_entry_options_and_form_error_feedback(client, db_se
     assert 'action="/promotions/PROMO-EDIT"' in edit_html
     assert 'name="_method" value="PATCH"' in edit_html
     assert 'value="PROMO-EDIT" readonly' in edit_html
+    assert 'data-help-module="promotions.form"' in edit_html
     assert "保存修改" in edit_html
     assert "Editable Milk Discount" in edit_html
 
@@ -728,7 +753,7 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
         warehouse_stock="4.000",
         shelf_stock="2.000",
         expiry_offset_days=2,
-        shelf_location="A-01",
+        shelf_location="A-01-01",
     )
 
     _login(client, account="finance")

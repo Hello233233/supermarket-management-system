@@ -37,6 +37,7 @@ Product contract notes:
 - 商品新增/编辑页面不得要求用户自由填写完整 `Unit` 文本；必须通过规格数量、规格单位、包装单位等受控字段生成规范化单位，例如 `500g/瓶`、`30个/箱`、`袋`。
 - 服务端必须校验并规范化商品单位组件后再保存到 `Products.Unit`；应拒绝 `30个每箱`、`30/箱`、`三十个每盒` 等非规范单位表述。
 - 规范化商品单位只描述每个整数销售单位的规格，不改变当前版本 POS 和库存动作数量必须为正整数的约束。
+- 商品批次维护中的 `ShelfLocation` 不得由用户自由输入完整文本；页面应复用区域、货架、层位选择器，服务端可接受组件并规范化为 `A-03-02` 这类文本。
 
 ## Inventory Operations
 
@@ -45,6 +46,7 @@ Product contract notes:
 | GET | `/inventory/inbound` | 入库登记页 | 仓储员、管理员 |
 | POST | `/inventory/inbound` | 执行入库 | 仓储员、管理员 |
 | POST | `/inventory/inbound/{recordId}/revert` | 入库回退 | 仓储员、管理员 |
+| GET | `/inventory/scrap/preview` | 报废前批次预检 | 仓储员、管理员 |
 | POST | `/inventory/scrap` | 执行报废 | 仓储员、管理员 |
 | GET | `/shelf` | 货架管理页 | 仓储员、管理员 |
 | POST | `/shelf/putaway` | 上架 | 仓储员、管理员 |
@@ -53,9 +55,12 @@ Product contract notes:
 
 Shelf operation contract notes:
 - 当前版本所有库存动作数量必须为正整数；`/inventory/inbound`、`/inventory/scrap`、`/shelf/putaway`、`/shelf/remove` 不得接受小数、零或负数数量。
+- `/inventory/inbound` 页面必须提供商品到已有批次的选择关系；当服务端收到 `product_id` 且该商品只有一个批次时可自动解析批次，存在多个批次时必须要求显式选择。
+- `/inventory/scrap/preview` 必须在最终报废前返回批次、商品、仓库库存、货架库存、货架位置和到期日期；预检不能替代最终 POST 的事务校验。
 - `GET /shelf` 必须为上架与货架转移提供区域、货架、层位选择数据；页面不得要求用户自由填写完整货架位置文本。
 - `POST /shelf/putaway` 与 `POST /shelf/transfer` 必须提交并校验区域、货架、层位组件，服务端统一规范化为 `ShelfLocation`（例如 `A-03-02`）后写入批次和结构化日志。
 - 直接提交非法区域、货架、层位或绕过选择器提交任意 `shelf_location` 文本时，服务端必须拒绝并返回明确错误。
+- “暂存不可售”在当前 SQL 结构中不新增独立库存字段：下架数量从 `ShelfStock` 移回 `WarehouseStock`，并通过 `stock.shelf_remove` 日志中的 `target_status=held_unavailable`、原因、来源货位和 `availability_effect=not_sellable_until_putaway` 标识隔离口径；POS 仍只销售 `ShelfStock`。
 
 ## Promotions
 
@@ -114,6 +119,7 @@ Shelf operation contract notes:
 - 代码默认帮助文案只能作为兜底；课程验收时，任一已登录页面缺少对应 `HelpDoc` 数据都视为在线帮助覆盖缺口。
 - 所有已登录可访问页面必须提供统一前端帮助入口，例如右下角圆形帮助按钮；点击后应调用 `/api/help/{moduleName}` 并以弹窗展示 `HelpTitle` 与 `HelpContent`。
 - 在线帮助验收必须逐页确认：页面有按钮、按钮可点击、弹窗可展示、当前页面 `moduleName` 有 SQL 数据支持。
+- `/promotions` 本期保留单页管理边界：列表、新建表单和 `GET /promotions/{strategyId}/edit` 编辑态共享同一管理页；`promotions.list` 覆盖列表，`promotions.form` 覆盖新建/编辑表单，不新增独立 HelpDoc 页面。
 
 ### Database Backup and Restore Contract Notes
 

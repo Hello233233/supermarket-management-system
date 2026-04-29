@@ -14,11 +14,25 @@
         </div>
         <div class="col-md-2">
           <label class="form-label" for="putaway_quantity">数量</label>
-          <input class="form-control" id="putaway_quantity" name="quantity" required>
+          <input class="form-control" id="putaway_quantity" name="quantity" type="number" min="1" step="1" required>
         </div>
-        <div class="col-md-3">
-          <label class="form-label" for="putaway_location">货架位置</label>
-          <input class="form-control" id="putaway_location" name="location" required>
+        <div class="col-md-2">
+          <label class="form-label" for="putaway_shelf_area">区域</label>
+          <select class="form-select" id="putaway_shelf_area" name="shelf_area" required>
+            {% for area in shelf_areas %}<option value="{{ area }}">{{ area }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="putaway_shelf_number">货架</label>
+          <select class="form-select" id="putaway_shelf_number" name="shelf_number" required>
+            {% for shelf in shelf_numbers %}<option value="{{ shelf }}">{{ shelf }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="putaway_shelf_level">层位</label>
+          <select class="form-select" id="putaway_shelf_level" name="shelf_level" required>
+            {% for level in shelf_levels %}<option value="{{ level }}">{{ level }}</option>{% endfor %}
+          </select>
         </div>
       </div>
       <button class="btn btn-primary mt-3" type="submit">确认上架</button>
@@ -30,9 +44,23 @@
           <label class="form-label" for="transfer_batch_id">批次号</label>
           <input class="form-control" id="transfer_batch_id" name="batch_id" required>
         </div>
-        <div class="col-md-3">
-          <label class="form-label" for="transfer_location">新货架位置</label>
-          <input class="form-control" id="transfer_location" name="location" required>
+        <div class="col-md-2">
+          <label class="form-label" for="transfer_shelf_area">区域</label>
+          <select class="form-select" id="transfer_shelf_area" name="shelf_area" required>
+            {% for area in shelf_areas %}<option value="{{ area }}">{{ area }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="transfer_shelf_number">货架</label>
+          <select class="form-select" id="transfer_shelf_number" name="shelf_number" required>
+            {% for shelf in shelf_numbers %}<option value="{{ shelf }}">{{ shelf }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="transfer_shelf_level">层位</label>
+          <select class="form-select" id="transfer_shelf_level" name="shelf_level" required>
+            {% for level in shelf_levels %}<option value="{{ level }}">{{ level }}</option>{% endfor %}
+          </select>
         </div>
       </div>
       <button class="btn btn-primary mt-3" type="submit">确认转移</button>
@@ -46,7 +74,7 @@
         </div>
         <div class="col-md-2">
           <label class="form-label" for="remove_quantity">数量</label>
-          <input class="form-control" id="remove_quantity" name="quantity" required>
+          <input class="form-control" id="remove_quantity" name="quantity" type="number" min="1" step="1" required>
         </div>
         <div class="col-md-3">
           <label class="form-label" for="target_status">下架目标</label>
@@ -75,4 +103,21 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (() => {
+    const target = document.getElementById("target_status");
+    const reason = document.getElementById("remove_reason");
+    if (!target || !reason) {
+      return;
+    }
+    const syncReason = () => {
+      reason.required = target.value === "unavailable";
+    };
+    target.addEventListener("change", syncReason);
+    syncReason();
+  })();
+</script>
 {% endblock %}

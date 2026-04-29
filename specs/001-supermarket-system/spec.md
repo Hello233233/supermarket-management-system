@@ -27,6 +27,7 @@
 ### Session 2026-04-28
 
 - Q: 本课程系统是否支持称重/散装小数数量商品？ → A: 当前版本不支持称重/散装小数销售，所有商品、批次库存和库存动作数量统一按正整数处理；“土豆”“面粉”等在本系统中按盒、袋、包、件等预包装离散商品建档，商品单位允许保存 `500g/瓶`、`30个/箱` 等规范化包装规格，但必须由受控字段组合生成，不允许自由文本；数据库数量字段保留三位小数仅作为历史设计与兼容能力，不开放小数业务输入。
+- Q: 当前没有独立不可售库存字段时，“暂存不可售”如何表达？ → A: 暂存不可售不是报废，不扣减总库存；下架数量从 `ShelfStock` 移回 `WarehouseStock`，并通过结构化日志标记 `target_status=held_unavailable`、原因、来源货位和不可售效果。POS 只销售 `ShelfStock`，该批次必须经过后续明确上架动作后才可能重新销售。
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -59,7 +60,7 @@
 1. **Given** 某商品批次已入库，**When** 仓储员通过区域、货架、层位选择器执行上架操作，**Then** 仓库库存减少、货架库存增加，并记录规范化货架位置。
 2. **Given** 某批次商品未上架或已下架且确认发生损耗、过期或不可再售，**When** 仓储员执行报废，**Then** 系统减少对应库存并保留报废记录。
 3. **Given** 管理员决定暂停销售某批次并转回仓库，**When** 管理员执行下架并选择转回仓库，**Then** 系统减少该批次货架库存、增加仓库库存，并记录下架原因与来源批次。
-4. **Given** 管理员决定暂停销售某批次但暂不销毁，**When** 管理员执行下架并选择暂存不可售，**Then** 系统将该批次排除出可售候选，不扣减总库存，并保留下架原因与暂存状态痕迹。
+4. **Given** 管理员决定暂停销售某批次但暂不销毁，**When** 管理员执行下架并选择暂存不可售，**Then** 系统将货架库存移出可售范围、不扣减总库存，并保留下架原因、来源货位与暂存状态痕迹。
 
 ---
 
@@ -110,6 +111,7 @@
 - 当供应商已被停用或商品已下架时，系统必须限制新的入库、上架或销售操作，并保留历史业务查询能力。
 - 当批次已过期、临近过期或已被下架时，系统必须区分可售、预警和不可售状态。
 - 当批次下架时，系统必须区分“转回仓库”和“暂存不可售”；两者均不等于销毁，且不得按报废逻辑扣减总库存。
+- 当批次暂存不可售时，当前数据模型以 `WarehouseStock` 承载数量，以 `SystemLogs` 结构化元数据承载不可售状态痕迹；该状态不得被 POS 直接销售。
 - 当仓储员录入或调整货架位置时，系统不得要求用户自由填写完整位置文本；页面必须通过区域、货架、层位选择器生成规范化 `ShelfLocation`，服务端必须再次校验这些位置组件并拒绝非法组合。
 - 当批次需要销毁或确认不可再售时，系统必须走报废流程扣减库存，并记录报废原因、数量、位置和操作结果。
 - 当入库表单填写备注时，备注仅作为入库动作的结构化日志说明，不创建独立入库记录字段，也不改变批次库存口径。
@@ -416,6 +418,12 @@
 | `GET /promotions` embedded form (`promotions.create_promotion` UI region) | `promotions/form.html` included by `promotions/list.html` | 管理员、财务 | 新增促销策略 / 编辑促销策略区 | `promotions.form` | 嵌入促销策略页，随 `/promotions` 页面可达；后续独立编辑入口继续复用该 `moduleName`。 |
 | `GET /system/logs` (`system.system_logs`) | `system/logs.html` | 管理员、财务 | 系统日志 | `system.logs` | 财务分析导航与工作台“系统日志”入口可达；页面只承载日志筛选、查看和导出。 |
 | `GET /system/database-maintenance` (`system.database_maintenance`) | `system/database_maintenance.html` | 管理员 | 数据库维护 | `system.database_maintenance` | 管理员导航与工作台“数据库维护”入口可达；财务不可见且不可访问。 |
+
+### Promotion Page Boundary Decision
+
+- **Decision**: 本期保留 `/promotions` 单页管理作为验收口径；列表、新建表单和编辑态表单共享 `promotions/list.html`，`GET /promotions/{strategyId}/edit` 只是同一管理页的编辑态入口。
+- **HelpDoc**: `promotions.list` 覆盖列表区域，`promotions.form` 覆盖新建和编辑表单区域；编辑入口必须映射到 `promotions.form`，不新增单独 SQL HelpDoc 页面。
+- **Future Split**: 若后续拆分 `/promotions/new` 或独立编辑页，必须同步 HTTP contract、HelpDoc seed、验收清单和契约测试。
 
 ### Alert Product Export Decision
 

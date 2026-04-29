@@ -73,13 +73,17 @@
     return Number.isFinite(parsed) ? parsed : 0;
   }
 
+  function toWholeStock(value) {
+    return Math.floor(Math.max(0, toNumber(value)));
+  }
+
   function normalizeBatchRecord(item, payload = {}) {
     return {
       batchId: item.batchId,
       productId: item.productId || payload.productId,
       productName: item.productName || payload.productName,
       unitPrice: item.retailPrice || payload.retailPrice,
-      shelfStock: item.shelfStock,
+      shelfStock: String(toWholeStock(item.shelfStock)),
       expiryDate: item.expiryDate,
       shelfLocation: item.shelfLocation,
     };
@@ -93,7 +97,7 @@
       0,
     );
     elements.cartLines.textContent = String(rows.length);
-    elements.cartQuantity.textContent = totalQuantity.toFixed(3);
+    elements.cartQuantity.textContent = String(totalQuantity);
     elements.cartTotal.textContent = totalAmount.toFixed(2);
     elements.cartTotalLarge.textContent = totalAmount.toFixed(2);
   }
@@ -118,8 +122,8 @@
             </td>
             <td>${item.batchId}</td>
             <td>
-              <input class="form-control form-control-sm" type="number" min="0.001" max="${item.shelfStock}" step="0.001" value="${item.quantity}" data-batch="${item.batchId}" data-role="quantity">
-              <div class="text-muted small mt-1">可售 ${Number(item.shelfStock).toFixed(3)}</div>
+              <input class="form-control form-control-sm" type="number" min="1" max="${item.shelfStock}" step="1" value="${item.quantity}" data-batch="${item.batchId}" data-role="quantity">
+              <div class="text-muted small mt-1">可售 ${item.shelfStock}</div>
             </td>
             <td>${Number(item.unitPrice).toFixed(2)}</td>
             <td>${lineTotal}</td>
@@ -174,7 +178,7 @@
   }
 
   function addBatchToCart(batch) {
-    const shelfStock = toNumber(batch.shelfStock);
+    const shelfStock = toWholeStock(batch.shelfStock);
     if (shelfStock <= 0) {
       const message = `批次 ${batch.batchId} 当前库存不足，未加入购物车。`;
       setStatus(message);
@@ -185,7 +189,7 @@
     const existing = state.cart.get(batch.batchId);
     const nextQuantity = existing ? toNumber(existing.quantity) + 1 : 1;
     if (nextQuantity > shelfStock) {
-      const message = `批次 ${batch.batchId} 可售库存不足，当前购物车已达到 ${shelfStock.toFixed(3)}。`;
+      const message = `批次 ${batch.batchId} 可售库存不足，当前购物车已达到 ${shelfStock}。`;
       setStatus(message);
       setScanFeedback(message, "danger");
       return false;
@@ -195,9 +199,9 @@
       batchId: batch.batchId,
       productId: batch.productId,
       productName: batch.productName,
-      quantity: nextQuantity.toFixed(3),
+      quantity: String(nextQuantity),
       unitPrice: batch.unitPrice,
-      shelfStock: shelfStock.toFixed(3),
+      shelfStock: String(shelfStock),
     });
     setStatus(`已将批次 ${batch.batchId} 加入购物车。`);
     renderCart();
@@ -368,12 +372,17 @@
     const shelfStock = toNumber(item.shelfStock);
     if (shelfStock > 0 && quantity > shelfStock) {
       input.value = item.quantity;
-      const message = `批次 ${batchId} 可售库存不足，最多 ${shelfStock.toFixed(3)}。`;
+      const message = `批次 ${batchId} 可售库存不足，最多 ${shelfStock}。`;
       setStatus(message);
       setScanFeedback(message, "danger");
       return;
     }
-    item.quantity = quantity.toFixed(3);
+    if (!Number.isInteger(quantity)) {
+      input.value = item.quantity;
+      setStatus(`批次 ${batchId} 的数量必须为整数。`);
+      return;
+    }
+    item.quantity = String(quantity);
     state.cart.set(batchId, item);
     renderCart();
   });

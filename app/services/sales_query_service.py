@@ -130,6 +130,19 @@ class SalesQueryService:
 
     @staticmethod
     def _parse_datetime(raw_value: object, *, field_name: str, is_end: bool) -> datetime | None:
+        return SalesQueryService.parse_datetime_filter(
+            raw_value,
+            field_name=field_name,
+            is_end=is_end,
+        )
+
+    @staticmethod
+    def parse_datetime_filter(
+        raw_value: object,
+        *,
+        field_name: str,
+        is_end: bool,
+    ) -> datetime | None:
         if raw_value in (None, ""):
             return None
 
@@ -144,6 +157,16 @@ class SalesQueryService:
 
         boundary = time.max if is_end else time.min
         return datetime.combine(parsed_date, boundary)
+
+    @staticmethod
+    def parse_date_filter(raw_value: object, *, field_label: str) -> date | None:
+        if raw_value in (None, ""):
+            return None
+        text = str(raw_value).strip()
+        try:
+            return date.fromisoformat(SalesQueryService._normalize_date_text(text))
+        except ValueError as exc:
+            raise ValidationError(f"{field_label}格式不正确。") from exc
 
     @staticmethod
     def _normalize_date_text(text: str) -> str:

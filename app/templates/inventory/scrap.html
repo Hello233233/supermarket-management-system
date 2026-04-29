@@ -5,30 +5,112 @@
   <div class="card-body p-4">
     <h1 class="h4 mb-2">库存报废</h1>
     <p class="text-muted mb-4">报废会扣减指定位置的批次库存，并记录处理原因。</p>
-    <form method="post" action="{{ url_for('inventory.scrap_inventory') }}">
+    <form method="post" action="{{ url_for('inventory.scrap_inventory') }}" data-scrap-form>
       <div class="row g-3 align-items-end">
         <div class="col-md-3">
+          <label class="form-label" for="scrap_product_id">商品</label>
+          <select class="form-select" id="scrap_product_id" required data-scrap-product>
+            <option value="">请选择商品</option>
+            {% for product in products %}
+            <option value="{{ product.product_id }}">{{ product.product_id }} - {{ product.product_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
           <label class="form-label" for="batch_id">批次号</label>
-          <input class="form-control" id="batch_id" name="batch_id" required>
+          <select class="form-select" id="batch_id" name="batch_id" required data-scrap-batch>
+            <option value="">请选择批次</option>
+            {% for product in products %}
+              {% for batch in product.batches %}
+              <option value="{{ batch.batch_id }}" data-product-id="{{ product.product_id }}">
+                {{ batch.batch_id }}
+              </option>
+              {% endfor %}
+            {% endfor %}
+          </select>
         </div>
         <div class="col-md-2">
           <label class="form-label" for="quantity">数量</label>
-          <input class="form-control" id="quantity" name="quantity" required>
+          <input class="form-control" id="quantity" name="quantity" type="number" min="1" step="1" required>
         </div>
-        <div class="col-md-3">
+        <div class="col-md-4">
           <label class="form-label" for="location">库存位置</label>
           <select class="form-select" id="location" name="location" required>
             <option value="warehouse">仓库</option>
             <option value="shelf">货架</option>
           </select>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-12">
           <label class="form-label" for="reason">报废原因</label>
           <input class="form-control" id="reason" name="reason" required>
         </div>
+      </div>
+      <div class="alert alert-secondary mt-3 mb-0" role="status" data-scrap-preview>
+        请选择批次后确认当前库存。
       </div>
       <button class="btn btn-primary mt-4" type="submit">确认报废</button>
     </form>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (() => {
+    const productSelect = document.querySelector("[data-scrap-product]");
+    const batchSelect = document.querySelector("[data-scrap-batch]");
+    const preview = document.querySelector("[data-scrap-preview]");
+    if (!productSelect || !batchSelect || !preview) {
+      return;
+    }
+
+    const syncBatches = () => {
+      const productId = productSelect.value;
+      let selectedVisible = false;
+      Array.from(batchSelect.options).forEach((option) => {
+        if (!option.value) {
+          option.hidden = false;
+          return;
+        }
+        const visible = option.dataset.productId === productId;
+        option.hidden = !visible;
+        if (!visible && option.selected) {
+          option.selected = false;
+        }
+        selectedVisible = selectedVisible || (visible && option.selected);
+      });
+      if (!selectedVisible) {
+        batchSelect.value = "";
+      }
+    };
+
+    const loadPreview = async () => {
+      const batchId = batchSelect.value;
+      if (!batchId) {
+        preview.textContent = "请选择批次后确认当前库存。";
+        return;
+      }
+      try {
+        const response = await fetch(`{{ url_for('inventory.preview_scrap_batch') }}?batch_id=${encodeURIComponent(batchId)}`, {
+          headers: { Accept: "application/json" },
+        });
+        const payload = await response.json();
+        if (!response.ok) {
+          preview.textContent = payload.error || "批次预检失败。";
+          return;
+        }
+        preview.textContent = `${payload.productName} / 仓库 ${payload.warehouseStock} / 货架 ${payload.shelfStock} / 到期 ${payload.expiryDate}`;
+      } catch (_error) {
+        preview.textContent = "批次预检失败，请重试。";
+      }
+    };
+
+    productSelect.addEventListener("change", () => {
+      syncBatches();
+      loadPreview();
+    });
+    batchSelect.addEventListener("change", loadPreview);
+    syncBatches();
+  })();
+</script>
 {% endblock %}

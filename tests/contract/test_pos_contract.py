@@ -120,6 +120,12 @@ def test_pos_endpoints_validate_required_input_and_sellable_constraints(client, 
     bad_checkout = client.post("/api/pos/checkout", json={"items": []})
     assert bad_checkout.status_code == 400
 
+    fractional_checkout = client.post(
+        "/api/pos/checkout",
+        json={"items": [{"batch_id": "B-ZERO", "quantity": "1.500"}]},
+    )
+    assert fractional_checkout.status_code == 400
+
 
 def test_pos_batch_scan_endpoint_returns_valid_and_invalid_batch_shapes(
     client,
@@ -132,7 +138,7 @@ def test_pos_batch_scan_endpoint_returns_valid_and_invalid_batch_shapes(
         batch_id="SCAN-OK",
         shelf_stock="3.000",
         expiry_offset_days=15,
-        shelf_location="A-01",
+        shelf_location="A-01-01",
     )
     seed_batch(db_session, batch_id="SCAN-ZERO", shelf_stock="0.000", expiry_offset_days=15)
     seed_batch(db_session, batch_id="SCAN-EXPIRED", shelf_stock="3.000", expiry_offset_days=-1)
@@ -146,11 +152,11 @@ def test_pos_batch_scan_endpoint_returns_valid_and_invalid_batch_shapes(
         "batchId": "SCAN-OK",
         "productId": "PRD1",
         "productName": "Milk",
-        "unit": "box",
+        "unit": "盒",
         "retailPrice": "12.50",
         "expiryDate": valid_payload["expiryDate"],
         "shelfStock": "3.000",
-        "shelfLocation": "A-01",
+        "shelfLocation": "A-01-01",
         "sellable": True,
     }
 

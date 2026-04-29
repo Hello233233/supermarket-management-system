@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
+from app.repositories.product_batch_repository import ProductBatchRepository
 from app.repositories.system_repository import SystemRepository
 from app.services.stock_service import StockService
 from app.services.unit_of_work import UnitOfWork
@@ -19,9 +20,19 @@ class InboundService:
     def __init__(self, session: Session) -> None:
         self.session = session
         self.system = SystemRepository(session)
+        self.batches = ProductBatchRepository(session)
 
     def create_inbound(self, payload: Mapping[str, object], *, actor_id: str) -> dict[str, str]:
         batch_id = str(payload.get("batch_id", "")).strip()
+        product_id = str(payload.get("product_id", "")).strip()
+        if not batch_id and product_id:
+            candidates = self.batches.list_by_product(product_id)
+            if len(candidates) == 1:
+                batch_id = candidates[0].batch_id
+            elif not candidates:
+                raise NotFoundError(f"商品 {product_id} 暂无可入库批次。")
+            else:
+                raise ValidationError("该商品存在多个批次，请选择批次号。")
         if not batch_id:
             raise ValidationError("批次号不能为空。")
         quantity = payload.get("quantity")
@@ -32,6 +43,13 @@ class InboundService:
         remark = str(payload.get("remark", "")).strip() or None
 
         with UnitOfWork.from_session(self.session) as uow:
+            batch = uow.product_batches.get_by_id(batch_id)
+            if batch is None:
+                raise NotFoundError(f"未找到批次 {batch_id}。")
+            if batch.product is None or batch.product.supplier is None:
+                raise ConflictError("入库记录必须关联商品和供应商。")
+            if not batch.product.supplier.is_active:
+                raise ConflictError("已停用供应商不能参与新的入库记录。")
             stock = StockService(uow)
             stock.add_warehouse_stock(
                 batch_id,
@@ -40,13 +58,6 @@ class InboundService:
                 source=record_id,
                 remark=remark,
             )
-            batch = uow.product_batches.get_by_id(batch_id)
-            if batch is None:
-                raise NotFoundError(f"未找到批次 {batch_id}。")
-            if batch.product is None or batch.product.supplier is None:
-                raise ConflictError("入库记录必须关联商品和供应商。")
-            if not batch.product.supplier.is_active:
-                raise ConflictError("已停用供应商不能参与新的入库记录。")
             return {
                 "recordId": record_id,
                 "batchId": batch.batch_id,

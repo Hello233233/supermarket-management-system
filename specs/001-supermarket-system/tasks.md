@@ -811,9 +811,9 @@ T045 Role-sensitive help delivery
 ## Phase 11: Defect Closure - Business Rules and Input Constraints
 
 **Purpose**: 登记 2026-04-28 人工巡检确认的业务逻辑、输入约束和页面职责缺陷；本阶段不涉及 UI 样式美化。  
-**Status**: 待执行。本轮仅确认缺陷并写入任务，不开始实现。
+**Status**: 已完成。2026-04-29 已实现 T085-T091；本阶段只处理业务逻辑、输入约束、页面职责和契约同步，不涉及 UI 样式美化。
 
-- [ ] T085 [US1] Adopt integer-only quantity policy and normalized product unit input in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `app/templates/products/form.html`, `app/templates/pos/index.html`, `app/static/js/pos.js`, `app/services/product_service.py`, `app/services/checkout_service.py`, `app/services/stock_service.py`, `tests/contract/test_pos_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/integration/test_checkout_flow.py`
+- [X] T085 [US1] Adopt integer-only quantity policy and normalized product unit input in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `app/templates/products/form.html`, `app/templates/pos/index.html`, `app/static/js/pos.js`, `app/services/product_service.py`, `app/services/checkout_service.py`, `app/services/stock_service.py`, `tests/contract/test_pos_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/integration/test_checkout_flow.py`
   模块: `US1 / Integer Quantity and Normalized Unit Policy`
   输入依赖: `T025`, `T026`, `T029`, `T030`, `T031`
   确认依据: `app/static/js/pos.js` 当前购物车数量输入为 `step="0.001"`，变更时只校验 `> 0` 与库存上限；`app/services/checkout_service.py` 的 `_aggregate_items()` 只校验数量为正数并聚合；`app/templates/products/form.html` 当前 `Unit` 为自由文本，容易出现 `30个每箱`、`30/箱`、`三十个每盒` 等混乱表述。
@@ -821,51 +821,58 @@ T045 Role-sensitive help delivery
   输出产物: 规格/计划/数据模型/HTTP 契约中的整数数量口径和规范化商品单位口径、商品单位组件输入、商品/批次/库存动作/POS 数量输入约束、结账与库存服务端整数校验和测试覆盖。
   前端支持: 商品新增/编辑页不得自由填写完整 `Unit` 文本，必须通过受控组件生成 `500g/瓶`、`30个/箱`、`袋` 等规范化单位；商品批次库存、入库、报废、上架、下架和 POS 购物车数量输入均应使用整数约束；不得提示或提供称重/散装小数销售能力。
   验收标准: 前端和后端都拒绝小数、零和负数数量；直接调用 `/api/pos/checkout`、库存动作 POST 或商品批次维护不能绕过整数校验；商品单位服务端拒绝非规范自由文本并保存规范化结果；库存上限校验仍保持；订单明细数量与扣减库存一致。
+  完成记录: 2026-04-29 已将商品单位改为受控组件并服务端规范化，商品批次库存/POS/库存动作统一使用正整数校验；`StockService` 与 `CheckoutService` 拒绝小数、零和负数，测试与规格同步到课程整数模型。
 
-- [ ] T086 [US2] Add inbound batch auto-fill or batch selection rule in `app/blueprints/inventory/routes.py`, `app/templates/inventory/inbound.html`, `app/services/inbound_service.py`, `tests/contract/test_inventory_contract.py`
+- [X] T086 [US2] Add inbound batch auto-fill or batch selection rule in `app/blueprints/inventory/routes.py`, `app/templates/inventory/inbound.html`, `app/services/inbound_service.py`, `tests/contract/test_inventory_contract.py`
   模块: `US2 / Inbound Batch Autofill`
   输入依赖: `T018`, `T019`, `T022`, `T052`
   确认依据: `inbound_page()` 已取 `products` 但 `app/templates/inventory/inbound.html` 未使用；入库模板只提供必填手输 `batch_id`；`InboundService.create_inbound()` 只自动生成入库记录号 `INB-*`，不生成或自动填充批次号。
   输出产物: 入库页批次号自动填写或选择现有批次的明确规则，以及与后端入库语义一致的校验。
   前端支持: 仓储员执行入库时不应被迫凭空手输批次号；页面应支持选择商品/批次后自动填入可入库批次号，或按规格明确生成新批次号。
   验收标准: 入库 POST 仍保留服务端批次存在性、正整数数量和库存变更校验；页面传入的数据来源明确；契约测试覆盖批次号自动填充/候选数据存在。
+  完成记录: 2026-04-29 入库页改为商品/已有批次选择，单批次商品服务端可按 `product_id` 自动解析批次，多批次商品要求显式选择；契约测试覆盖自动解析。
 
-- [ ] T087 [US2] Add scrap batch existence pre-check in `app/blueprints/inventory/routes.py`, `app/templates/inventory/scrap.html`, `app/services/scrap_service.py`, `tests/contract/test_inventory_contract.py`
+- [X] T087 [US2] Add scrap batch existence pre-check in `app/blueprints/inventory/routes.py`, `app/templates/inventory/scrap.html`, `app/services/scrap_service.py`, `tests/contract/test_inventory_contract.py`
   模块: `US2 / Scrap Batch Precheck`
   输入依赖: `T018`, `T019`, `T023`, `T051`
   确认依据: `scrap_page()` 只渲染报废表单，批次号为纯手输；当前批次不存在只会在最终提交时报错，服务端 fail closed 但缺少报废前的批次确认步骤。
   输出产物: 按 `BatchID` 查询并确认批次存在、当前仓库/货架库存、可报废位置和正整数数量的预检流程。
   前端支持: 报废前应先展示批次存在性、商品名、当前库存和可报废位置；不存在的批次应在提交前给出明确反馈。
   验收标准: 预检不能替代最终 POST 的服务端校验；绕过预检直接提交仍需被服务端拦截；测试覆盖存在批次、不存在批次、小数/非正数量和最终报废提交。
+  完成记录: 2026-04-29 新增 `/inventory/scrap/preview`，报废页按商品筛选批次并展示批次、商品、仓库/货架库存和到期日期；最终报废 POST 仍走事务校验。
 
-- [ ] T088 [US4] Reuse shared date field and parser for inventory report expiry filter in `app/templates/reports/inventory.html`, `app/static/js/sales-date-field.js`, `app/services/report_service.py`, `tests/contract/test_reporting_system_contract.py`
+- [X] T088 [US4] Reuse shared date field and parser for inventory report expiry filter in `app/templates/reports/inventory.html`, `app/static/js/sales-date-field.js`, `app/services/report_service.py`, `tests/contract/test_reporting_system_contract.py`
   模块: `US4 / Inventory Report Date Consistency`
   输入依赖: `T038`, `T039`, `T067`, `T068`
   确认依据: `app/templates/reports/inventory.html` 的 `expiring_before` 当前是原生 `type="date"`；已有共享日期控件 `sales-date-field.js` 已在销售订单页和商品表单复用；`ReportService._parse_inventory_filters()` 仅接受 ISO 日期。
   输出产物: 库存报表到期日前筛选复用共享日期控件和统一日期解析规则。
   前端支持: 库存报表日期输入应与系统已有日期控件一致，支持同一输入格式和提交完成行为。
   验收标准: `/reports/inventory` 页面暴露共享日期控件结构；`YYYY/MM/DD` 与 `YYYY-MM-DD` 等约定格式按同一口径解析；库存报表导出继续复用当前筛选条件。
+  完成记录: 2026-04-29 新增共享 `date_field` Jinja 宏，库存报表到期日前筛选复用 `sales-date-field.js`，服务端统一通过 `SalesQueryService.parse_date_filter()` 支持斜杠与 ISO 日期。
 
-- [ ] T089 [US4] Reuse shared date field and enforce date constraints for sales report and export in `app/templates/reports/sales.html`, `app/services/report_service.py`, `app/services/sales_query_service.py`, `app/services/export_service.py`, `tests/contract/test_reporting_system_contract.py`
+- [X] T089 [US4] Reuse shared date field and enforce date constraints for sales report and export in `app/templates/reports/sales.html`, `app/services/report_service.py`, `app/services/sales_query_service.py`, `app/services/export_service.py`, `tests/contract/test_reporting_system_contract.py`
   模块: `US4 / Sales Report Date Constraints`
   输入依赖: `T034`, `T038`, `T039`, `T043`, `T068`
   确认依据: `app/templates/reports/sales.html` 当前使用原生 `type="date"`；销售订单页已用共享日期控件并限制不得晚于今天；`ReportService._parse_sales_filters()` 未复用 `SalesQueryService` 的开始日期不得晚于结束日期、开始/结束不得晚于今天等约束，导出也走同一报表服务。
   输出产物: 销售报表开始/结束日期复用共享控件，并在报表与导出路径统一执行日期约束。
   前端支持: 销售报表日期控件应设置不得晚于今天；页面筛选和导出链接使用同一规范化日期参数。
   验收标准: `start <= end`、开始/结束不晚于今天的规则同时作用于页面和 `/reports/export?report=sales`；非法日期返回明确错误；契约测试覆盖页面和导出。
+  完成记录: 2026-04-29 销售报表复用共享日期控件并设置 `data-max-date=today`，`ReportService` 复用 `SalesQueryService` 日期解析并同时约束页面与 `/reports/export?report=sales`。
 
-- [ ] T090 [US4] Decide promotion management page split in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `app/services/help_service.py`, `sql/004_helpdoc_seed.sql`, `docs/verification-checklist.md`, `app/blueprints/promotions/routes.py`, `app/templates/promotions/list.html`, `tests/contract/test_reporting_system_contract.py`
+- [X] T090 [US4] Decide promotion management page split in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `app/services/help_service.py`, `sql/004_helpdoc_seed.sql`, `docs/verification-checklist.md`, `app/blueprints/promotions/routes.py`, `app/templates/promotions/list.html`, `tests/contract/test_reporting_system_contract.py`
   模块: `US4 / Promotion Page Boundary Decision`
   输入依赖: `T040`, `T059`, `T060`, `T073`
   确认依据: 当前合同和测试均按一个 `/promotions` 页面承载列表、新建表单和编辑表单；这不是已确认 bug，而是页面职责边界决策。
   输出产物: 明确保留单页管理，或拆分为 `/promotions` 列表、`/promotions/new` 新建、`/promotions/{strategyId}/edit` 编辑的决策记录、HelpDoc 覆盖策略和后续实现范围。
   前端支持: 若拆页，列表页只负责查询与入口，新建/编辑页承载表单；每个新增已登录页面都必须有独立或明确复用的 `moduleName` 与 SQL HelpDoc 数据；若保留单页，应明确当前单页是验收口径。
   验收标准: 决策同步到 HTTP contract、路由、模板、HelpDoc 映射、SQL seed、人工验收清单和契约测试；若新增 `/promotions/new` 或 `/promotions/{strategyId}/edit` 页面，必须同步真实库 HelpDoc upsert 执行方式，不得在未改合同和 HelpDoc 覆盖的情况下把当前实现直接视为缺陷。
+  完成记录: 2026-04-29 已明确保留 `/promotions` 单页管理边界；编辑入口映射到 `promotions.form`，规格、HTTP 契约、验收清单与契约测试同步，不新增独立 HelpDoc 页面。
 
-- [ ] T091 [US2] Decide and harden shelf operation constraints in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `app/templates/inventory/shelf.html`, `app/services/shelf_service.py`, `app/services/stock_service.py`, `tests/contract/test_inventory_contract.py`
+- [X] T091 [US2] Decide and harden shelf operation constraints in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `app/templates/inventory/shelf.html`, `app/services/shelf_service.py`, `app/services/stock_service.py`, `tests/contract/test_inventory_contract.py`
   模块: `US2 / Shelf Operation Constraints`
   输入依赖: `T018`, `T019`, `T024`, `T050`
   确认依据: 货架核心服务端已有批次、数量、库存上限和非法目标校验；但页面数量字段仅 `required`，不是 `type="number"` 且无 `min/step`；“暂存不可售”当前只是下架目标元数据，库存仍加回 `WarehouseStock`，需要明确业务语义。
   输出产物: 货架页正整数数量输入约束、区域/货架/层位选择器、规范化 `ShelfLocation` 规则、暂存不可售语义决策、原因必填规则和追溯/日志展示口径。
   前端支持: 上架/转移货架位置不得再让用户自由填写完整位置文本，必须通过区域、货架、层位三个选择器生成规范化货架位置；上架/下架数量字段必须表达正整数约束；选择暂存不可售时应要求原因并明确后续状态含义。
   验收标准: 服务端仍作为最终约束来源，并拒绝非法区域、货架、层位或绕过选择器提交的任意位置文本；测试覆盖非法目标、小数/非正数量、非法货架位置组件、上架超仓库库存、下架超货架库存、暂存不可售原因缺失和日志/追溯元数据。
+  完成记录: 2026-04-29 货架页改为区域/货架/层位选择器，`StockService` 统一校验 `ShelfLocation`，暂存不可售要求原因并以 `WarehouseStock` + `SystemLogs.target_status=held_unavailable` 表达隔离口径；测试覆盖非法组件、小数数量和原因缺失。

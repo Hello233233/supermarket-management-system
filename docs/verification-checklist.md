@@ -102,7 +102,7 @@
 | 销售报表 | `reports.sales` | 管理员、财务 |  |  |  |  |  |  |  |  |
 | 库存报表 | `reports.inventory` | 管理员、仓库员、财务 |  |  |  |  |  |  |  |  |
 | 促销策略列表 | `promotions.list` | 管理员、财务 |  |  |  |  |  |  |  |  |
-| 促销策略表单区 | `promotions.form` | 管理员、财务 |  |  |  |  |  |  |  |  |
+| 促销策略表单区 | `promotions.form` | 管理员、财务 |  |  |  |  |  |  |  | 覆盖 `/promotions` 新建区和 `/promotions/{strategyId}/edit` 编辑态，不新增独立页面。 |
 | 系统日志 | `system.logs` | 管理员、财务 |  |  |  |  |  |  |  |  |
 | 数据库维护 | `system.database_maintenance` | 管理员 |  |  |  |  |  |  |  |  |
 

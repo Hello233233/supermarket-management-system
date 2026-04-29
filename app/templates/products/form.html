@@ -50,9 +50,34 @@
               <label class="form-label" for="product_name">商品名称</label>
               <input class="form-control" id="product_name" name="product_name" value="{{ product.product_name if product else '' }}" required>
             </div>
-            <div class="col-md-3">
-              <label class="form-label" for="unit">单位</label>
-              <input class="form-control" id="unit" name="unit" value="{{ product.unit if product else '' }}" required>
+            <div class="col-md-6">
+              <label class="form-label">单位</label>
+              <input id="unit" name="unit" type="hidden" value="{{ product.unit if product else '' }}" data-unit-output>
+              <div class="row g-2" data-unit-builder data-current-unit="{{ product.unit if product else '' }}">
+                <div class="col-4">
+                  <input class="form-control" id="unit_spec_quantity" name="unit_spec_quantity" type="number" min="1" step="1" placeholder="500">
+                </div>
+                <div class="col-4">
+                  <select class="form-select" id="unit_spec_unit" name="unit_spec_unit" aria-label="规格单位">
+                    <option value="">规格单位</option>
+                    <option value="g">g</option>
+                    <option value="kg">kg</option>
+                    <option value="ml">ml</option>
+                    <option value="L">L</option>
+                    <option value="个">个</option>
+                    <option value="片">片</option>
+                    <option value="支">支</option>
+                  </select>
+                </div>
+                <div class="col-4">
+                  <select class="form-select" id="unit_package_unit" name="unit_package_unit" aria-label="包装单位" required>
+                    <option value="">包装单位</option>
+                    {% for option in ["瓶", "箱", "袋", "盒", "包", "个", "件", "罐", "杯", "桶"] %}
+                    <option value="{{ option }}">{{ option }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
             </div>
             <div class="col-md-3">
               <label class="form-label" for="retail_price">零售价</label>
@@ -142,15 +167,32 @@
             </div>
             <div class="col-md-4">
               <label class="form-label" for="warehouse_stock">仓库库存</label>
-              <input class="form-control" id="warehouse_stock" name="warehouse_stock" type="number" min="0" step="0.001">
+              <input class="form-control" id="warehouse_stock" name="warehouse_stock" type="number" min="0" step="1">
             </div>
             <div class="col-md-4">
               <label class="form-label" for="shelf_stock">货架库存</label>
-              <input class="form-control" id="shelf_stock" name="shelf_stock" type="number" min="0" step="0.001">
+              <input class="form-control" id="shelf_stock" name="shelf_stock" type="number" min="0" step="1">
             </div>
             <div class="col-md-4">
-              <label class="form-label" for="shelf_location">货架位置</label>
-              <input class="form-control" id="shelf_location" name="shelf_location">
+              <label class="form-label" for="batch_shelf_area">货架区域</label>
+              <select class="form-select" id="batch_shelf_area" name="shelf_area">
+                <option value="">不设置</option>
+                {% for area in shelf_areas %}<option value="{{ area }}">{{ area }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="batch_shelf_number">货架</label>
+              <select class="form-select" id="batch_shelf_number" name="shelf_number">
+                <option value="">不设置</option>
+                {% for shelf in shelf_numbers %}<option value="{{ shelf }}">{{ shelf }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="batch_shelf_level">层位</label>
+              <select class="form-select" id="batch_shelf_level" name="shelf_level">
+                <option value="">不设置</option>
+                {% for level in shelf_levels %}<option value="{{ level }}">{{ level }}</option>{% endfor %}
+              </select>
             </div>
           </div>
 
@@ -167,4 +209,45 @@
 
 {% block extra_scripts %}
 <script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
+<script>
+  (() => {
+    const builder = document.querySelector("[data-unit-builder]");
+    const output = document.querySelector("[data-unit-output]");
+    if (!builder || !output) {
+      return;
+    }
+
+    const quantity = builder.querySelector("#unit_spec_quantity");
+    const specUnit = builder.querySelector("#unit_spec_unit");
+    const packageUnit = builder.querySelector("#unit_package_unit");
+    const legacyUnitAliases = {
+      bottle: "瓶",
+      box: "盒",
+      bag: "袋",
+      cup: "杯",
+    };
+    const currentUnit = legacyUnitAliases[(builder.dataset.currentUnit || "").toLowerCase()] || builder.dataset.currentUnit || "";
+    const match = currentUnit.match(/^(?:(\d+)(g|kg|ml|L|个|片|支)\/)?(瓶|箱|袋|盒|包|个|件|罐|杯|桶)$/);
+    if (match) {
+      quantity.value = match[1] || "";
+      specUnit.value = match[2] || "";
+      packageUnit.value = match[3] || "";
+    }
+
+    const syncUnit = () => {
+      const packageValue = packageUnit.value;
+      const specValue = specUnit.value;
+      const quantityValue = quantity.value.trim();
+      output.value = quantityValue && specValue
+        ? `${Number(quantityValue)}${specValue}/${packageValue}`
+        : packageValue;
+    };
+
+    [quantity, specUnit, packageUnit].forEach((field) => {
+      field.addEventListener("input", syncUnit);
+      field.addEventListener("change", syncUnit);
+    });
+    syncUnit();
+  })();
+</script>
 {% endblock %}

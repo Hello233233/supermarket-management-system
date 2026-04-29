@@ -101,7 +101,7 @@ VALUES
     (
         N'inventory.shelf',
         N'货架管理帮助',
-        N'货架管理用于上架、货架转移、下架和暂存不可售。上架会把库存从 WarehouseStock 转到 ShelfStock，转移会更新当前货架位置，下架可转回仓库或暂存。'
+        N'货架管理用于上架、货架转移、下架和暂存不可售。上架会把库存从 WarehouseStock 转到 ShelfStock，转移会更新当前货架位置。暂存不可售会把数量从 ShelfStock 移回 WarehouseStock，并在日志中记录原因、来源货位和不可售状态。'
     ),
     (
         N'reports.alerts',

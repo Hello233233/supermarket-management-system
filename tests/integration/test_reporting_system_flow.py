@@ -35,14 +35,14 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
         batch_id="B-LOW",
         shelf_stock="1.000",
         expiry_offset_days=2,
-        shelf_location="B-02",
+        shelf_location="B-02-01",
     )
     seed_batch(
         db_session,
         batch_id="B-OLD",
         shelf_stock="3.000",
         expiry_offset_days=-1,
-        shelf_location="C-03",
+        shelf_location="C-03-01",
     )
 
     _login(client, "finance")
@@ -69,20 +69,31 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
 
     inbound_response = client.post(
         "/inventory/inbound",
-        json={"batch_id": "B-TRACE", "quantity": "12.000", "remark": "Morning receipt"},
+        json={"batch_id": "B-TRACE", "quantity": "12", "remark": "Morning receipt"},
     )
     inbound_payload = inbound_response.get_json()
     assert inbound_response.status_code == 201
 
     putaway_response = client.post(
         "/shelf/putaway",
-        json={"batch_id": "B-TRACE", "quantity": "8.000", "location": "A-01"},
+        json={
+            "batch_id": "B-TRACE",
+            "quantity": "8",
+            "shelf_area": "A",
+            "shelf_number": "01",
+            "shelf_level": "01",
+        },
     )
     assert putaway_response.status_code == 200
 
     transfer_response = client.post(
         "/shelf/transfer",
-        json={"batch_id": "B-TRACE", "location": "A-02"},
+        json={
+            "batch_id": "B-TRACE",
+            "shelf_area": "A",
+            "shelf_number": "02",
+            "shelf_level": "01",
+        },
     )
     assert transfer_response.status_code == 200
 
@@ -93,7 +104,7 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
         "/api/pos/checkout",
         json={
             "member_id": "M200",
-            "items": [{"batch_id": "B-TRACE", "quantity": "2.000"}],
+            "items": [{"batch_id": "B-TRACE", "quantity": "2"}],
         },
     )
     checkout_payload = checkout_response.get_json()
@@ -120,7 +131,7 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
         "/shelf/remove",
         json={
             "batch_id": "B-TRACE",
-            "quantity": "3.000",
+            "quantity": "3",
             "target_status": "warehouse",
             "reason": "Pause front-shelf sales",
         },
@@ -132,7 +143,7 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
         "/shelf/remove",
         json={
             "batch_id": "B-TRACE",
-            "quantity": "2.000",
+            "quantity": "2",
             "target_status": "unavailable",
             "reason": "Quality inspection",
         },
@@ -144,7 +155,7 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
         "/inventory/scrap",
         json={
             "batch_id": "B-TRACE",
-            "quantity": "1.000",
+            "quantity": "1",
             "location": "shelf",
             "reason": "Damaged after inspection",
         },
@@ -153,7 +164,7 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
 
     second_inbound = client.post(
         "/inventory/inbound",
-        json={"batch_id": "B-TRACE", "quantity": "1.000", "remark": "Adjustment receipt"},
+        json={"batch_id": "B-TRACE", "quantity": "1", "remark": "Adjustment receipt"},
     )
     assert second_inbound.status_code == 201
     second_inbound_payload = second_inbound.get_json()
@@ -165,14 +176,20 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
 
     hold_putaway = client.post(
         "/shelf/putaway",
-        json={"batch_id": "B-HOLD", "quantity": "1.000", "location": "H-01"},
+        json={
+            "batch_id": "B-HOLD",
+            "quantity": "1",
+            "shelf_area": "H",
+            "shelf_number": "01",
+            "shelf_level": "01",
+        },
     )
     assert hold_putaway.status_code == 200
     held_batch_remove = client.post(
         "/shelf/remove",
         json={
             "batch_id": "B-HOLD",
-            "quantity": "1.000",
+            "quantity": "1",
             "target_status": "unavailable",
             "reason": "Quality hold",
         },
@@ -396,7 +413,7 @@ def test_database_restore_maintenance_mode_blocks_business_requests(
 
         inbound = client.post(
             "/inventory/inbound",
-            json={"batch_id": "B001", "quantity": "1.000"},
+            json={"batch_id": "B001", "quantity": "1"},
         )
         assert inbound.status_code == 503
 

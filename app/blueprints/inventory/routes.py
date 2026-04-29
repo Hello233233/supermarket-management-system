@@ -10,6 +10,7 @@ from app.services.inbound_service import InboundService
 from app.services.product_service import ProductService
 from app.services.scrap_service import ScrapService
 from app.services.shelf_service import ShelfService
+from app.services.stock_service import SHELF_AREAS, SHELF_LEVELS, SHELF_NUMBERS
 from app.utils.db import get_session
 
 inventory_bp = Blueprint("inventory", __name__)
@@ -22,7 +23,7 @@ def _payload() -> dict[str, object]:
 @inventory_bp.get("/inventory/inbound")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def inbound_page():
-    products = ProductService(get_session()).list_products().items
+    products = ProductService(get_session()).list_all_products()
     return render_template("inventory/inbound.html", page_title="入库登记", products=products)
 
 
@@ -49,7 +50,15 @@ def revert_inbound(record_id: str):
 @inventory_bp.get("/inventory/scrap")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def scrap_page():
-    return render_template("inventory/scrap.html", page_title="库存报废")
+    products = ProductService(get_session()).list_all_products()
+    return render_template("inventory/scrap.html", page_title="库存报废", products=products)
+
+
+@inventory_bp.get("/inventory/scrap/preview")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def preview_scrap_batch():
+    payload = ScrapService(get_session()).preview_batch(str(request.args.get("batch_id", "")))
+    return jsonify(payload)
 
 
 @inventory_bp.post("/inventory/scrap")
@@ -62,8 +71,15 @@ def scrap_inventory():
 @inventory_bp.get("/shelf")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def shelf_page():
-    products = ProductService(get_session()).list_products().items
-    return render_template("inventory/shelf.html", page_title="货架管理", products=products)
+    products = ProductService(get_session()).list_all_products()
+    return render_template(
+        "inventory/shelf.html",
+        page_title="货架管理",
+        products=products,
+        shelf_areas=SHELF_AREAS,
+        shelf_numbers=SHELF_NUMBERS,
+        shelf_levels=SHELF_LEVELS,
+    )
 
 
 @inventory_bp.post("/shelf/putaway")

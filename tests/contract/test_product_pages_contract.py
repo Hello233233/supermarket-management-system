@@ -35,7 +35,7 @@ def test_product_form_uses_supplier_select_with_active_options(client, db_sessio
         product_id="PRD-X",
         supplier_id=disabled_supplier.supplier_id,
         product_name="Legacy Product",
-        unit="box",
+        unit="盒",
         retail_price=Decimal("12.50"),
         product_status=ProductStatus.ACTIVE.value,
         category="Legacy",
@@ -49,6 +49,12 @@ def test_product_form_uses_supplier_select_with_active_options(client, db_sessio
     new_html = new_page.get_data(as_text=True)
     assert new_page.status_code == 200
     assert 'id="supplier_id" name="supplier_id"' in new_html
+    assert 'id="unit_spec_quantity" name="unit_spec_quantity"' in new_html
+    assert 'id="unit_package_unit" name="unit_package_unit"' in new_html
+    assert 'name="unit" type="hidden"' in new_html
+    assert 'id="batch_shelf_area" name="shelf_area"' in new_html
+    assert 'id="batch_shelf_number" name="shelf_number"' in new_html
+    assert 'id="batch_shelf_level" name="shelf_level"' in new_html
     assert 'value="SUP-A"' in new_html
     assert "Active Supplier" in new_html
     assert 'value="SUP-X"' not in new_html

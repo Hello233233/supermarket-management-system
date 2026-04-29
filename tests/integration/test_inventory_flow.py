@@ -25,19 +25,30 @@ def test_inventory_flow_updates_stocks_and_logs(client, db_session) -> None:
 
     inbound = client.post(
         "/inventory/inbound",
-        json={"batch_id": "B-FLOW", "quantity": "10.000"},
+        json={"batch_id": "B-FLOW", "quantity": "10"},
     )
     assert inbound.status_code == 201
 
     putaway = client.post(
         "/shelf/putaway",
-        json={"batch_id": "B-FLOW", "quantity": "6.000", "location": "A-01"},
+        json={
+            "batch_id": "B-FLOW",
+            "quantity": "6",
+            "shelf_area": "A",
+            "shelf_number": "01",
+            "shelf_level": "01",
+        },
     )
     assert putaway.status_code == 200
 
     transfer = client.post(
         "/shelf/transfer",
-        json={"batch_id": "B-FLOW", "location": "A-02"},
+        json={
+            "batch_id": "B-FLOW",
+            "shelf_area": "A",
+            "shelf_number": "02",
+            "shelf_level": "01",
+        },
     )
     assert transfer.status_code == 200
 
@@ -45,7 +56,7 @@ def test_inventory_flow_updates_stocks_and_logs(client, db_session) -> None:
         "/inventory/scrap",
         json={
             "batch_id": "B-FLOW",
-            "quantity": "1.000",
+            "quantity": "1",
             "location": "shelf",
             "reason": "damaged package",
         },
@@ -56,7 +67,7 @@ def test_inventory_flow_updates_stocks_and_logs(client, db_session) -> None:
         "/shelf/remove",
         json={
             "batch_id": "B-FLOW",
-            "quantity": "5.000",
+            "quantity": "5",
             "target_status": "warehouse",
             "reason": "pause sales",
         },
@@ -105,15 +116,26 @@ def test_putaway_then_transfer_preserves_single_active_shelf_location(client, db
     _login(client)
     client.post(
         "/shelf/putaway",
-        json={"batch_id": "B-LOC", "quantity": "8.000", "location": "S-01"},
+        json={
+            "batch_id": "B-LOC",
+            "quantity": "8",
+            "shelf_area": "S",
+            "shelf_number": "01",
+            "shelf_level": "01",
+        },
     )
     client.post(
         "/shelf/transfer",
-        json={"batch_id": "B-LOC", "location": "S-02"},
+        json={
+            "batch_id": "B-LOC",
+            "shelf_area": "S",
+            "shelf_number": "02",
+            "shelf_level": "01",
+        },
     )
 
     db_session.expire_all()
     batch = db_session.get(ProductBatch, "B-LOC")
     assert batch is not None
-    assert batch.shelf_location == "S-02"
+    assert batch.shelf_location == "S-02-01"
     assert batch.shelf_stock == Decimal("8.000")

@@ -42,6 +42,7 @@ HELP_MODULE_BY_ENDPOINT: dict[str, str] = {
     "reports.sales_report": "reports.sales",
     "reports.inventory_report": "reports.inventory",
     "promotions.list_promotions": "promotions.list",
+    "promotions.edit_promotion": "promotions.form",
     "promotions.create_promotion": "promotions.form",
     "promotions.update_promotion": "promotions.form",
     "system.system_logs": "system.logs",

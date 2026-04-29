@@ -1,6 +1,8 @@
 {% extends "base.html" %}
+{% from "shared/date_field.html" import date_field %}
 
 {% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/sales-list.css') }}">
 <style>
   .sales-report-pagination {
     display: grid;
@@ -32,12 +34,10 @@
   <div class="card-body">
     <form class="row g-3 align-items-end" method="get" action="{{ url_for('reports.sales_report') }}">
       <div class="col-md-2">
-        <label class="form-label" for="start">开始日期</label>
-        <input class="form-control" id="start" name="start" type="date" value="{{ filters.start[:10] if filters.start else '' }}">
+        {{ date_field("start", "start", "开始日期", filters.start[:10].replace("-", "/") if filters.start else "", True) }}
       </div>
       <div class="col-md-2">
-        <label class="form-label" for="end">结束日期</label>
-        <input class="form-control" id="end" name="end" type="date" value="{{ filters.end[:10] if filters.end else '' }}">
+        {{ date_field("end", "end", "结束日期", filters.end[:10].replace("-", "/") if filters.end else "", True) }}
       </div>
       <div class="col-md-2">
         <label class="form-label" for="status">订单状态</label>
@@ -143,4 +143,8 @@
     <a class="btn btn-outline-secondary {% if not hasNext %}disabled{% endif %}" href="{% if hasNext %}{{ next_url }}{% else %}#{% endif %}" {% if not hasNext %}aria-disabled="true"{% endif %}>下一页</a>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
 {% endblock %}

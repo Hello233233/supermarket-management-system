@@ -131,7 +131,7 @@ def test_checkout_flow_applies_promotions_updates_stock_and_points(client, db_se
 def test_checkout_rejects_oversold_duplicate_batch_quantities(client, db_session) -> None:
     seed_staff(db_session, staff_id="C001", account="cashier", role=1)
     seed_product_graph(db_session)
-    seed_batch(db_session, batch_id="B-LIMIT", shelf_stock="1.500", expiry_offset_days=8)
+    seed_batch(db_session, batch_id="B-LIMIT", shelf_stock="1.000", expiry_offset_days=8)
 
     _login(client)
 
@@ -139,8 +139,8 @@ def test_checkout_rejects_oversold_duplicate_batch_quantities(client, db_session
         "/api/pos/checkout",
         json={
             "items": [
-                {"batch_id": "B-LIMIT", "quantity": "1.000"},
-                {"batch_id": "B-LIMIT", "quantity": "1.000"},
+                {"batch_id": "B-LIMIT", "quantity": "1"},
+                {"batch_id": "B-LIMIT", "quantity": "1"},
             ]
         },
     )
@@ -149,5 +149,5 @@ def test_checkout_rejects_oversold_duplicate_batch_quantities(client, db_session
     db_session.expire_all()
     batch = db_session.get(ProductBatch, "B-LIMIT")
     assert batch is not None
-    assert batch.shelf_stock == Decimal("1.500")
+    assert batch.shelf_stock == Decimal("1.000")
     assert db_session.query(Order).count() == 0

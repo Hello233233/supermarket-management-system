@@ -4,18 +4,40 @@
 <div class="card shadow-sm">
   <div class="card-body p-4">
     <h1 class="h4 mb-2">入库登记</h1>
-    <p class="text-muted mb-4">为现有批次登记入库数量，增加仓库库存。</p>
-    <form method="post" action="{{ url_for('inventory.create_inbound') }}">
+    <p class="text-muted mb-4">选择商品和已有批次登记入库数量，增加仓库库存。</p>
+    <form method="post" action="{{ url_for('inventory.create_inbound') }}" data-inbound-form>
       <div class="row g-3">
         <div class="col-md-4">
+          <label class="form-label" for="product_id">商品</label>
+          <select class="form-select" id="product_id" name="product_id" required data-inbound-product>
+            <option value="">请选择商品</option>
+            {% for product in products %}
+            <option value="{{ product.product_id }}">{{ product.product_id }} - {{ product.product_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
           <label class="form-label" for="batch_id">批次号</label>
-          <input class="form-control" id="batch_id" name="batch_id" required>
+          <select class="form-select" id="batch_id" name="batch_id" required data-inbound-batch>
+            <option value="">请选择批次</option>
+            {% for product in products %}
+              {% for batch in product.batches %}
+              <option
+                value="{{ batch.batch_id }}"
+                data-product-id="{{ product.product_id }}"
+                data-warehouse-stock="{{ batch.warehouse_stock }}"
+              >
+                {{ batch.batch_id }} / 仓库 {{ batch.warehouse_stock }}
+              </option>
+              {% endfor %}
+            {% endfor %}
+          </select>
         </div>
         <div class="col-md-4">
           <label class="form-label" for="quantity">数量</label>
-          <input class="form-control" id="quantity" name="quantity" required>
+          <input class="form-control" id="quantity" name="quantity" type="number" min="1" step="1" required>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-12">
           <label class="form-label" for="remark">备注</label>
           <input class="form-control" id="remark" name="remark">
         </div>
@@ -24,4 +46,45 @@
     </form>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (() => {
+    const productSelect = document.querySelector("[data-inbound-product]");
+    const batchSelect = document.querySelector("[data-inbound-batch]");
+    if (!productSelect || !batchSelect) {
+      return;
+    }
+
+    const syncBatches = () => {
+      const productId = productSelect.value;
+      let visibleCount = 0;
+      let selectedVisible = false;
+      Array.from(batchSelect.options).forEach((option) => {
+        if (!option.value) {
+          option.hidden = false;
+          return;
+        }
+        const visible = option.dataset.productId === productId;
+        option.hidden = !visible;
+        if (!visible && option.selected) {
+          option.selected = false;
+        }
+        if (visible) {
+          visibleCount += 1;
+          selectedVisible = selectedVisible || option.selected;
+        }
+      });
+      if (visibleCount === 1) {
+        Array.from(batchSelect.options).find((option) => !option.hidden && option.value).selected = true;
+      } else if (!selectedVisible) {
+        batchSelect.value = "";
+      }
+    };
+
+    productSelect.addEventListener("change", syncBatches);
+    syncBatches();
+  })();
+</script>
 {% endblock %}

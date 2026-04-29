@@ -8,6 +8,7 @@ from app.models.enums import ProductStatus, StaffRole
 from app.policies.rbac import roles_required
 from app.repositories.supplier_repository import SupplierRepository
 from app.services.product_service import ProductService
+from app.services.stock_service import SHELF_AREAS, SHELF_LEVELS, SHELF_NUMBERS
 from app.utils.db import get_session
 
 products_bp = Blueprint("products", __name__, url_prefix="/products")
@@ -108,6 +109,9 @@ def new_product():
         product=None,
         suppliers=suppliers,
         current_supplier_disabled=current_supplier_disabled,
+        shelf_areas=SHELF_AREAS,
+        shelf_numbers=SHELF_NUMBERS,
+        shelf_levels=SHELF_LEVELS,
     )
 
 
@@ -123,6 +127,9 @@ def edit_product(product_id: str):
         product=product,
         suppliers=suppliers,
         current_supplier_disabled=current_supplier_disabled,
+        shelf_areas=SHELF_AREAS,
+        shelf_numbers=SHELF_NUMBERS,
+        shelf_levels=SHELF_LEVELS,
     )
 
 
