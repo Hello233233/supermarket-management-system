@@ -121,7 +121,7 @@
 | Sales & Voiding | 销售流水查询、订单详情、作废申请、审批与回滚 | Orders, OrderDetails, Members, ProductBatches | Orders, ProductBatches, Members, SystemLogs |
 | Alert & Traceability | 临期/低库存预警、批次生命周期查询 | ProductBatches, Orders, OrderDetails, SystemLogs | SystemLogs |
 | Reporting | 销售、库存、供应商、批次维度报表与导出 | Orders, OrderDetails, ProductBatches, Suppliers, PromotionRelations, SystemLogs | SystemLogs |
-| System & Help | 系统日志查询、备份恢复、在线帮助 | SystemLogs, HelpDoc | SystemLogs |
+| System & Help | 系统日志查询、独立数据库维护页备份恢复、在线帮助 | SystemLogs, HelpDoc | SystemLogs |
 
 ### 模块之间的数据流
 

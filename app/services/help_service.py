@@ -45,6 +45,7 @@ HELP_MODULE_BY_ENDPOINT: dict[str, str] = {
     "promotions.create_promotion": "promotions.form",
     "promotions.update_promotion": "promotions.form",
     "system.system_logs": "system.logs",
+    "system.database_maintenance": "system.database_maintenance",
 }
 
 DEFAULT_HELP: dict[str, dict[str, str]] = {
@@ -65,8 +66,8 @@ DEFAULT_HELP: dict[str, dict[str, str]] = {
     "system": {
         "title": "系统监督",
         "content": (
-            "可在系统监督中筛选审计日志、生成备份清单，"
-            "并登记恢复演练记录，满足留痕要求。"
+            "可在系统监督中筛选审计日志、导出留痕资料，"
+            "并通过独立数据库维护页完成备份和恢复演练。"
         ),
     },
 }
@@ -80,7 +81,13 @@ ROLE_GUIDANCE: dict[StaffRole, dict[str, str]] = {
             "当财务需要业务支持时，管理员可以创建或调整促销策略。"
         ),
         "system": (
-            "只有管理员可以创建备份并登记恢复操作。"
+            "管理员可审计日志并进入数据库维护页执行备份或恢复演练。"
+        ),
+        "system.logs": (
+            "管理员可以按时间、操作员和操作类型筛选审计日志，并导出留痕资料。"
+        ),
+        "system.database_maintenance": (
+            "管理员可以在数据库维护页创建备份并执行受控恢复演练。"
         ),
     },
     StaffRole.FINANCE: {
@@ -93,6 +100,12 @@ ROLE_GUIDANCE: dict[StaffRole, dict[str, str]] = {
         "system": (
             "财务可以审计日志和导出留痕资料，但不能触发备份或恢复。"
         ),
+        "system.logs": (
+            "财务可以筛选和导出审计日志，用于对账、审批和库存动作留痕复核。"
+        ),
+        "system.database_maintenance": (
+            "财务不能执行数据库备份或恢复，应通过系统日志查看相关审计结果。"
+        ),
     },
     StaffRole.WAREHOUSE: {
         "reports": (
@@ -104,6 +117,12 @@ ROLE_GUIDANCE: dict[StaffRole, dict[str, str]] = {
         "system": (
             "仓库人员可以查看帮助内容，但不能访问系统监督路由。"
         ),
+        "system.logs": (
+            "仓库人员不能访问系统日志页，应通过库存与追溯页面完成日常核对。"
+        ),
+        "system.database_maintenance": (
+            "仓库人员不能访问数据库维护页。"
+        ),
     },
     StaffRole.CASHIER: {
         "reports": (
@@ -114,6 +133,12 @@ ROLE_GUIDANCE: dict[StaffRole, dict[str, str]] = {
         ),
         "system": (
             "收银员可以查看上下文帮助，但不能访问管理类监督功能。"
+        ),
+        "system.logs": (
+            "收银员不能访问系统日志页，应在销售订单和小票页面核对业务结果。"
+        ),
+        "system.database_maintenance": (
+            "收银员不能访问数据库维护页。"
         ),
     },
 }

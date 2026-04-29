@@ -68,16 +68,15 @@
 | 库存预警 | 低库存、临期、过期批次可区分显示 | `tests/integration/test_reporting_system_flow.py` | 预警页面截图 |  |  |
 | 批次溯源 | 可串联入库、上架、销售、报废、作废回滚 | `tests/integration/test_reporting_system_flow.py` | 批次生命周期截图 |  |  |
 | 报表导出 | 销售/库存报表与页面口径一致 | `tests/integration/test_reporting_system_flow.py` | 导出文件名 |  |  |
-| 系统日志 | 可按时间、操作员筛选并记录备份/恢复 | `tests/integration/test_reporting_system_flow.py` | 日志筛选截图 |  |  |
-| 数据库备份 | 管理员可生成 SQL Server `.bak` 备份且非管理员不可调用 | `tests/contract/test_reporting_system_contract.py` | 备份文件名或路径、日志截图 |  |  |
-| 数据库恢复 | 管理员可在维护模式下执行真实 `.bak` 恢复，恢复前自动安全备份且恢复期间拒绝新业务 | `tests/integration/test_reporting_system_flow.py` | 恢复演练记录、维护模式截图、日志截图 |  |  |
+| 系统日志 | 可按时间、操作员、操作类型筛选审计日志，并按当前筛选条件导出 | `tests/integration/test_reporting_system_flow.py` | 日志筛选截图、导出文件名 |  |  |
+| 数据库维护 | 管理员可在独立数据库维护页生成 SQL Server `.bak` 备份，并在维护模式下执行真实 `.bak` 恢复；非管理员不可调用，恢复前自动安全备份且恢复期间拒绝新业务 | `tests/contract/test_reporting_system_contract.py` `tests/integration/test_reporting_system_flow.py` | 备份文件名或路径、恢复演练记录、维护模式截图、日志截图 |  |  |
 | 在线帮助 | 同一路由可按角色显示差异化帮助 | `tests/contract/test_reporting_system_contract.py` | 帮助面板截图 |  |  |
 
 ### 全页面在线帮助专项验收
 
 登录页是未登录公共页面，本轮在线帮助验收明确排除。下表只覆盖已登录可访问页面；验收前必须先在真实 SQL Server 业务库执行 `sql/004_helpdoc_seed.sql`，并确认每个 `moduleName` 都能在 `HelpDoc.ModuleFileName` 中查到。任一页面缺少帮助按钮、弹窗、当前页面 `moduleName`、SQL HelpDoc 数据或角色说明差异时，本项不得通过。
 
-后续若新增任何已登录页面，例如独立数据库维护页或拆分后的促销新建/编辑页，必须同步更新页面清单、`app/services/help_service.py` 的 `moduleName` 映射、`sql/004_helpdoc_seed.sql` 的幂等 upsert 数据和本验收表。实现时若具备真实 SQL Server 连接与权限，应在用户确认后直接对真实业务库执行 HelpDoc upsert；若无法连接或权限不足，必须提供可复制到 SSMS 新建查询执行的 SQL，并由人工执行后在下表记录证据。
+后续若新增任何已登录页面，例如拆分后的促销新建/编辑页，必须同步更新页面清单、`app/services/help_service.py` 的 `moduleName` 映射、`sql/004_helpdoc_seed.sql` 的幂等 upsert 数据和本验收表。实现时若具备真实 SQL Server 连接与权限，应在用户确认后直接对真实业务库执行 HelpDoc upsert；若无法连接或权限不足，必须提供可复制到 SSMS 新建查询执行的 SQL，并由人工执行后在下表记录证据。
 
 | 页面 | moduleName | 访问角色 | 帮助按钮 | 弹窗打开 | 使用当前 moduleName | SQL HelpDoc 数据 | 角色说明可区分 | 人工证据 | 结果 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -105,6 +104,7 @@
 | 促销策略列表 | `promotions.list` | 管理员、财务 |  |  |  |  |  |  |  |  |
 | 促销策略表单区 | `promotions.form` | 管理员、财务 |  |  |  |  |  |  |  |  |
 | 系统日志 | `system.logs` | 管理员、财务 |  |  |  |  |  |  |  |  |
+| 数据库维护 | `system.database_maintenance` | 管理员 |  |  |  |  |  |  |  |  |
 
 ## 六、Phase 7 收尾项
 

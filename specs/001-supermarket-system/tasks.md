@@ -748,56 +748,63 @@ T045 Role-sensitive help delivery
 ## Phase 10: UI Boundary Closure - Database Maintenance Page Split
 
 **Purpose**: 将已经完成的 SQL Server `.bak` 备份/恢复能力从“系统日志”页面语义中拆出，形成管理员专属数据库维护入口；系统日志页回归日志筛选、查看和导出职责。  
-**Status**: 待执行。本阶段仅登记后续任务，不在本轮开始实现。
+**Status**: 已执行。2026-04-29 已完成页面拆分、导航/RBAC、HelpDoc 和验收文档收口；真实 SQL Server 恢复验收仍由人工执行。
 
-- [ ] T078 [US4] Confirm independent database maintenance page scope in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/contracts/http-interface.md`
+- [X] T078 [US4] Confirm independent database maintenance page scope in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/contracts/http-interface.md`
   模块: `US4 / Database Maintenance UI Boundary`
   输入依赖: `T074`, `T076`, `T077`
   输出产物: 规格、计划和 HTTP 契约中的页面边界说明，明确 `/system/logs` 只承载日志能力，数据库备份/恢复归属管理员数据库维护页。
   前端支持: 规格必须明确系统日志页不显示 `.bak` 备份/恢复表单、覆盖审计表或开发态检查项；数据库维护页作为单独页面承载备份、恢复、维护模式状态和最近结果。
   验收标准: 后续 UI skill 和实现任务可直接依据规格判断两个页面的边界；不再以“系统日志页中的维护区”作为最终交付口径。
+  完成记录: 2026-04-29 已在 `spec.md` 增加 CAR-012 和 `GET /system/database-maintenance` 页面清单，在 `plan.md` 明确 System & Help 包含独立数据库维护页，在 `contracts/http-interface.md` 增加路由和页面边界说明。
 
-- [ ] T079 [US4] Add administrator database maintenance route and page shell in `app/blueprints/system/routes.py`, `app/templates/system/database_maintenance.html`
+- [X] T079 [US4] Add administrator database maintenance route and page shell in `app/blueprints/system/routes.py`, `app/templates/system/database_maintenance.html`
   模块: `US4 / Database Maintenance Route`
   输入依赖: `T078`
   输出产物: 管理员专属 `GET /system/database-maintenance` 页面入口、页面标题、维护状态和最近备份/恢复结果承载位。
   前端支持: 页面只提供数据库维护工作区骨架和必要状态位，不引入开发态覆盖审计表；页面命名应与系统日志页区分清楚。
   验收标准: 管理员可访问数据库维护页；财务、仓库员、收银员不可访问；维护模式期间管理员仍可进入该页面观察恢复状态。
+  完成记录: 2026-04-29 已新增 `system.database_maintenance` GET route 与 `system/database_maintenance.html`，页面展示维护模式状态、备份/恢复结果位；维护模式下允许管理员通过会话角色进入该页面观察状态。
 
-- [ ] T080 [US4] Move backup and restore forms out of system logs into the database maintenance page in `app/templates/system/logs.html`, `app/templates/system/database_maintenance.html`, `app/blueprints/system/routes.py`
+- [X] T080 [US4] Move backup and restore forms out of system logs into the database maintenance page in `app/templates/system/logs.html`, `app/templates/system/database_maintenance.html`, `app/blueprints/system/routes.py`
   模块: `US4 / Backup Restore UI Relocation`
   输入依赖: `T079`
   输出产物: 备份表单、恢复表单、强确认控件、上传/服务器路径互斥逻辑、提交后禁用状态和恢复结果展示迁移到数据库维护页。
   前端支持: `/system/logs` 仅保留日志筛选、分页和导出入口；数据库维护页保留 `.bak` 备份/恢复完整交互，并避免回车或刷新重复提交。
   验收标准: 备份/恢复能力仍调用既有 `POST /system/backup` 与 `POST /system/restore`；HTML 恢复成功后的 PRG 目标改为数据库维护页；系统日志页不再出现数据库维护表单。
+  完成记录: 2026-04-29 已将备份/恢复表单、强确认、恢复来源互斥脚本和最近结果展示移入数据库维护页；`/system/logs` 仅保留日志筛选、分页和导出；HTML 恢复成功/失败后的 303 目标改为 `/system/database-maintenance`。
 
-- [ ] T081 [US4] Update navigation and role-visible entry points for database maintenance in `app/templates/base.html`, `app/templates/dashboard.html`, `app/blueprints/system/routes.py`
+- [X] T081 [US4] Update navigation and role-visible entry points for database maintenance in `app/templates/base.html`, `app/templates/dashboard.html`, `app/blueprints/system/routes.py`
   模块: `US4 / Database Maintenance Navigation`
   输入依赖: `T079`
   输出产物: 管理员可见的数据库维护导航或工作台入口，以及财务可见的系统日志入口边界。
   前端支持: 财务仍可从财务分析进入系统日志，但不看到数据库维护入口；管理员可清晰进入数据库维护页，不需要借道系统日志页。
   验收标准: 不同角色的导航与工作台入口符合 RBAC；数据库维护入口只对管理员展示，非管理员直接访问被拒绝。
+  完成记录: 2026-04-29 已在 `app/utils/navigation.py` 将“系统日志”描述收窄为日志筛选/导出，并新增仅管理员可见的“数据库维护”入口；基础模板和工作台继续通过统一导航数据渲染。
 
-- [ ] T082 [US4] Add HelpDoc coverage for the database maintenance page in `specs/001-supermarket-system/spec.md`, `app/services/help_service.py`, `sql/004_helpdoc_seed.sql`, `docs/verification-checklist.md`
+- [X] T082 [US4] Add HelpDoc coverage for the database maintenance page in `specs/001-supermarket-system/spec.md`, `app/services/help_service.py`, `sql/004_helpdoc_seed.sql`, `docs/verification-checklist.md`
   模块: `US4 / Database Maintenance HelpDoc`
   输入依赖: `T078`, `T079`
   输出产物: 新增 `system.database_maintenance` 或等价 `moduleName` 的页面清单、帮助映射、SQL seed、人工验收清单项，以及可在 SSMS 中复制执行的真实库 HelpDoc upsert 说明。
   前端支持: 数据库维护页应有独立帮助内容；系统日志页帮助内容只说明日志筛选、查看和导出，不描述备份/恢复表单。
   验收标准: 全局帮助按钮在数据库维护页可加载对应 SQL HelpDoc；T070 页面清单或后续清单补充该页面，且重复执行 seed 不产生重复数据；实现时若具备真实 SQL Server 连接和权限，应在用户确认后将新增 HelpDoc 记录 upsert 到真实业务库，否则必须让用户可直接从 `sql/004_helpdoc_seed.sql` 或验收文档复制 SQL 到 SSMS 新建查询执行。
+  完成记录: 2026-04-29 已新增 `system.database_maintenance` 帮助映射、SQL seed 和页面清单；`system.logs` 帮助文案已收窄为日志筛选/导出/审计。未连接真实 SQL Server 执行 upsert，验收时可从 `sql/004_helpdoc_seed.sql` 在 SSMS 执行。
 
-- [ ] T083 [US4] Update page-separation contract and integration coverage in `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`
+- [X] T083 [US4] Update page-separation contract and integration coverage in `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`
   模块: `US4 / Database Maintenance Page Separation Tests`
   输入依赖: `T080`, `T081`
   输出产物: 系统日志页与数据库维护页分离后的 HTML、RBAC、PRG 目标和维护模式拦截测试。
   前端支持: 测试应断言 `/system/logs` 不含备份/恢复表单，管理员数据库维护页含完整表单，财务只能看到日志能力。
   验收标准: 覆盖管理员页面可见性、非管理员不可见/不可调用、恢复 HTML 303 跳转到数据库维护页、维护模式期间业务请求仍被拒绝。
+  完成记录: 2026-04-29 已更新契约与集成测试断言：日志页不含备份/恢复表单，数据库维护页管理员可见，非管理员不可访问，HTML 恢复 PRG 指向数据库维护页，维护模式下业务请求仍被拒绝而管理员可查看维护页。
 
-- [ ] T084 [US4] Update manual verification notes for separated system logs and database maintenance in `docs/verification-checklist.md`, `specs/001-supermarket-system/quickstart.md`
+- [X] T084 [US4] Update manual verification notes for separated system logs and database maintenance in `docs/verification-checklist.md`, `specs/001-supermarket-system/quickstart.md`
   模块: `US4 / Manual Verification Boundary`
   输入依赖: `T080`, `T081`, `T082`
   输出产物: 人工验收清单中分别记录系统日志页、数据库维护页、在线帮助、真实库 HelpDoc seed/upsert 执行方式和真实 SQL Server `.bak` 恢复验证步骤。
   前端支持: 验收说明必须按页面分开描述，不再要求或暗示系统日志页承载数据库维护表单。
   验收标准: 人工验收能独立确认日志查询/导出、数据库备份、数据库恢复、维护模式和帮助内容；新增页面 HelpDoc 必须能在真实业务库 `HelpDoc` 表查询到；真实数据库连通验证仍由人工在目标 SQL Server 环境执行，或在用户授权连接后由实现过程执行。
+  完成记录: 2026-04-29 已在 `docs/verification-checklist.md` 和 `quickstart.md` 分开记录系统日志查询/导出、数据库维护页备份/恢复、HelpDoc seed/upsert 和真实 SQL Server `.bak` 恢复人工验收步骤。
 
 ---
 

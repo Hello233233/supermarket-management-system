@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 from flask import Flask, g, jsonify, redirect, render_template, request, session, url_for
 from sqlalchemy.exc import SQLAlchemyError
@@ -56,6 +57,7 @@ def create_app(config_overrides: dict | None = None) -> Flask:
             "static",
             "auth.logout",
             "system.system_logs",
+            "system.database_maintenance",
             "system.restore_backup",
             "system.export_logs",
         }
@@ -87,6 +89,23 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         if maintenance_response is not None:
             g.current_staff = None
             return maintenance_response
+
+        if is_maintenance_mode_enabled() and request.endpoint == "system.database_maintenance":
+            staff_role = session.get("staff_role")
+            if staff_role is not None:
+                try:
+                    role = StaffRole(int(staff_role))
+                except (TypeError, ValueError):
+                    role = None
+                if role is not None:
+                    g.current_staff = SimpleNamespace(
+                        staff_id=session.get("staff_id"),
+                        staff_name="维护观察会话",
+                        staff_auth=int(role),
+                        role=role,
+                        role_label=role.label,
+                    )
+                    return None
 
         try:
             db_session = get_session()

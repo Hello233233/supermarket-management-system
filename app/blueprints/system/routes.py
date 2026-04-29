@@ -74,15 +74,9 @@ def _pop_restore_result() -> dict[str, object] | None:
     return payload if isinstance(payload, dict) else None
 
 
-def _logs_view_payload(
-    *,
-    backup_result: dict[str, object] | None = None,
-    restore_result: dict[str, object] | None = None,
-) -> dict[str, object]:
+def _logs_view_payload() -> dict[str, object]:
     service = SystemService(get_session())
     payload = service.list_logs(request.args)
-    if g.current_staff.role == StaffRole.ADMIN:
-        payload["databaseMaintenanceAudit"] = service.database_maintenance_audit()
     filter_query = payload["filterQuery"]
     page = payload["filters"]["page"]
     payload.update(
@@ -91,14 +85,24 @@ def _logs_view_payload(
             "previous_url": url_for("system.system_logs", **filter_query, page=page - 1),
             "next_url": url_for("system.system_logs", **filter_query, page=page + 1),
             "export_url": url_for("system.export_logs", **filter_query),
-            "backup_result": backup_result,
-            "restore_result": restore_result,
         }
     )
     return payload
 
 
-def _render_logs_page(
+def _database_maintenance_payload(
+    *,
+    backup_result: dict[str, object] | None = None,
+    restore_result: dict[str, object] | None = None,
+) -> dict[str, object]:
+    return {
+        "databaseMaintenanceAudit": SystemService(get_session()).database_maintenance_audit(),
+        "backup_result": backup_result,
+        "restore_result": restore_result,
+    }
+
+
+def _render_database_maintenance_page(
     *,
     status_code: int = 200,
     backup_result: dict[str, object] | None = None,
@@ -106,9 +110,12 @@ def _render_logs_page(
 ):
     return (
         render_template(
-            "system/logs.html",
-            page_title="系统日志",
-            **_logs_view_payload(backup_result=backup_result, restore_result=restore_result),
+            "system/database_maintenance.html",
+            page_title="数据库维护",
+            **_database_maintenance_payload(
+                backup_result=backup_result,
+                restore_result=restore_result,
+            ),
         ),
         status_code,
     )
@@ -117,10 +124,19 @@ def _render_logs_page(
 @system_bp.get("/logs")
 @roles_required(StaffRole.ADMIN, StaffRole.FINANCE)
 def system_logs():
-    payload = _logs_view_payload(restore_result=_pop_restore_result())
+    payload = _logs_view_payload()
     if _wants_json():
         return jsonify(payload)
     return render_template("system/logs.html", page_title="系统日志", **payload)
+
+
+@system_bp.get("/database-maintenance")
+@roles_required(StaffRole.ADMIN)
+def database_maintenance():
+    payload = _database_maintenance_payload(restore_result=_pop_restore_result())
+    if _wants_json():
+        return jsonify(payload)
+    return render_template("system/database_maintenance.html", page_title="数据库维护", **payload)
 
 
 @system_bp.get("/logs/export")
@@ -147,7 +163,7 @@ def create_backup():
     except AppError as error:
         if _wants_json():
             raise
-        return _render_logs_page(
+        return _render_database_maintenance_page(
             status_code=int(error.status_code),
             backup_result={
                 "status": "failed",
@@ -157,7 +173,7 @@ def create_backup():
         )
     if _wants_json():
         return jsonify(payload), 201
-    return _render_logs_page(status_code=201, backup_result=payload)
+    return _render_database_maintenance_page(status_code=201, backup_result=payload)
 
 
 @system_bp.post("/restore")
@@ -183,8 +199,8 @@ def restore_backup():
             ).strip(),
             "message": error.message,
         }
-        return redirect(url_for("system.system_logs"), code=303)
+        return redirect(url_for("system.database_maintenance"), code=303)
     if _wants_json():
         return jsonify(payload)
     session[_RESTORE_RESULT_SESSION_KEY] = _compact_restore_result(payload)
-    return redirect(url_for("system.system_logs"), code=303)
+    return redirect(url_for("system.database_maintenance"), code=303)

@@ -416,6 +416,13 @@ def test_database_restore_maintenance_mode_blocks_business_requests(
         logs_response = client.get("/system/logs", headers={"Accept": "application/json"})
         assert logs_response.status_code == 200
 
+        maintenance_page = client.get("/system/database-maintenance")
+        maintenance_html = maintenance_page.get_data(as_text=True)
+        assert maintenance_page.status_code == 200
+        assert "维护模式状态" in maintenance_html
+        assert "正在执行 SQL Server .bak 恢复。" in maintenance_html
+        assert 'data-restore-form' in maintenance_html
+
         client.post("/logout")
         login_response = client.post(
             "/login",

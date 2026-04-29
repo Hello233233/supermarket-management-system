@@ -380,9 +380,10 @@
 ### SQL Server 备份/恢复边界
 
 - **CAR-008**: 管理员数据库导出/备份在当前范围内仅指 SQL Server 完整 `.bak` 备份；系统不要求、不建议通过 Web 页面复制或下载 `.mdf`、`.ldf` 文件。
-- **CAR-009**: 管理员数据库备份能力 MUST 有明确页面入口；备份操作 MUST 仅管理员可见/可调用，并写入 `SystemLogs`。
-- **CAR-010**: 管理员数据库恢复能力 MUST 通过 Web 管理界面导入 SQL Server `.bak` 文件或选择服务器可访问的 `.bak` 路径执行真实恢复；恢复不得被“读取 manifest 并登记日志”混同为真实恢复。
+- **CAR-009**: 管理员数据库备份能力 MUST 有独立数据库维护页面入口；备份操作 MUST 仅管理员可见/可调用，并写入 `SystemLogs`。
+- **CAR-010**: 管理员数据库恢复能力 MUST 通过独立数据库维护页面导入 SQL Server `.bak` 文件或选择服务器可访问的 `.bak` 路径执行真实恢复；恢复不得被“读取 manifest 并登记日志”混同为真实恢复。
 - **CAR-011**: `.bak` 恢复 MUST 以维护模式执行：恢复前阻止新业务、自动生成当前库安全备份、处理活动连接、执行真实 SQL Server 恢复、记录成功或失败日志，并在恢复后重新连接数据库或提示管理员重启应用。
+- **CAR-012**: `GET /system/logs` MUST 只承载日志筛选、查看和导出；不得显示 `.bak` 备份/恢复表单、恢复强确认控件或开发态覆盖审计表。数据库备份、恢复、维护模式状态和最近结果 MUST 归属 `GET /system/database-maintenance`。
 
 ### HelpDoc Full-Page Coverage Inventory
 
@@ -413,7 +414,8 @@
 | `GET /reports/inventory` (`reports.inventory_report`) | `reports/inventory.html` | 管理员、仓库员、财务 | 库存报表 | `reports.inventory` | 库存作业导航与工作台“库存报表”入口可达。 |
 | `GET /promotions` (`promotions.list_promotions`) | `promotions/list.html` | 管理员、财务 | 促销策略 | `promotions.list` | 财务分析导航与工作台“促销策略”入口可达。 |
 | `GET /promotions` embedded form (`promotions.create_promotion` UI region) | `promotions/form.html` included by `promotions/list.html` | 管理员、财务 | 新增促销策略 / 编辑促销策略区 | `promotions.form` | 嵌入促销策略页，随 `/promotions` 页面可达；后续独立编辑入口继续复用该 `moduleName`。 |
-| `GET /system/logs` (`system.system_logs`) | `system/logs.html` | 管理员、财务 | 系统日志 | `system.logs` | 财务分析导航与工作台“系统日志”入口可达。 |
+| `GET /system/logs` (`system.system_logs`) | `system/logs.html` | 管理员、财务 | 系统日志 | `system.logs` | 财务分析导航与工作台“系统日志”入口可达；页面只承载日志筛选、查看和导出。 |
+| `GET /system/database-maintenance` (`system.database_maintenance`) | `system/database_maintenance.html` | 管理员 | 数据库维护 | `system.database_maintenance` | 管理员导航与工作台“数据库维护”入口可达；财务不可见且不可访问。 |
 
 ### Alert Product Export Decision
 

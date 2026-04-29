@@ -301,13 +301,26 @@ NAVIGATION_SPEC = (
                 "label": "系统日志",
                 "endpoint": "system.system_logs",
                 "roles": (StaffRole.ADMIN, StaffRole.FINANCE),
-                "description": "审计结构化操作日志，并查看备份与恢复登记记录。",
+                "description": "筛选、查看并导出结构化操作日志。",
                 "role_hints": {
-                    StaffRole.ADMIN: "审计关键操作，并执行备份或恢复接口。",
+                    StaffRole.ADMIN: "审计关键操作，并按筛选条件导出日志。",
                     StaffRole.FINANCE: "查看与审批、报表和对账相关的操作日志。",
                 },
                 "related_endpoints": {
                     "system.system_logs",
+                    "system.export_logs",
+                },
+            },
+            {
+                "label": "数据库维护",
+                "endpoint": "system.database_maintenance",
+                "roles": (StaffRole.ADMIN,),
+                "description": "执行 SQL Server .bak 备份与受控恢复。",
+                "role_hints": {
+                    StaffRole.ADMIN: "生成安全备份，观察维护模式，并执行恢复演练。",
+                },
+                "related_endpoints": {
+                    "system.database_maintenance",
                     "system.create_backup",
                     "system.restore_backup",
                 },

@@ -255,6 +255,9 @@ def test_system_log_page_filters_and_export_contract(client, db_session) -> None
     assert "已登记恢复演练。" in html
     assert "登记入库。" not in html
     assert 'data-backup-form' not in html
+    assert 'data-restore-form' not in html
+    assert "SQL Server .bak 备份" not in html
+    assert "SQL Server .bak 恢复" not in html
 
     export_response = client.get("/system/logs/export", query_string=query)
     assert export_response.status_code == 200
@@ -278,7 +281,7 @@ def test_system_log_page_filters_and_export_contract(client, db_session) -> None
     assert client.get("/system/logs/export", query_string=query).status_code == 403
 
 
-def test_admin_backup_restore_page_hides_forms_from_finance_and_shows_them_to_admin(
+def test_database_maintenance_page_is_admin_only_and_logs_page_has_no_forms(
     client,
     db_session,
 ) -> None:
@@ -297,30 +300,40 @@ def test_admin_backup_restore_page_hides_forms_from_finance_and_shows_them_to_ad
     assert 'name="reason"' not in finance_html
     assert "SQL Server .bak 备份" not in finance_html
     assert "SQL Server .bak 恢复" not in finance_html
+    assert client.get("/system/database-maintenance").status_code == 403
 
     client.post("/logout")
     _login(client, account="admin")
-    admin_page = client.get("/system/logs")
-    admin_html = admin_page.get_data(as_text=True)
-    assert admin_page.status_code == 200
-    assert 'data-backup-form' in admin_html
-    assert 'id="backup_reason"' in admin_html
-    assert 'name="reason"' in admin_html
-    assert 'action="/system/backup"' in admin_html
-    assert "创建 .bak 备份" in admin_html
-    assert 'data-backup-result' in admin_html
-    assert 'data-restore-form' in admin_html
-    assert 'data-restore-result' in admin_html
-    assert 'id="server_backup_path"' in admin_html
-    assert 'name="backup_file"' in admin_html
-    assert 'id="acknowledge_restore"' in admin_html
-    assert 'id="restore_confirmation"' in admin_html
-    assert 'action="/system/restore"' in admin_html
-    assert "执行 .bak 恢复" in admin_html
-    assert "覆盖审计" not in admin_html
-    assert "T077" not in admin_html
-    assert "检查项" not in admin_html
-    assert "维护模式状态" in admin_html
+    admin_logs = client.get("/system/logs")
+    admin_logs_html = admin_logs.get_data(as_text=True)
+    assert admin_logs.status_code == 200
+    assert 'data-backup-form' not in admin_logs_html
+    assert 'data-restore-form' not in admin_logs_html
+    assert "SQL Server .bak 备份" not in admin_logs_html
+    assert "SQL Server .bak 恢复" not in admin_logs_html
+
+    maintenance_page = client.get("/system/database-maintenance")
+    maintenance_html = maintenance_page.get_data(as_text=True)
+    assert maintenance_page.status_code == 200
+    assert "数据库维护" in maintenance_html
+    assert 'data-backup-form' in maintenance_html
+    assert 'id="backup_reason"' in maintenance_html
+    assert 'name="reason"' in maintenance_html
+    assert 'action="/system/backup"' in maintenance_html
+    assert "创建 .bak 备份" in maintenance_html
+    assert 'data-backup-result' in maintenance_html
+    assert 'data-restore-form' in maintenance_html
+    assert 'data-restore-result' in maintenance_html
+    assert 'id="server_backup_path"' in maintenance_html
+    assert 'name="backup_file"' in maintenance_html
+    assert 'id="acknowledge_restore"' in maintenance_html
+    assert 'id="restore_confirmation"' in maintenance_html
+    assert 'action="/system/restore"' in maintenance_html
+    assert "执行 .bak 恢复" in maintenance_html
+    assert "覆盖审计" not in maintenance_html
+    assert "T077" not in maintenance_html
+    assert "检查项" not in maintenance_html
+    assert "维护模式状态" in maintenance_html
 
 
 def test_system_backup_contract_rejects_sqlite_and_logs_failure(client, db_session) -> None:
@@ -400,6 +413,7 @@ def test_system_backup_contract_returns_bak_metadata_and_writes_logs(
     html_response = client.post("/system/backup", data={"reason": "Manual verification backup"})
     html = html_response.get_data(as_text=True)
     assert html_response.status_code == 201
+    assert "数据库维护" in html
     assert 'data-backup-result' in html
     assert "最近一次备份结果" in html
     assert "Manual verification backup" in html
@@ -604,6 +618,26 @@ def test_system_restore_contract_returns_restore_metadata_and_writes_audit_logs(
     assert restore_payload["metadata"]["safety_backup"]["backup_path"].endswith(".bak")
     assert restore_payload["metadata"]["connection_rebuild"]["status"] == "rebuilt"
 
+    html_response = client.post(
+        "/system/restore",
+        data={
+            "backup_path": "C:/sql-backups/supermarket-full.bak",
+            "reason": "HTML recovery rehearsal",
+            "acknowledge_restore": "true",
+            "confirmation": "supermarket",
+        },
+        follow_redirects=False,
+    )
+    assert html_response.status_code == 303
+    assert html_response.headers["Location"].endswith("/system/database-maintenance")
+
+    result_page = client.get("/system/database-maintenance")
+    result_html = result_page.get_data(as_text=True)
+    assert result_page.status_code == 200
+    assert "最近一次恢复结果" in result_html
+    assert "HTML recovery rehearsal" in result_html
+    assert 'data-restore-result' in result_html
+
 
 def test_promotion_page_edit_entry_options_and_form_error_feedback(client, db_session) -> None:
     seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
@@ -768,6 +802,7 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
     assert client.get("/promotions").status_code == 403
     assert client.get("/reports/sales", headers={"Accept": "application/json"}).status_code == 403
     assert client.get("/system/logs", headers={"Accept": "application/json"}).status_code == 403
+    assert client.get("/system/database-maintenance").status_code == 403
     assert client.get("/api/help/reports").status_code == 200
 
     client.post("/logout")
@@ -794,6 +829,7 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
     assert inventory_as_warehouse.status_code == 200
     assert client.get("/reports/sales", headers={"Accept": "application/json"}).status_code == 403
     assert client.get("/promotions/active").status_code == 403
+    assert client.get("/system/database-maintenance").status_code == 403
     assert client.post("/system/backup", json={}).status_code == 403
     assert client.post("/system/restore", json={}).status_code == 403
 
@@ -802,7 +838,13 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
     admin_logs = client.get("/system/logs")
     admin_logs_html = admin_logs.get_data(as_text=True)
     assert admin_logs.status_code == 200
-    assert 'data-backup-form' in admin_logs_html
-    assert 'action="/system/backup"' in admin_logs_html
-    assert 'data-restore-form' in admin_logs_html
-    assert 'action="/system/restore"' in admin_logs_html
+    assert 'data-backup-form' not in admin_logs_html
+    assert 'data-restore-form' not in admin_logs_html
+
+    database_maintenance = client.get("/system/database-maintenance")
+    database_maintenance_html = database_maintenance.get_data(as_text=True)
+    assert database_maintenance.status_code == 200
+    assert 'data-backup-form' in database_maintenance_html
+    assert 'action="/system/backup"' in database_maintenance_html
+    assert 'data-restore-form' in database_maintenance_html
+    assert 'action="/system/restore"' in database_maintenance_html
