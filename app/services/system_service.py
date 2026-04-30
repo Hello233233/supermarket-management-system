@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping
-from datetime import date, datetime, time
+from datetime import datetime, time
 from io import BytesIO
 from math import ceil
 from pathlib import Path
@@ -18,6 +18,7 @@ from werkzeug.utils import secure_filename
 
 from app.models import SystemLog
 from app.repositories.system_repository import SystemRepository
+from app.services.sales_query_service import SalesQueryService
 from app.services.unit_of_work import UnitOfWork
 from app.utils.maintenance import (
     acquire_restore_lock,
@@ -1088,18 +1089,11 @@ ORDER BY file_id
 
     @staticmethod
     def _parse_datetime(raw_value: object, *, field_name: str, is_end: bool) -> datetime | None:
-        if raw_value in (None, ""):
-            return None
-        text = str(raw_value).strip()
-        try:
-            if "T" in text or " " in text:
-                return datetime.fromisoformat(text)
-            parsed_date = date.fromisoformat(text)
-        except ValueError as exc:
-            field_labels = {"start": "开始时间", "end": "结束时间"}
-            label = field_labels.get(field_name, field_name)
-            raise ValidationError(f"{label}格式不正确。") from exc
-        return datetime.combine(parsed_date, time.max if is_end else time.min)
+        return SalesQueryService.parse_datetime_filter(
+            raw_value,
+            field_name=field_name,
+            is_end=is_end,
+        )
 
     @staticmethod
     def _parse_positive_int(raw_value: object, *, default: int) -> int:

@@ -254,8 +254,8 @@ def test_system_log_page_filters_and_export_contract(client, db_session) -> None
 
     _login(client, account="finance")
     query = {
-        "start": "2026-04-23",
-        "end": "2026-04-23",
+        "start": "2026/04/23",
+        "end": "2026/04/23",
         "staff_id": "F001",
         "operation_type": "system.restore",
     }
@@ -265,9 +265,11 @@ def test_system_log_page_filters_and_export_contract(client, db_session) -> None
     assert response.status_code == 200
     assert 'id="start" name="start"' in html
     assert 'id="end" name="end"' in html
+    assert 'data-date-field' in html
+    assert 'data-date-input' in html
     assert 'id="staff_id" name="staff_id"' in html
     assert 'id="operation_type" name="operation_type"' in html
-    assert 'value="2026-04-23"' in html
+    assert 'value="2026/04/23"' in html
     assert 'value="F001"' in html
     assert 'value="system.restore" selected' in html
     assert "导出日志" in html
