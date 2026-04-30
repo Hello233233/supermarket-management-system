@@ -17,4 +17,7 @@ Thumbs.db
 *.swp
 .vscode/
 .idea/
+.claude/
+.agents/
+.specify/
 
