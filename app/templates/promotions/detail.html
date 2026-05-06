@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
+  <div>
+    <h1 class="h3 mb-1">{{ strategy.strategy_name }}</h1>
+    <p class="text-muted mb-0">{{ strategy.strategy_id }}</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="{{ url_for('promotions.list_promotions') }}">返回列表</a>
+    <a class="btn btn-primary" href="{{ url_for('promotions.edit_promotion', strategy_id=strategy.strategy_id) }}">编辑</a>
+  </div>
+</div>
+
+<div class="card shadow-sm border-0">
+  <div class="card-body">
+    <dl class="row mb-0">
+      <dt class="col-sm-3">策略编号</dt>
+      <dd class="col-sm-9">{{ strategy.strategy_id }}</dd>
+
+      <dt class="col-sm-3">策略名称</dt>
+      <dd class="col-sm-9">{{ strategy.strategy_name }}</dd>
+
+      <dt class="col-sm-3">优惠类型</dt>
+      <dd class="col-sm-9">
+        {% if strategy.discount_type == "discount" %}
+        折扣
+        {% elif strategy.discount_type == "reduction" %}
+        满减
+        {% elif strategy.discount_type == "bogo" %}
+        买赠
+        {% else %}
+        {{ strategy.discount_type }}
+        {% endif %}
+        <span class="text-muted">({{ strategy.discount_type }})</span>
+      </dd>
+
+      <dt class="col-sm-3">优惠值</dt>
+      <dd class="col-sm-9">{{ strategy.discount_value if strategy.discount_value is not none else "-" }}</dd>
+
+      <dt class="col-sm-3">整单门槛</dt>
+      <dd class="col-sm-9">{{ strategy.threshold_amount if strategy.threshold_amount is not none else "-" }}</dd>
+
+      <dt class="col-sm-3">会员等级</dt>
+      <dd class="col-sm-9">{{ strategy.member_level_req or "-" }}</dd>
+
+      <dt class="col-sm-3">商品范围</dt>
+      <dd class="col-sm-9">
+        {% if strategy.product_id %}
+        {{ strategy.product_id }}{% if strategy.product %} - {{ strategy.product.product_name }}{% endif %}
+        {% else %}
+        -
+        {% endif %}
+      </dd>
+
+      <dt class="col-sm-3">开始时间</dt>
+      <dd class="col-sm-9">{{ strategy.start_time }}</dd>
+
+      <dt class="col-sm-3">结束时间</dt>
+      <dd class="col-sm-9">{{ strategy.end_time }}</dd>
+
+      <dt class="col-sm-3">状态</dt>
+      <dd class="col-sm-9">{{ "启用" if strategy.status == 1 else "停用" }}</dd>
+
+      <dt class="col-sm-3">备注</dt>
+      <dd class="col-sm-9">{{ strategy.remarks or "-" }}</dd>
+    </dl>
+  </div>
+</div>
+{% endblock %}

@@ -20,6 +20,7 @@ from app.models import SystemLog
 from app.repositories.system_repository import SystemRepository
 from app.services.sales_query_service import SalesQueryService
 from app.services.unit_of_work import UnitOfWork
+from app.utils.errors import ConflictError, DatabaseOperationError, ValidationError
 from app.utils.maintenance import (
     acquire_restore_lock,
     enter_maintenance_mode,
@@ -27,7 +28,6 @@ from app.utils.maintenance import (
     get_maintenance_state,
     update_maintenance_stage,
 )
-from app.utils.errors import ConflictError, DatabaseOperationError, ValidationError
 
 OPERATION_TYPE_LABELS = {
     "auth.login_failed": "登录失败",
@@ -405,7 +405,9 @@ class SystemService:
                 raise ValidationError("只能上传 SQL Server .bak 备份文件。")
             backup_dir, _source = self._resolve_backup_directory()
             backup_dir.mkdir(parents=True, exist_ok=True)
-            target_path = backup_dir / f"restore-upload-{datetime.utcnow():%Y%m%d%H%M%S}-{safe_name}"
+            target_path = (
+                backup_dir / f"restore-upload-{datetime.utcnow():%Y%m%d%H%M%S}-{safe_name}"
+            )
             uploaded_file.save(target_path)
             return target_path, "uploaded"
 
@@ -557,7 +559,10 @@ SELECT @BackupDirectory AS BackupDirectory;
             header_statement = (
                 f"RESTORE HEADERONLY FROM DISK = {self._quote_sql_server_literal(backup_path_str)}"
             )
-            header_row, header_columns = self._execute_sql_server_header(raw_connection, header_statement)
+            header_row, header_columns = self._execute_sql_server_header(
+                raw_connection,
+                header_statement,
+            )
             if not header_row:
                 raise DatabaseOperationError(
                     "SQL Server .bak 备份校验失败：RESTORE HEADERONLY 未返回备份头信息。"
@@ -584,7 +589,9 @@ SELECT @BackupDirectory AS BackupDirectory;
         try:
             import pyodbc
         except ImportError as exc:
-            raise DatabaseOperationError("当前环境缺少 pyodbc，无法执行 SQL Server 维护连接。") from exc
+            raise DatabaseOperationError(
+                "当前环境缺少 pyodbc，无法执行 SQL Server 维护连接。"
+            ) from exc
 
         try:
             connection = pyodbc.connect(
@@ -683,11 +690,14 @@ SELECT @BackupDirectory AS BackupDirectory;
 
             backup_database = ""
             if "DatabaseName" in header_columns:
-                backup_database = str(header_row[header_columns.index("DatabaseName")] or "").strip()
+                backup_database = str(
+                    header_row[header_columns.index("DatabaseName")] or ""
+                ).strip()
 
             file_rows, file_columns = self._execute_sql_server_rows(
                 raw_connection,
-                f"RESTORE FILELISTONLY FROM DISK = {self._quote_sql_server_literal(backup_path_str)}",
+                "RESTORE FILELISTONLY FROM DISK = "
+                f"{self._quote_sql_server_literal(backup_path_str)}",
             )
             move_clauses = self._build_restore_move_clauses(
                 raw_connection=raw_connection,
@@ -756,7 +766,11 @@ SELECT @BackupDirectory AS BackupDirectory;
             )
         return move_clauses
 
-    def _fetch_current_database_files(self, raw_connection, database_name: str) -> dict[str, list[str]]:
+    def _fetch_current_database_files(
+        self,
+        raw_connection,
+        database_name: str,
+    ) -> dict[str, list[str]]:
         rows, columns = self._execute_sql_server_rows(
             raw_connection,
             """
@@ -856,7 +870,9 @@ ORDER BY file_id
             "stage": stage,
             "backup_path": backup_path,
             "reason": reason,
-            "safety_backup": dict(safety_backup) if safety_backup else None,
+            "safety_backup": self._normalize_backup_log_metadata(safety_backup)
+            if safety_backup
+            else None,
             "connection_rebuild": dict(connection_rebuild) if connection_rebuild else None,
             "restore_metadata": dict(restore_metadata) if restore_metadata else None,
             "restored_at": restored_at,
@@ -870,6 +886,25 @@ ORDER BY file_id
             message=message,
             metadata=metadata,
         )
+
+    @staticmethod
+    def _normalize_backup_log_metadata(
+        result: Mapping[str, object],
+    ) -> dict[str, object]:
+        return {
+            "status": result.get("status"),
+            "backup_path": result.get("backupPath") or result.get("backup_path"),
+            "backup_file_name": result.get("backupFileName")
+            or result.get("backup_file_name"),
+            "generated_at": result.get("generatedAt") or result.get("generated_at"),
+            "database": result.get("database"),
+            "reason": result.get("reason"),
+            "backup_directory_source": result.get("backupDirectorySource")
+            or result.get("backup_directory_source"),
+            "verification_method": result.get("verificationMethod")
+            or result.get("verification_method"),
+            "message": result.get("message"),
+        }
 
     def _record_audit_event(
         self,
@@ -983,7 +1018,10 @@ ORDER BY file_id
             cursor.close()
 
     @staticmethod
-    def _execute_sql_server_header(raw_connection, statement: str) -> tuple[object | None, list[str]]:
+    def _execute_sql_server_header(
+        raw_connection,
+        statement: str,
+    ) -> tuple[object | None, list[str]]:
         cursor = raw_connection.cursor()
         try:
             cursor.execute(statement)

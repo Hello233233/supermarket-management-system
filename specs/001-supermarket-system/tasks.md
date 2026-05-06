@@ -580,6 +580,7 @@ T045 Role-sensitive help delivery
 - **完整课程/实验交付范围**: `T001-T077`
 - **新增待执行 UI 边界收口任务**: `T078-T084`
 - **新增待执行业务缺陷收口任务**: `T085-T091`
+- **新增待执行人工验收缺陷与页面边界任务**: `T092-T099`
 
 ---
 
@@ -672,8 +673,10 @@ T045 Role-sensitive help delivery
   | `GET /traceability/{batchId}` (`reports.traceability`) | `reports/traceability.html` | 管理员、仓库员、财务 | 批次追溯 | `reports.traceability` | 从批次追溯查询表单和库存预警批次链接可达。 |
   | `GET /reports/sales` (`reports.sales_report`) | `reports/sales.html` | 管理员、财务 | 销售报表 | `reports.sales` | 财务分析导航与工作台“销售报表”入口可达。 |
   | `GET /reports/inventory` (`reports.inventory_report`) | `reports/inventory.html` | 管理员、仓库员、财务 | 库存报表 | `reports.inventory` | 库存作业导航与工作台“库存报表”入口可达。 |
-  | `GET /promotions` (`promotions.list_promotions`) | `promotions/list.html` | 管理员、财务 | 促销策略 | `promotions.list` | 财务分析导航与工作台“促销策略”入口可达。 |
-  | `GET /promotions` embedded form (`promotions.create_promotion` UI region) | `promotions/form.html` included by `promotions/list.html` | 管理员、财务 | 新增促销策略 / 编辑促销策略区 | `promotions.form` | 嵌入促销策略页，随 `/promotions` 页面可达；后续独立编辑入口继续复用该 `moduleName`。 |
+  | `GET /promotions` (`promotions.list_promotions`) | `promotions/list.html` | 管理员、财务 | 促销策略列表 | `promotions.list` | 财务分析导航与工作台“促销策略”入口可达，只承载搜索、筛选、列表和页面入口。 |
+  | `GET /promotions/new` (`promotions.new_promotion`) | `promotions/form.html` | 管理员、财务 | 新增促销策略 | `promotions.form` | 从促销策略列表“新增”入口可达。 |
+  | `GET /promotions/{strategyId}` (`promotions.promotion_detail`) | `promotions/detail.html` | 管理员、财务 | 促销策略详情 | `promotions.detail` | 从促销策略列表“详情”入口可达，展示策略完整字段并提供编辑入口。 |
+  | `GET /promotions/{strategyId}/edit` (`promotions.edit_promotion`) | `promotions/form.html` | 管理员、财务 | 编辑促销策略 | `promotions.form` | 从促销策略详情或列表编辑入口可达。 |
   | `GET /system/logs` (`system.system_logs`) | `system/logs.html` | 管理员、财务 | 系统日志 | `system.logs` | 财务分析导航与工作台“系统日志”入口可达。 |
 
 - [X] T071 [US4] Create HelpDoc SQL seed script in `sql/004_helpdoc_seed.sql`
@@ -866,7 +869,8 @@ T045 Role-sensitive help delivery
   输出产物: 明确保留单页管理，或拆分为 `/promotions` 列表、`/promotions/new` 新建、`/promotions/{strategyId}/edit` 编辑的决策记录、HelpDoc 覆盖策略和后续实现范围。
   前端支持: 若拆页，列表页只负责查询与入口，新建/编辑页承载表单；每个新增已登录页面都必须有独立或明确复用的 `moduleName` 与 SQL HelpDoc 数据；若保留单页，应明确当前单页是验收口径。
   验收标准: 决策同步到 HTTP contract、路由、模板、HelpDoc 映射、SQL seed、人工验收清单和契约测试；若新增 `/promotions/new` 或 `/promotions/{strategyId}/edit` 页面，必须同步真实库 HelpDoc upsert 执行方式，不得在未改合同和 HelpDoc 覆盖的情况下把当前实现直接视为缺陷。
-  完成记录: 2026-04-29 已明确保留 `/promotions` 单页管理边界；编辑入口映射到 `promotions.form`，规格、HTTP 契约、验收清单与契约测试同步，不新增独立 HelpDoc 页面。
+  历史完成记录: 2026-04-29 曾明确保留 `/promotions` 单页管理边界；编辑入口映射到 `promotions.form`，规格、HTTP 契约、验收清单与契约测试同步，不新增独立 HelpDoc 页面。
+  后续修订: 2026-04-30 人工审查推翻该单页验收口径；当前有效边界以 `T096` 和 `T097` 为准，促销管理拆分为列表、详情、新增和编辑页面。
 
 - [X] T091 [US2] Decide and harden shelf operation constraints in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `app/templates/inventory/shelf.html`, `app/services/shelf_service.py`, `app/services/stock_service.py`, `tests/contract/test_inventory_contract.py`
   模块: `US2 / Shelf Operation Constraints`
@@ -876,3 +880,77 @@ T045 Role-sensitive help delivery
   前端支持: 上架/转移货架位置不得再让用户自由填写完整位置文本，必须通过区域、货架、层位三个选择器生成规范化货架位置；上架/下架数量字段必须表达正整数约束；选择暂存不可售时应要求原因并明确后续状态含义。
   验收标准: 服务端仍作为最终约束来源，并拒绝非法区域、货架、层位或绕过选择器提交的任意位置文本；测试覆盖非法目标、小数/非正数量、非法货架位置组件、上架超仓库库存、下架超货架库存、暂存不可售原因缺失和日志/追溯元数据。
   完成记录: 2026-04-29 货架页改为区域/货架/层位选择器，`StockService` 统一校验 `ShelfLocation`，暂存不可售要求原因并以 `WarehouseStock` + `SystemLogs.target_status=held_unavailable` 表达隔离口径；测试覆盖非法组件、小数数量和原因缺失。
+
+---
+
+## Phase 12: Defect Closure - Manual Review Workflow and Page Boundaries
+
+**Purpose**: 登记 2026-04-30 人工审查确认的工作流、筛选能力和页面边界缺陷；本阶段不处理纯 UI 美化，也不把库存报表 Excel 作为缺陷。
+**Status**: 已完成。2026-05-05 已实现 T092-T099，并通过 Phase 12 目标测试、ruff 与 JS 语法检查。
+**Confirmed Non-Bug**: `/reports/inventory` Excel 导出已包含 `汇总` 与 `明细` 两个 sheet，`明细` sheet 按当前筛选条件逐批次导出；因此不新增“Excel 只导出总数”的修复任务。若后续需要降低误解，可另行登记低优先级体验项，将 `明细` sheet 置于首位或增加导出说明。
+
+- [X] T092 [US2] Convert supplier edit status control to the staff-style switch pattern in `app/templates/suppliers/form.html`, `app/blueprints/suppliers/routes.py`, `tests/contract/test_inventory_contract.py`
+  模块: `US2 / Supplier Status Switch`
+  输入依赖: `T021`, `T058`
+  确认依据: `app/templates/suppliers/form.html` 当前 `business_status` 使用 `select.form-select`；`app/templates/staff/form.html` 已有 `.status-switch-card`、`form-check form-switch`、隐藏字段和标签同步脚本。
+  输出产物: 供应商新增/编辑页使用与员工在职/离职一致的 switch 交互表达启用/停用状态；后端必须显式规范化 hidden + checkbox 提交结果，并保持服务端最终校验和停用日志。
+  前端支持: 供应商状态控件应显示当前状态文案，勾选表示启用，取消表示停用；隐藏字段必须保证未勾选时仍提交停用值；现有“停用供应商”列表动作可保留作为快捷动作。
+  验收标准: 管理员可在供应商编辑页通过 switch 修改启用/停用；非管理员仍不可修改；直接提交非法 `business_status` 仍被服务端拒绝；契约测试覆盖启用、停用和页面 HTML 结构。
+
+- [X] T093 [US1] Add POS cart quantity stepper and tab-scoped draft persistence in `app/templates/pos/index.html`, `app/static/js/pos.js`, `tests/contract/test_pos_contract.py`, `tests/integration/test_checkout_flow.py`
+  模块: `US1 / POS Quantity Stepper and Draft Cart Persistence`
+  输入依赖: `T027`, `T029`, `T085`
+  确认依据: POS 购物车数量当前渲染为单个 `type="number"` 输入；购物车只存在 `state.cart = new Map()` 的前端内存中，刷新或跳转页面后未结算商品会丢失。
+  决策记录: 2026-04-30 已决定使用 `sessionStorage` 保存未结算购物车草稿；草稿仅保存当前浏览器标签页的购物车行，刷新或跳转后返回收银台应恢复，结账成功后必须清空，不跨标签页、不跨浏览器重启，不保存会员绑定状态。
+  输出产物: `- 1 +` 三段式数量控件、保留中间 `number` 输入的手动输入和键盘上下键能力、当前标签页购物车草稿保存/恢复/清空逻辑、恢复时的库存上限与整数校验。
+  前端支持: 点击 `-` 不得把数量降到 0 以下；点击 `+` 不得超过当前可售货架库存；手动输入仍按正整数和库存上限校验；草稿恢复时必须重新校验批次、整数数量和可售货架库存。
+  验收标准: 添加商品后刷新或跳转到其他已登录页面再返回 `/pos`，未结算商品仍保留；结账成功进入小票页后草稿清空；小数、零、负数和超库存数量仍被前端与后端拒绝；测试覆盖 stepper、键盘输入、恢复和结账清空。
+
+- [X] T094 [US3] Add sales list name search and button-style detail navigation return in `app/templates/sales/list.html`, `app/templates/sales/detail.html`, `app/services/sales_query_service.py`, `app/repositories/order_repository.py`, `tests/contract/test_sales_contract.py`
+  模块: `US3 / Sales Name Search and Detail Navigation`
+  输入依赖: `T033`, `T034`, `T035`, `T066`
+  确认依据: `/sales` 当前仅支持日期、员工编号和订单状态筛选；销售详情页“返回销售订单列表”为普通文本链接。
+  输出产物: 销售列表增加姓名关键词筛选，默认匹配员工姓名和会员姓名；销售详情页返回入口改为按钮样式，并保留返回列表语义。
+  前端支持: 搜索栏应与现有销售列表筛选表单合并，分页链接保留姓名关键词参数；详情页返回按钮使用现有按钮样式，不引入新的视觉体系。
+  验收标准: 按员工姓名或会员姓名关键词可筛出对应订单；空关键词不影响结果；分页和详情跳转不丢失筛选口径；返回入口在 HTML 中为按钮样式链接。
+
+- [X] T095 [US4] Add inventory report sellable-state filtering without changing Excel export semantics in `app/templates/reports/inventory.html`, `app/blueprints/reports/routes.py`, `app/services/report_service.py`, `app/services/export_service.py`, `tests/contract/test_reporting_system_contract.py`
+  模块: `US4 / Inventory Report Sellable State Filter`
+  输入依赖: `T043`, `T067`, `T068`, `T088`
+  确认依据: 库存报表页面当前只提供商品、供应商、批次号和到期日前筛选；`InventoryReportFilters` 无状态字段；当前序列化已有 `sellableState` 展示口径。
+  输出产物: 库存报表新增状态筛选：全部、可售、不可售；筛选参数参与页面结果、分页链接和导出链接。
+  前端支持: 状态筛选应与现有筛选表单并列；默认“全部”；仓储员仍可浏览但不可导出，管理员/财务导出按当前筛选条件导出全部匹配明细。
+  验收标准: “可售”沿用当前展示口径：未过期且货架库存大于 0；“不可售”覆盖已过期或货架库存为 0 的批次；页面 table、JSON 响应和 Excel 明细 sheet 均使用同一筛选口径；不新增“Excel 只导出总数”修复。
+
+- [X] T096 [US4] Complete promotion split-page runtime HelpDoc coverage and contract tests in `app/services/help_service.py`, `sql/004_helpdoc_seed.sql`, `tests/contract/test_reporting_system_contract.py`
+  模块: `US4 / Promotion Split-Page Contract`
+  输入依赖: `T040`, `T073`, `T090`
+  确认依据: 2026-04-29 的 `T090` 曾明确保留 `/promotions` 单页；2026-04-30 人工审查改为要求列表、详情、新增和编辑分离，并要求列表搜索。
+  规格对齐: 2026-04-30 已先行同步 `specs/001-supermarket-system/spec.md`、`specs/001-supermarket-system/contracts/http-interface.md` 与 `docs/verification-checklist.md`，文档不再声称促销本期保留单页管理。
+  输出产物: HelpDoc 映射、HelpDoc SQL seed 和契约测试同步新页面边界：`GET /promotions` 列表、`GET /promotions/new` 新增、`GET /promotions/{strategyId}` 详情、`GET /promotions/{strategyId}/edit` 编辑。
+  前端支持: 每个新增已登录页面必须有明确 `moduleName`：`promotions.list` 覆盖列表页，`promotions.detail` 覆盖详情页，`promotions.form` 覆盖新增和编辑表单页。
+  验收标准: HelpDoc seed 重复执行不产生重复数据；真实库 HelpDoc 仍可由用户在 SSMS 执行 `sql/004_helpdoc_seed.sql` 完成同步；契约测试覆盖新页面边界。
+
+- [X] T097 [US4] Implement promotion search plus list/detail/new/edit page split in `app/blueprints/promotions/routes.py`, `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`, `app/templates/promotions/form.html`, `tests/contract/test_reporting_system_contract.py`, `tests/contract/test_promotion_pages_contract.py`
+  模块: `US4 / Promotion Search and Split Pages`
+  输入依赖: `T096`
+  确认依据: 当前 `/promotions` 列表直接 include 表单；`GET /promotions/{strategyId}/edit` 仍渲染同一个 `promotions/list.html`；服务层 `list_strategies()` 不接收搜索参数。
+  输出产物: 促销列表仅承载搜索、筛选、列表和进入详情/新增/编辑的入口；新增页和编辑页承载表单；详情页展示策略完整字段和进入编辑的按钮；搜索栏支持按策略编号、策略名称、优惠类型、商品编号等关键字段查询。
+  前端支持: 列表页不直接展开新增/编辑表单；“新增”进入 `/promotions/new`；每行“详情”进入 `/promotions/{strategyId}`，详情页提供“编辑”进入 `/promotions/{strategyId}/edit`；搜索栏复用既有列表页搜索/重置交互。
+  验收标准: 促销列表搜索、详情、新增、编辑、错误回显、RBAC、HelpDoc 和契约测试均通过；原有 POST/PATCH JSON 能力保持兼容；非法输入不写入策略。
+
+- [X] T098 [US2] Define shelf workbench redesign scope before implementation in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `docs/verification-checklist.md`
+  模块: `US2 / Shelf Workbench Redesign Decision`
+  输入依赖: `T024`, `T050`, `T091`
+  确认依据: `/shelf` 当前顺序堆叠上架、转移、下架三个操作表单；页面没有批次库存列表、当前货位、可售/不可售状态或选中批次上下文；但尚未确认最终页面形态。
+  输出产物: 明确货架页是否从纯操作页升级为“批次/货位作业台”，以及最小实现范围、筛选口径、批次上下文、动作入口和验收方式。
+  前端支持: 若升级为作业台，应优先展示批次号、商品、仓库库存、货架库存、当前货位、到期日期、可售状态，并从选中批次发起上架、转移、下架/暂存动作；不在本任务中做纯样式美化。
+  验收标准: 规格和契约清楚说明 `/shelf` 的目标信息架构；后续实现任务不需要再次讨论页面是否重做，只需按该决策执行。
+
+- [X] T099 [US2] Implement the approved shelf workbench redesign in `app/blueprints/inventory/routes.py`, `app/services/shelf_service.py`, `app/services/stock_service.py`, `app/repositories/product_batch_repository.py`, `app/templates/inventory/shelf.html`, `tests/contract/test_inventory_contract.py`, `tests/integration/test_inventory_flow.py`
+  模块: `US2 / Shelf Workbench Implementation`
+  输入依赖: `T098`
+  确认依据: 需以 `T098` 的最终页面边界为准。
+  输出产物: 货架页批次/货位上下文列表、筛选参数、选中批次动作入口、上架/转移/下架表单与当前库存状态联动。
+  前端支持: 用户不应在没有批次上下文的情况下盲目手输三个独立表单；页面应支持先查找或选择批次，再执行上架、转移、下架或暂存不可售；仍保留服务端作为最终校验来源。
+  验收标准: 页面能按批次、商品、货位和状态筛选；选中批次后展示仓库库存、货架库存、当前货位和可售状态；上架、转移、下架/暂存动作仍满足整数数量、货位组件和原因必填规则；测试覆盖列表筛选、上下文展示和三类动作。

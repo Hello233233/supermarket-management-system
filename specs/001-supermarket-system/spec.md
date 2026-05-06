@@ -29,6 +29,13 @@
 - Q: 本课程系统是否支持称重/散装小数数量商品？ → A: 当前版本不支持称重/散装小数销售，所有商品、批次库存和库存动作数量统一按正整数处理；“土豆”“面粉”等在本系统中按盒、袋、包、件等预包装离散商品建档，商品单位允许保存 `500g/瓶`、`30个/箱` 等规范化包装规格，但必须由受控字段组合生成，不允许自由文本；数据库数量字段保留三位小数仅作为历史设计与兼容能力，不开放小数业务输入。
 - Q: 当前没有独立不可售库存字段时，“暂存不可售”如何表达？ → A: 暂存不可售不是报废，不扣减总库存；下架数量从 `ShelfStock` 移回 `WarehouseStock`，并通过结构化日志标记 `target_status=held_unavailable`、原因、来源货位和不可售效果。POS 只销售 `ShelfStock`，该批次必须经过后续明确上架动作后才可能重新销售。
 
+### Session 2026-04-30
+
+- Q: 促销管理是否继续保留单页边界？ → A: 不再保留单页边界；促销管理拆分为 `/promotions` 列表、`/promotions/new` 新增、`/promotions/{strategyId}` 详情和 `/promotions/{strategyId}/edit` 编辑，并同步 HTTP contract、HelpDoc、验收清单和测试。
+- Q: POS 未结算购物车草稿保存范围如何定义？ → A: 只使用 `sessionStorage` 保存当前浏览器标签页的购物车行；刷新或跳转返回后恢复，结账成功清空，不跨标签页、浏览器重启或保存会员绑定状态。
+- Q: 销售列表“按姓名搜索”的姓名范围是什么？ → A: 销售列表姓名关键词默认匹配收银员工姓名和会员姓名，不扩展到商品名。
+- Q: `/shelf` 是否继续作为独立表单堆叠页？ → A: `/shelf` 升级为批次/货位作业台，先展示批次、商品、仓库库存、货架库存、当前货位、到期日期和可售状态，再从选中批次发起上架、转移、下架或暂存不可售动作。
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - 收银结账与会员积分 (Priority: P1)
@@ -44,6 +51,7 @@
 1. **Given** 收银员已登录且货架库存充足，**When** 收银员添加商品、绑定会员并完成结账，**Then** 系统生成一笔有效订单并记录对应明细、优惠和积分变化。
 2. **Given** 商品批次存在但货架库存不足，**When** 收银员尝试增加购买数量，**Then** 系统阻止结账并提示库存不足。
 3. **Given** 会员满足促销条件，**When** 收银员结账，**Then** 系统按统一规则应用优惠并给出应付金额。
+4. **Given** 收银员已将商品加入购物车但尚未结账，**When** 当前标签页刷新或跳转后返回收银台，**Then** 系统恢复未结算购物车行并在结账成功后清空草稿。
 
 ---
 
@@ -74,7 +82,7 @@
 
 **Acceptance Scenarios**:
 
-1. **Given** 已存在有效订单，**When** 财务按时间范围和订单状态查询，**Then** 系统返回符合条件的订单列表。
+1. **Given** 已存在有效订单，**When** 财务按时间范围、订单状态、收银员姓名或会员姓名查询，**Then** 系统返回符合条件的订单列表。
 2. **Given** 收银员对订单发起作废申请，**When** 管理员批准作废，**Then** 订单被标记为作废且库存与积分完成回退。
 3. **Given** 某订单处于待作废审批或已作废状态，**When** 用户再次尝试提交作废申请，**Then** 系统拒绝重复提交。
 4. **Given** 某订单已提交作废申请，**When** 管理员驳回审批，**Then** 订单状态变为审批驳回并保持原销售效果，不回滚库存和积分。
@@ -94,6 +102,7 @@
 1. **Given** 某促销策略处于生效期内，**When** 用户查询当前优惠，**Then** 系统展示所有当前有效的促销规则。
 2. **Given** 某批次接近到期或库存偏低，**When** 仓储员打开预警页面，**Then** 系统高亮展示该批次并支持进一步处理。
 3. **Given** 已发生多次关键业务操作，**When** 管理员查询系统日志，**Then** 系统可按日期和操作员筛选并导出日志。
+4. **Given** 财务需要维护促销策略，**When** 财务从促销列表进入详情、新增或编辑页面，**Then** 各页面边界清晰、HelpDoc 可用且不在列表页直接展开表单。
 
 ---
 
@@ -102,6 +111,7 @@
 - 当同一批次商品被重复扫码加入购物车时，系统应合并购物车中的该批次数量，并再次校验货架库存是否仍然充足。
 - 当用户在收银、入库、报废、上架、下架或商品批次维护中输入小数、零或负数数量时，系统必须拒绝并提示数量必须为正整数。
 - 当管理员或仓储员维护商品单位时，系统不得要求用户自由填写完整单位文本；页面必须通过规格数量、规格单位和包装单位等受控字段组合生成规范化单位，例如 `500g/瓶` 或 `30个/箱`，服务端必须拒绝 `30个每箱`、`30/箱`、`三十个每盒` 等非规范表述。
+- 当收银台恢复未结算购物车草稿时，系统只恢复当前标签页的购物车行，并必须重新校验批次、整数数量和可售货架库存；会员绑定状态不得从草稿恢复。
 - 当按商品编号添加商品且存在多个可售批次时，系统默认按先到期先出分配批次，并允许人工改选候选批次。
 - 当商品存在仓库库存但货架库存为零时，系统必须阻止直接销售，并要求先执行上架后再参与结账。
 - 当订单已绑定会员但会员资料之后发生修改或停用时，历史订单仍应保留原始交易结果，不因会员主数据变化而篡改。
@@ -238,11 +248,13 @@
 - **FR-022**: 系统 MUST 支持库存预警，识别低库存、临期和过期批次，并按紧急程度展示。
 - **FR-023**: 系统 MUST 支持按批次查询生命周期记录，覆盖入库、入库回退、上架、销售、下架转回仓库、暂存不可售、报废和作废回滚等关键环节。
 - **FR-024**: 系统 MUST 支持按时间范围、员工和订单状态查询销售流水，并查看订单明细。
+- **FR-024A**: 销售流水列表 MUST 支持姓名关键词筛选，默认匹配收银员工姓名和会员姓名，并在分页与详情返回路径中保持筛选口径。
 - **FR-025**: 收银员 MUST 能对异常订单发起作废申请，管理员 MUST 能审批并执行作废。
 - **FR-026**: 订单作废后，系统 MUST 回退该订单产生的货架库存变化和会员积分变化，并保留作废记录。
 - **FR-027**: 系统 MUST 支持管理供应商资料、在供应商管理界面执行停用供应商，并阻止已停用供应商参与新的入库业务。
 - **FR-028**: 系统 MUST 支持按日期、商品、供应商、批次、员工和订单状态生成报表并导出。
 - **FR-028A**: 库存报表页面 MUST 暴露商品、供应商、批次、到期日期等筛选入口，支持分页浏览，并提供按当前筛选条件导出 Excel 的入口；导出结果 MUST 与页面筛选口径一致。
+- **FR-028B**: 库存报表页面 MUST 支持“全部、可售、不可售”状态筛选；可售表示未过期且 `ShelfStock > 0`，不可售表示已过期或 `ShelfStock = 0`，页面表格、分页和 Excel 明细导出 MUST 使用同一筛选口径。
 - **FR-029**: 所有关键业务操作 MUST 记录到系统日志，至少覆盖登录、权限调整、入库、报废、上架、下架、结账、订单作废、备份与恢复。
 - **FR-030**: 系统 MUST 支持按日期和操作员筛选系统日志，并支持导出日志结果。
 - **FR-030A**: 系统日志页面 MUST 提供日志下载/导出入口，导出结果 MUST 支持日期、操作员、操作类型等当前筛选条件，并包含操作时间、操作人、操作类型、内容及结构化元数据。
@@ -268,6 +280,12 @@
 - **FR-046**: 商品 MUST 通过 ProductStatus 管理下架或停用状态，供应商 MUST 通过 BusinessStatus 管理停用状态，员工 MUST 通过 EmploymentStatus 管理离职状态。
 - **FR-047**: 仅无消费记录的会员 MAY 被删除；已有消费记录的会员 MUST 不可删除。
 - **FR-048**: 系统 MUST 仅支持整单作废，不支持部分作废。
+- **FR-049**: 收银台 MUST 以 `- 1 +` 三段式控件支持购物车数量增减，并保留中间数字输入框的手动输入和键盘上下键能力；所有数量变更 MUST 继续执行正整数和可售库存校验。
+- **FR-050**: 收银台 MUST 使用 `sessionStorage` 保存当前浏览器标签页内未结算购物车行草稿；刷新或离开后返回 `/pos` 应恢复购物车行，结账成功后必须清空草稿，草稿不得跨标签页、浏览器重启或保存会员绑定状态。
+- **FR-051**: 供应商新增/编辑页 MUST 使用与员工在职/离职一致的 switch 控件表达启用/停用状态，服务端 MUST 规范化并校验最终 `BusinessStatus`，不得信任前端控件状态。
+- **FR-052**: 促销管理 MUST 拆分为列表、详情、新增和编辑页面；列表页只承载搜索、筛选、列表和入口，新增/编辑页承载表单，详情页只读展示策略完整字段并提供编辑入口。
+- **FR-053**: 促销列表 MUST 支持按策略编号、策略名称、优惠类型和商品编号等关键字段搜索，并在分页和详情/编辑跳转中保持查询口径。
+- **FR-054**: `/shelf` MUST 作为批次/货位作业台展示批次号、商品、仓库库存、货架库存、当前货位、到期日期和可售状态，并从选中批次发起上架、转移、下架或暂存不可售动作。
 
 ### Core Entities
 
@@ -414,16 +432,27 @@
 | `GET /traceability/{batchId}` (`reports.traceability`) | `reports/traceability.html` | 管理员、仓库员、财务 | 批次追溯 | `reports.traceability` | 从批次追溯查询表单和库存预警批次链接可达。 |
 | `GET /reports/sales` (`reports.sales_report`) | `reports/sales.html` | 管理员、财务 | 销售报表 | `reports.sales` | 财务分析导航与工作台“销售报表”入口可达。 |
 | `GET /reports/inventory` (`reports.inventory_report`) | `reports/inventory.html` | 管理员、仓库员、财务 | 库存报表 | `reports.inventory` | 库存作业导航与工作台“库存报表”入口可达。 |
-| `GET /promotions` (`promotions.list_promotions`) | `promotions/list.html` | 管理员、财务 | 促销策略 | `promotions.list` | 财务分析导航与工作台“促销策略”入口可达。 |
-| `GET /promotions` embedded form (`promotions.create_promotion` UI region) | `promotions/form.html` included by `promotions/list.html` | 管理员、财务 | 新增促销策略 / 编辑促销策略区 | `promotions.form` | 嵌入促销策略页，随 `/promotions` 页面可达；后续独立编辑入口继续复用该 `moduleName`。 |
+| `GET /promotions` (`promotions.list_promotions`) | `promotions/list.html` | 管理员、财务 | 促销策略列表 | `promotions.list` | 财务分析导航与工作台“促销策略”入口可达，只承载搜索、筛选、列表和页面入口。 |
+| `GET /promotions/new` (`promotions.new_promotion`) | `promotions/form.html` | 管理员、财务 | 新增促销策略 | `promotions.form` | 从促销策略列表“新增”入口可达。 |
+| `GET /promotions/{strategyId}` (`promotions.promotion_detail`) | `promotions/detail.html` | 管理员、财务 | 促销策略详情 | `promotions.detail` | 从促销策略列表“详情”入口可达，展示策略完整字段并提供编辑入口。 |
+| `GET /promotions/{strategyId}/edit` (`promotions.edit_promotion`) | `promotions/form.html` | 管理员、财务 | 编辑促销策略 | `promotions.form` | 从促销策略详情或列表编辑入口可达。 |
 | `GET /system/logs` (`system.system_logs`) | `system/logs.html` | 管理员、财务 | 系统日志 | `system.logs` | 财务分析导航与工作台“系统日志”入口可达；页面只承载日志筛选、查看和导出。 |
 | `GET /system/database-maintenance` (`system.database_maintenance`) | `system/database_maintenance.html` | 管理员 | 数据库维护 | `system.database_maintenance` | 管理员导航与工作台“数据库维护”入口可达；财务不可见且不可访问。 |
 
 ### Promotion Page Boundary Decision
 
-- **Decision**: 本期保留 `/promotions` 单页管理作为验收口径；列表、新建表单和编辑态表单共享 `promotions/list.html`，`GET /promotions/{strategyId}/edit` 只是同一管理页的编辑态入口。
-- **HelpDoc**: `promotions.list` 覆盖列表区域，`promotions.form` 覆盖新建和编辑表单区域；编辑入口必须映射到 `promotions.form`，不新增单独 SQL HelpDoc 页面。
-- **Future Split**: 若后续拆分 `/promotions/new` 或独立编辑页，必须同步 HTTP contract、HelpDoc seed、验收清单和契约测试。
+- **Decision**: 本期不再保留 `/promotions` 单页管理作为验收口径；促销管理拆分为列表、详情、新增和编辑四个页面边界。
+- **HelpDoc**: `promotions.list` 覆盖列表页，`promotions.detail` 覆盖详情页，`promotions.form` 覆盖新增和编辑表单页；每个新增已登录页面都必须有 SQL HelpDoc 数据支持。
+- **Compatibility**: 原有 `POST /promotions` 与 `PATCH /promotions/{strategyId}` 提交能力保持兼容；页面拆分只改变已登录页面边界、HelpDoc 覆盖和导航入口，不改变促销计算顺序。
+
+### Shelf Workbench Boundary Decision
+
+- **Decision**: `/shelf` 目标信息架构升级为批次/货位作业台，不再只作为上架、转移、下架三个独立表单的堆叠页。
+- **Minimum Scope**: 页面必须提供批次/商品/货位/状态筛选，展示批次号、商品、仓库库存、货架库存、当前货位、到期日期和可售状态。
+- **Filters**: 批次筛选按 `BatchID`，商品筛选按 `ProductID`，货位筛选通过区域/货架/层位组件生成规范化货位，状态筛选至少包含全部、可售、不可售；可售定义为未过期且 `ShelfStock > 0`。
+- **Selected Context**: 页面必须先选中一个批次再显示该批次的作业上下文；上下文至少包含仓库库存、货架库存、当前货位、到期日期和可售/不可售标签。
+- **Action Boundary**: 上架、转移、下架和暂存不可售动作必须从选中批次上下文发起；服务端仍作为整数数量、货位组件、库存和原因校验的最终来源。
+- **Acceptance Mode**: 自动化契约测试覆盖筛选和上下文展示，集成测试覆盖上架、转移、下架/暂存不可售后作业台状态同步；人工验收以同一批次从筛选、选择到动作完成后的页面状态为准。
 
 ### Alert Product Export Decision
 

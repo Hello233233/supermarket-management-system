@@ -32,7 +32,11 @@ def _empty_state() -> dict[str, Any]:
 
 def _maintenance_dir() -> Path:
     configured = current_app.config.get("MAINTENANCE_STATE_DIR")
-    base_dir = Path(configured) if configured else Path(current_app.config["LOG_DIR"]) / "maintenance"
+    base_dir = (
+        Path(configured)
+        if configured
+        else Path(current_app.config["LOG_DIR"]) / "maintenance"
+    )
     base_dir.mkdir(parents=True, exist_ok=True)
     return base_dir
 

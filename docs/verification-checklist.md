@@ -21,6 +21,7 @@
 | 场景 | 目标 | 自动化证据 | 人工证据 | 结果 | 备注 |
 | --- | --- | --- | --- | --- | --- |
 | 入库 | 仓库库存增加且写入日志 | `tests/contract/test_inventory_contract.py` | 入库记录号 |  |  |
+| 货架作业台 | 可按批次、商品、货位和可售状态筛选，并先选择批次再执行动作 | `tests/contract/test_inventory_contract.py` | 筛选条件、选中批次上下文截图 |  |  |
 | 上架 | `WarehouseStock` 减少、`ShelfStock` 增加 | `tests/integration/test_inventory_flow.py` | 批次号、货架位 |  |  |
 | 转移 | 货架位置可更新且保留日志 | `tests/integration/test_inventory_flow.py` | 转移前后位置 |  |  |
 | 报废/下架 | 不可售库存减少并可追溯 | `tests/integration/test_inventory_flow.py` | 报废原因 / 下架记录 |  |  |
@@ -76,7 +77,7 @@
 
 登录页是未登录公共页面，本轮在线帮助验收明确排除。下表只覆盖已登录可访问页面；验收前必须先在真实 SQL Server 业务库执行 `sql/004_helpdoc_seed.sql`，并确认每个 `moduleName` 都能在 `HelpDoc.ModuleFileName` 中查到。任一页面缺少帮助按钮、弹窗、当前页面 `moduleName`、SQL HelpDoc 数据或角色说明差异时，本项不得通过。
 
-后续若新增任何已登录页面，例如拆分后的促销新建/编辑页，必须同步更新页面清单、`app/services/help_service.py` 的 `moduleName` 映射、`sql/004_helpdoc_seed.sql` 的幂等 upsert 数据和本验收表。实现时若具备真实 SQL Server 连接与权限，应在用户确认后直接对真实业务库执行 HelpDoc upsert；若无法连接或权限不足，必须提供可复制到 SSMS 新建查询执行的 SQL，并由人工执行后在下表记录证据。
+后续若新增任何已登录页面，必须同步更新页面清单、`app/services/help_service.py` 的 `moduleName` 映射、`sql/004_helpdoc_seed.sql` 的幂等 upsert 数据和本验收表。促销管理本期已决定拆分为列表、详情、新增和编辑页面；实现时若具备真实 SQL Server 连接与权限，应在用户确认后直接对真实业务库执行 HelpDoc upsert；若无法连接或权限不足，必须提供可复制到 SSMS 新建查询执行的 SQL，并由人工执行后在下表记录证据。
 
 | 页面 | moduleName | 访问角色 | 帮助按钮 | 弹窗打开 | 使用当前 moduleName | SQL HelpDoc 数据 | 角色说明可区分 | 人工证据 | 结果 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -101,8 +102,10 @@
 | 批次追溯详情 | `reports.traceability` | 管理员、仓库员、财务 |  |  |  |  |  |  |  |  |
 | 销售报表 | `reports.sales` | 管理员、财务 |  |  |  |  |  |  |  |  |
 | 库存报表 | `reports.inventory` | 管理员、仓库员、财务 |  |  |  |  |  |  |  |  |
-| 促销策略列表 | `promotions.list` | 管理员、财务 |  |  |  |  |  |  |  |  |
-| 促销策略表单区 | `promotions.form` | 管理员、财务 |  |  |  |  |  |  |  | 覆盖 `/promotions` 新建区和 `/promotions/{strategyId}/edit` 编辑态，不新增独立页面。 |
+| 促销策略列表 | `promotions.list` | 管理员、财务 |  |  |  |  |  |  |  | 覆盖 `/promotions`，只承载搜索、筛选、列表和页面入口。 |
+| 促销策略新增表单 | `promotions.form` | 管理员、财务 |  |  |  |  |  |  |  | 覆盖 `/promotions/new`。 |
+| 促销策略详情 | `promotions.detail` | 管理员、财务 |  |  |  |  |  |  |  | 覆盖 `/promotions/{strategyId}`，必须展示完整策略字段并提供编辑入口。 |
+| 促销策略编辑表单 | `promotions.form` | 管理员、财务 |  |  |  |  |  |  |  | 覆盖 `/promotions/{strategyId}/edit`。 |
 | 系统日志 | `system.logs` | 管理员、财务 |  |  |  |  |  |  |  |  |
 | 数据库维护 | `system.database_maintenance` | 管理员 |  |  |  |  |  |  |  |  |
 

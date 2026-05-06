@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import joinedload
 
 from app.models.enums import ProductStatus
@@ -53,6 +53,54 @@ class ProductBatchRepository(BaseRepository):
             .where(ProductBatch.shelf_stock > 0)
             .where(ProductBatch.expiry_date >= reference_date)
             .order_by(ProductBatch.expiry_date, ProductBatch.batch_id)
+        )
+        return list(self.session.scalars(statement))
+
+    def list_for_shelf_workbench(
+        self,
+        *,
+        batch_id: str | None = None,
+        product_id: str | None = None,
+        shelf_location: str | None = None,
+        shelf_area: str | None = None,
+        shelf_number: str | None = None,
+        shelf_level: str | None = None,
+        state: str = "all",
+        on_date: date | None = None,
+    ) -> list[ProductBatch]:
+        reference_date = on_date or date.today()
+        statement = select(ProductBatch).options(joinedload(ProductBatch.product))
+
+        if batch_id:
+            statement = statement.where(ProductBatch.batch_id.ilike(f"%{batch_id}%"))
+        if product_id:
+            statement = statement.where(ProductBatch.product_id == product_id)
+        if shelf_location:
+            statement = statement.where(ProductBatch.shelf_location == shelf_location)
+        elif shelf_area or shelf_number or shelf_level:
+            area_pattern = shelf_area or "_"
+            shelf_pattern = shelf_number or "__"
+            level_pattern = shelf_level or "__"
+            statement = statement.where(
+                ProductBatch.shelf_location.like(
+                    f"{area_pattern}-{shelf_pattern}-{level_pattern}"
+                )
+            )
+        if state == "sellable":
+            statement = statement.where(ProductBatch.shelf_stock > 0).where(
+                ProductBatch.expiry_date >= reference_date
+            )
+        elif state == "unsellable":
+            statement = statement.where(
+                or_(
+                    ProductBatch.shelf_stock <= 0,
+                    ProductBatch.expiry_date < reference_date,
+                )
+            )
+
+        statement = statement.order_by(
+            ProductBatch.expiry_date,
+            ProductBatch.batch_id,
         )
         return list(self.session.scalars(statement))
 

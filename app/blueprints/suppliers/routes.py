@@ -8,16 +8,32 @@ from app.models.enums import BusinessStatus, StaffRole
 from app.policies.rbac import roles_required
 from app.services.supplier_service import SupplierService
 from app.utils.db import get_session
+from app.utils.errors import ValidationError
 
 suppliers_bp = Blueprint("suppliers", __name__, url_prefix="/suppliers")
 
 
+def _normalize_business_status(raw_value: object) -> int:
+    try:
+        status = int(raw_value)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError("供应商状态不正确。") from exc
+    if status not in {int(item) for item in BusinessStatus}:
+        raise ValidationError("供应商状态不正确。")
+    return status
+
+
 def _payload() -> dict[str, object]:
     if request.is_json:
-        return request.get_json(silent=True) or {}
-    payload = request.form.to_dict()
-    if payload.get("_method", "").upper() == "PATCH":
-        payload.pop("_method", None)
+        payload = request.get_json(silent=True) or {}
+    else:
+        payload = request.form.to_dict()
+        if payload.get("_method", "").upper() == "PATCH":
+            payload.pop("_method", None)
+        if "business_status" in request.form:
+            payload["business_status"] = request.form.getlist("business_status")[-1]
+    if "business_status" in payload and payload.get("business_status") is not None:
+        payload["business_status"] = _normalize_business_status(payload["business_status"])
     return payload
 
 
@@ -61,6 +77,7 @@ def new_supplier():
         page_title="新增供应商",
         supplier=None,
         next_supplier_id=SupplierService(get_session()).get_next_supplier_id(),
+        BusinessStatus=BusinessStatus,
     )
 
 
@@ -68,7 +85,12 @@ def new_supplier():
 @roles_required(StaffRole.ADMIN)
 def edit_supplier(supplier_id: str):
     supplier = SupplierService(get_session()).get_supplier(supplier_id)
-    return render_template("suppliers/form.html", page_title="编辑供应商", supplier=supplier)
+    return render_template(
+        "suppliers/form.html",
+        page_title="编辑供应商",
+        supplier=supplier,
+        BusinessStatus=BusinessStatus,
+    )
 
 
 @suppliers_bp.post("")
@@ -90,6 +112,19 @@ def update_supplier(supplier_id: str):
     service = SupplierService(get_session())
     status = "updated"
     if str(payload.get("action", "")).strip() == "disable":
+        supplier = service.disable_supplier(supplier_id, actor_id=g.current_staff.staff_id)
+        status = "disabled"
+    elif (
+        payload.get("business_status") == int(BusinessStatus.DISABLED)
+        and service.get_supplier(supplier_id).business_status != int(BusinessStatus.DISABLED)
+    ):
+        update_payload = {
+            key: value
+            for key, value in payload.items()
+            if key not in {"action", "business_status"}
+        }
+        if update_payload:
+            service.update_supplier(supplier_id, update_payload, actor_id=g.current_staff.staff_id)
         supplier = service.disable_supplier(supplier_id, actor_id=g.current_staff.staff_id)
         status = "disabled"
     else:

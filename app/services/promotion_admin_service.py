@@ -24,8 +24,11 @@ class PromotionAdminService:
         self.promotions = PromotionRepository(session)
         self.products = ProductRepository(session)
 
-    def list_strategies(self) -> list[PromotionStrategy]:
-        return self.promotions.list_all()
+    def list_strategies(self, query: str | None = None) -> list[PromotionStrategy]:
+        keywords = tuple(self._split_keywords(query or ""))
+        if not keywords:
+            return self.promotions.list_all()
+        return self.promotions.list_filtered(keywords=keywords)
 
     def create_strategy(self, payload: Mapping[str, object], *, actor_id: str) -> PromotionStrategy:
         strategy_id = str(payload.get("strategy_id") or payload.get("strategyId") or "").strip()
@@ -232,3 +235,7 @@ class PromotionAdminService:
             .replace("/", "-")
             .replace(".", "-")
         )
+
+    @staticmethod
+    def _split_keywords(query: str) -> list[str]:
+        return [keyword for keyword in re.split(r"\s+", query.strip()) if keyword]

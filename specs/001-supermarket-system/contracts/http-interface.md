@@ -57,7 +57,10 @@ Shelf operation contract notes:
 - 当前版本所有库存动作数量必须为正整数；`/inventory/inbound`、`/inventory/scrap`、`/shelf/putaway`、`/shelf/remove` 不得接受小数、零或负数数量。
 - `/inventory/inbound` 页面必须提供商品到已有批次的选择关系；当服务端收到 `product_id` 且该商品只有一个批次时可自动解析批次，存在多个批次时必须要求显式选择。
 - `/inventory/scrap/preview` 必须在最终报废前返回批次、商品、仓库库存、货架库存、货架位置和到期日期；预检不能替代最终 POST 的事务校验。
-- `GET /shelf` 必须为上架与货架转移提供区域、货架、层位选择数据；页面不得要求用户自由填写完整货架位置文本。
+- `GET /shelf` 必须作为批次/货位作业台提供批次、商品、仓库库存、货架库存、当前货位、到期日期、可售状态和区域/货架/层位选择数据；页面不得要求用户自由填写完整货架位置文本。
+- `GET /shelf` 必须支持按 `batch_id`、`product_id`、区域/货架/层位组件和 `state` 筛选；`state` 至少支持 `all`、`sellable`、`unsellable`，其中 `sellable` 表示未过期且 `ShelfStock > 0`。
+- `GET /shelf` 的动作入口必须由 `selected_batch_id` 或等效选中批次上下文驱动；未选中批次时不得要求用户在动作表单中自由录入批次号。
+- 从选中批次发起上架、转移、下架或暂存不可售动作时，表单必须携带批次上下文、正整数数量字段（适用于上架和下架）、区域/货架/层位组件（适用于上架和转移）和暂存不可售原因字段。
 - `POST /shelf/putaway` 与 `POST /shelf/transfer` 必须提交并校验区域、货架、层位组件，服务端统一规范化为 `ShelfLocation`（例如 `A-03-02`）后写入批次和结构化日志。
 - 直接提交非法区域、货架、层位或绕过选择器提交任意 `shelf_location` 文本时，服务端必须拒绝并返回明确错误。
 - “暂存不可售”在当前 SQL 结构中不新增独立库存字段：下架数量从 `ShelfStock` 移回 `WarehouseStock`，并通过 `stock.shelf_remove` 日志中的 `target_status=held_unavailable`、原因、来源货位和 `availability_effect=not_sellable_until_putaway` 标识隔离口径；POS 仍只销售 `ShelfStock`。
@@ -66,7 +69,10 @@ Shelf operation contract notes:
 
 | Method | Path | Purpose | Roles |
 |--------|------|---------|-------|
-| GET | `/promotions` | 促销管理页 | 财务、管理员 |
+| GET | `/promotions` | 促销策略列表页 | 财务、管理员 |
+| GET | `/promotions/new` | 新增促销策略页 | 财务、管理员 |
+| GET | `/promotions/{strategyId}` | 促销策略详情页 | 财务、管理员 |
+| GET | `/promotions/{strategyId}/edit` | 编辑促销策略页 | 财务、管理员 |
 | POST | `/promotions` | 新增促销策略 | 财务、管理员 |
 | PATCH | `/promotions/{strategyId}` | 修改促销策略 | 财务、管理员 |
 | GET | `/promotions/active` | 当前生效促销查询 | 收银员、财务、管理员 |
@@ -107,9 +113,12 @@ Shelf operation contract notes:
 - `/api/pos/checkout` 必须输出最终使用的 `BatchID` 列表、订单号、金额汇总与已应用促销结果。
 - `/api/pos/products` 与 `/api/pos/batches/{batchId}` 返回的可售批次用于整数数量购物车；当前版本不提供称重/散装小数数量销售能力。
 - `/api/pos/checkout` 的每条商品数量必须为正整数；服务端必须拒绝小数、零或负数数量，不能只依赖前端输入控件。
+- `/pos` 前端购物车草稿只能使用 `sessionStorage` 保存当前标签页的未结算购物车行；结账成功必须清空，且不得跨标签页、浏览器重启或保存会员绑定状态。
+- `/sales` 必须支持姓名关键词筛选，默认匹配收银员工姓名和会员姓名；分页和详情返回路径必须保留该筛选口径。
 - 作废审批接口必须只允许管理员访问，并严格校验订单当前状态。
 - 所有删除接口都必须先执行“是否存在历史业务记录”的服务端校验。
 - `/reports/export?report=inventory` 必须使用与 `/reports/inventory` 一致的筛选参数和结果口径。
+- `/reports/inventory` 和 `/reports/export?report=inventory` 必须支持一致的状态筛选口径：`all`、`sellable`、`unsellable`；`sellable` 表示未过期且 `ShelfStock > 0`，`unsellable` 表示已过期或 `ShelfStock = 0`。
 - 预警商品报表导出本轮不进入实现，当前 `/alerts` 页面不显示导出按钮。规格决策为后续采用独立 `GET /alerts/export`，不扩展 `/reports/export`；未来仅管理员、仓储员可见/可调用，筛选参数与 `/alerts` 一致，至少包含预警类型/分类、商品编号、供应商编号、批次号、货架位置、到期日前、低库存阈值和是否包含过期批次；Excel 字段至少包含预警类型、紧急程度、批次号、商品编号、商品名称、供应商、仓库库存、货架库存、货架位置、到期日期、剩余天数、触发阈值和处理建议；导出范围为当前筛选条件下全部结果，而非当前分页。
 
 ### Online Help Contract Notes
@@ -119,7 +128,7 @@ Shelf operation contract notes:
 - 代码默认帮助文案只能作为兜底；课程验收时，任一已登录页面缺少对应 `HelpDoc` 数据都视为在线帮助覆盖缺口。
 - 所有已登录可访问页面必须提供统一前端帮助入口，例如右下角圆形帮助按钮；点击后应调用 `/api/help/{moduleName}` 并以弹窗展示 `HelpTitle` 与 `HelpContent`。
 - 在线帮助验收必须逐页确认：页面有按钮、按钮可点击、弹窗可展示、当前页面 `moduleName` 有 SQL 数据支持。
-- `/promotions` 本期保留单页管理边界：列表、新建表单和 `GET /promotions/{strategyId}/edit` 编辑态共享同一管理页；`promotions.list` 覆盖列表，`promotions.form` 覆盖新建/编辑表单，不新增独立 HelpDoc 页面。
+- 促销管理本期拆分页面边界：`promotions.list` 覆盖 `/promotions` 列表页，`promotions.detail` 覆盖 `/promotions/{strategyId}` 详情页，`promotions.form` 覆盖 `/promotions/new` 和 `/promotions/{strategyId}/edit` 表单页。
 
 ### Database Backup and Restore Contract Notes
 

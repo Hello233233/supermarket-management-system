@@ -5,6 +5,7 @@
   }
 
   const config = JSON.parse(configElement.textContent);
+  const DRAFT_STORAGE_KEY = "supermarket.pos.draftCart.v1";
   const state = {
     cart: new Map(),
     member: null,
@@ -77,6 +78,11 @@
     return Math.floor(Math.max(0, toNumber(value)));
   }
 
+  function toDraftQuantity(value) {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  }
+
   function normalizeBatchRecord(item, payload = {}) {
     return {
       batchId: item.batchId,
@@ -87,6 +93,105 @@
       expiryDate: item.expiryDate,
       shelfLocation: item.shelfLocation,
     };
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (character) => {
+      const replacements = {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      };
+      return replacements[character];
+    });
+  }
+
+  function readDraftCart() {
+    try {
+      const rawRows = window.sessionStorage.getItem(DRAFT_STORAGE_KEY);
+      if (!rawRows) {
+        return [];
+      }
+      const rows = JSON.parse(rawRows);
+      return Array.isArray(rows) ? rows : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function saveDraftCart() {
+    const rows = Array.from(state.cart.values()).map((item) => ({
+      batchId: item.batchId,
+      quantity: item.quantity,
+    }));
+    try {
+      if (!rows.length) {
+        window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+        return;
+      }
+      window.sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(rows));
+    } catch (error) {
+      // Storage can be blocked; checkout should remain usable without drafts.
+    }
+  }
+
+  function clearDraftCart() {
+    try {
+      window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch (error) {
+      // Ignore storage failures.
+    }
+  }
+
+  async function restoreDraftCart() {
+    const rows = readDraftCart();
+    if (!rows.length) {
+      return;
+    }
+
+    const restored = [];
+    let skipped = 0;
+    for (const row of rows) {
+      const batchId = String(row.batchId || "").trim();
+      const quantity = toDraftQuantity(row.quantity);
+      if (!batchId || !Number.isInteger(quantity)) {
+        skipped += 1;
+        continue;
+      }
+
+      try {
+        const payload = await fetchBatch(batchId);
+        const batch = normalizeBatchRecord(payload);
+        const shelfStock = toWholeStock(batch.shelfStock);
+        if (shelfStock <= 0 || quantity > shelfStock) {
+          skipped += 1;
+          continue;
+        }
+        restored.push({
+          ...batch,
+          quantity: String(quantity),
+          shelfStock: String(shelfStock),
+        });
+      } catch (error) {
+        skipped += 1;
+      }
+    }
+
+    state.cart.clear();
+    restored.forEach((item) => state.cart.set(item.batchId, item));
+    renderCart();
+    if (restored.length) {
+      saveDraftCart();
+      setStatus(`已恢复 ${restored.length} 个草稿购物车批次。`);
+    } else {
+      clearDraftCart();
+      setStatus("草稿购物车已失效，已清空。");
+    }
+    if (skipped > 0) {
+      setScanFeedback(`有 ${skipped} 个草稿批次因不可售或库存不足未恢复。`, "danger");
+    }
   }
 
   function updateSummary() {
@@ -113,22 +218,34 @@
 
     elements.cartBody.innerHTML = rows
       .map((item) => {
-        const lineTotal = (Number(item.quantity) * Number(item.unitPrice)).toFixed(2);
+        const quantity = toDraftQuantity(item.quantity) || 1;
+        const shelfStock = toWholeStock(item.shelfStock);
+        const lineTotal = (quantity * Number(item.unitPrice)).toFixed(2);
+        const decrementDisabled = quantity <= 1 ? "disabled" : "";
+        const incrementDisabled = shelfStock > 0 && quantity >= shelfStock ? "disabled" : "";
+        const productName = escapeHtml(item.productName);
+        const productId = escapeHtml(item.productId);
+        const batchId = escapeHtml(item.batchId);
+        const escapedShelfStock = escapeHtml(item.shelfStock);
         return `
           <tr>
             <td>
-              <div class="fw-semibold">${item.productName}</div>
-              <div class="text-muted small">${item.productId}</div>
+              <div class="fw-semibold">${productName}</div>
+              <div class="text-muted small">${productId}</div>
             </td>
-            <td>${item.batchId}</td>
+            <td>${batchId}</td>
             <td>
-              <input class="form-control form-control-sm" type="number" min="1" max="${item.shelfStock}" step="1" value="${item.quantity}" data-batch="${item.batchId}" data-role="quantity">
-              <div class="text-muted small mt-1">可售 ${item.shelfStock}</div>
+              <div class="input-group input-group-sm quantity-stepper">
+                <button class="btn btn-outline-secondary" type="button" data-batch="${batchId}" data-role="quantity-decrement" aria-label="减少 ${productName} 数量" ${decrementDisabled}>-</button>
+                <input class="form-control text-center" type="number" min="1" max="${shelfStock}" step="1" value="${quantity}" data-batch="${batchId}" data-role="quantity">
+                <button class="btn btn-outline-secondary" type="button" data-batch="${batchId}" data-role="quantity-increment" aria-label="增加 ${productName} 数量" ${incrementDisabled}>+</button>
+              </div>
+              <div class="text-muted small mt-1">可售 ${escapedShelfStock}</div>
             </td>
             <td>${Number(item.unitPrice).toFixed(2)}</td>
             <td>${lineTotal}</td>
             <td class="text-end">
-              <button class="btn btn-sm btn-outline-danger" type="button" data-batch="${item.batchId}" data-role="remove">移除</button>
+              <button class="btn btn-sm btn-outline-danger" type="button" data-batch="${batchId}" data-role="remove">移除</button>
             </td>
           </tr>
         `;
@@ -143,28 +260,35 @@
     elements.candidateList.innerHTML = batches
       .map((item) => {
         const resolved = normalizeBatchRecord(item, payload);
+        const productName = escapeHtml(resolved.productName);
+        const productId = escapeHtml(resolved.productId);
+        const batchId = escapeHtml(resolved.batchId);
+        const unitPrice = escapeHtml(resolved.unitPrice);
+        const shelfStock = escapeHtml(resolved.shelfStock);
+        const expiryDate = escapeHtml(resolved.expiryDate);
+        const shelfLocation = escapeHtml(resolved.shelfLocation || "未设置货架位置");
         return `
           <article class="candidate-card">
             <header>
               <div>
-                <div class="fw-semibold">${resolved.productName}</div>
-                <div class="text-muted small">${resolved.productId}</div>
+                <div class="fw-semibold">${productName}</div>
+                <div class="text-muted small">${productId}</div>
               </div>
               <button class="btn btn-sm btn-primary" type="button"
                 data-action="add-batch"
-                data-batch-id="${resolved.batchId}"
-                data-product-id="${resolved.productId}"
-                data-product-name="${resolved.productName}"
-                data-unit-price="${resolved.unitPrice}"
-                data-shelf-stock="${resolved.shelfStock}">
+                data-batch-id="${batchId}"
+                data-product-id="${productId}"
+                data-product-name="${productName}"
+                data-unit-price="${unitPrice}"
+                data-shelf-stock="${shelfStock}">
                 加入购物车
               </button>
             </header>
             <div class="candidate-meta">
-              <span>批次 ${resolved.batchId}</span>
-              <span>库存 ${resolved.shelfStock}</span>
-              <span>到期 ${resolved.expiryDate}</span>
-              <span>${resolved.shelfLocation || "未设置货架位置"}</span>
+              <span>批次 ${batchId}</span>
+              <span>库存 ${shelfStock}</span>
+              <span>到期 ${expiryDate}</span>
+              <span>${shelfLocation}</span>
             </div>
           </article>
         `;
@@ -205,6 +329,7 @@
     });
     setStatus(`已将批次 ${batch.batchId} 加入购物车。`);
     renderCart();
+    saveDraftCart();
     return true;
   }
 
@@ -216,6 +341,31 @@
       unitPrice: dataset.unitPrice,
       shelfStock: dataset.shelfStock,
     });
+  }
+
+  function adjustCartQuantity(batchId, delta) {
+    const item = state.cart.get(batchId);
+    if (!item) {
+      return;
+    }
+    const currentQuantity = toDraftQuantity(item.quantity) || 1;
+    const shelfStock = toWholeStock(item.shelfStock);
+    const nextQuantity = currentQuantity + delta;
+    if (nextQuantity < 1) {
+      setStatus(`批次 ${batchId} 的数量不能低于 1。`);
+      return;
+    }
+    if (shelfStock > 0 && nextQuantity > shelfStock) {
+      const message = `批次 ${batchId} 可售库存不足，最多 ${shelfStock}。`;
+      setStatus(message);
+      setScanFeedback(message, "danger");
+      return;
+    }
+
+    item.quantity = String(nextQuantity);
+    state.cart.set(batchId, item);
+    renderCart();
+    saveDraftCart();
   }
 
   async function lookupProduct() {
@@ -311,6 +461,7 @@
 
     state.cart.clear();
     state.member = null;
+    clearDraftCart();
     elements.memberChip.textContent = "当前未绑定会员。";
     renderCart();
     setStatus(`订单 ${payload.orderId} 已结账完成，实收金额 ${payload.totals.actualAmount}。`);
@@ -337,7 +488,12 @@
       } else if (trigger.dataset.role === "remove") {
         state.cart.delete(trigger.dataset.batch);
         renderCart();
+        saveDraftCart();
         setStatus(`已将批次 ${trigger.dataset.batch} 从购物车移除。`);
+      } else if (trigger.dataset.role === "quantity-decrement") {
+        adjustCartQuantity(trigger.dataset.batch, -1);
+      } else if (trigger.dataset.role === "quantity-increment") {
+        adjustCartQuantity(trigger.dataset.batch, 1);
       }
     } catch (error) {
       setStatus(error.message || "操作失败。");
@@ -359,17 +515,16 @@
     }
     const batchId = input.dataset.batch;
     const quantity = Number(input.value);
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      state.cart.delete(batchId);
-      renderCart();
-      setStatus(`批次 ${batchId} 的数量无效，已从购物车移除。`);
-      return;
-    }
     const item = state.cart.get(batchId);
     if (!item) {
       return;
     }
-    const shelfStock = toNumber(item.shelfStock);
+    if (!Number.isFinite(quantity) || !Number.isInteger(quantity) || quantity <= 0) {
+      input.value = item.quantity;
+      setStatus(`批次 ${batchId} 的数量必须为正整数。`);
+      return;
+    }
+    const shelfStock = toWholeStock(item.shelfStock);
     if (shelfStock > 0 && quantity > shelfStock) {
       input.value = item.quantity;
       const message = `批次 ${batchId} 可售库存不足，最多 ${shelfStock}。`;
@@ -377,16 +532,12 @@
       setScanFeedback(message, "danger");
       return;
     }
-    if (!Number.isInteger(quantity)) {
-      input.value = item.quantity;
-      setStatus(`批次 ${batchId} 的数量必须为整数。`);
-      return;
-    }
     item.quantity = String(quantity);
     state.cart.set(batchId, item);
     renderCart();
+    saveDraftCart();
   });
 
   renderCart();
-  focusBatchInput();
+  restoreDraftCart().finally(focusBatchInput);
 })();

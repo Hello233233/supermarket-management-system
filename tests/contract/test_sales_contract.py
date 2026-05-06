@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from app.models.enums import StaffRole
-from tests.conftest import seed_batch, seed_member, seed_product_graph, seed_staff
+from tests.conftest import seed_batch, seed_member, seed_order, seed_product_graph, seed_staff
 
 
 def _login(client, *, account: str, password: str = "password123") -> None:
@@ -19,6 +19,86 @@ def _create_checkout_order(client, *, member_id: str = "M001") -> str:
     )
     assert response.status_code == 201
     return response.get_json()["orderId"]
+
+
+def test_sales_name_keyword_filters_staff_and_member_and_preserves_navigation(
+    client,
+    db_session,
+) -> None:
+    alice_staff = seed_staff(
+        db_session,
+        staff_id="C001",
+        account="cashier",
+        role=StaffRole.CASHIER.value,
+    )
+    bob_staff = seed_staff(
+        db_session,
+        staff_id="C002",
+        account="cashier2",
+        role=StaffRole.CASHIER.value,
+    )
+    alice_staff.staff_name = "Alice Cashier"
+    bob_staff.staff_name = "Bob Cashier"
+    alice_member = seed_member(db_session, member_id="M001", member_phone="13900000001")
+    bob_member = seed_member(db_session, member_id="M002", member_phone="13900000002")
+    alice_member.member_name = "Alice Member"
+    bob_member.member_name = "Bob Member"
+    db_session.commit()
+
+    for index in range(21):
+        seed_order(
+            db_session,
+            order_id=f"ORD-ALICE-{index:02d}",
+            staff_id="C001",
+            member_id="M001",
+        )
+    seed_order(db_session, order_id="ORD-BOB-01", staff_id="C002", member_id="M002")
+
+    _login(client, account="cashier")
+
+    staff_response = client.get(
+        "/sales",
+        query_string={"name": "Alice Cashier"},
+        headers={"Accept": "application/json"},
+    )
+    assert staff_response.status_code == 200
+    staff_payload = staff_response.get_json()
+    assert staff_payload["total"] == 21
+    assert staff_payload["filters"]["name"] == "Alice Cashier"
+    assert {item["staffName"] for item in staff_payload["orders"]} == {"Alice Cashier"}
+
+    member_response = client.get(
+        "/sales",
+        query_string={"name": "Alice Member"},
+        headers={"Accept": "application/json"},
+    )
+    assert member_response.status_code == 200
+    member_payload = member_response.get_json()
+    assert member_payload["total"] == 21
+    assert {item["memberName"] for item in member_payload["orders"]} == {"Alice Member"}
+
+    blank_response = client.get(
+        "/sales",
+        query_string={"name": "   "},
+        headers={"Accept": "application/json"},
+    )
+    assert blank_response.status_code == 200
+    assert blank_response.get_json()["total"] == 22
+
+    list_page = client.get("/sales", query_string={"name": "Alice", "page": "1"})
+    assert list_page.status_code == 200
+    list_html = list_page.get_data(as_text=True)
+    assert 'id="name" name="name"' in list_html
+    assert 'value="Alice"' in list_html
+    assert "name=Alice" in list_html
+    assert "page=2" in list_html
+    assert "/sales/ORD-ALICE-" in list_html
+
+    detail_page = client.get("/sales/ORD-ALICE-00", query_string={"name": "Alice", "page": "2"})
+    assert detail_page.status_code == 200
+    detail_html = detail_page.get_data(as_text=True)
+    assert 'class="btn btn-outline-secondary btn-sm"' in detail_html
+    assert 'href="/sales?name=Alice&amp;page=2"' in detail_html
 
 
 def test_sales_endpoints_enforce_roles_and_return_contract_shapes(client, db_session) -> None:

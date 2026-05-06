@@ -89,6 +89,14 @@
   color: #fff;
 }
 
+.quantity-stepper {
+  max-width: 10rem;
+}
+
+.quantity-stepper .form-control {
+  min-width: 3.25rem;
+}
+
 @media (max-width: 768px) {
   .pos-totals {
     flex-direction: column;

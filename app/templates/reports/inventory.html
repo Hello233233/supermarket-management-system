@@ -48,6 +48,14 @@
       <div class="col-md-2">
         {{ date_field("expiring_before", "expiring_before", "到期日前", filters.expiringBefore.replace("-", "/") if filters.expiringBefore else "") }}
       </div>
+      <div class="col-md-2">
+        <label class="form-label" for="state">库存状态</label>
+        <select class="form-select" id="state" name="state">
+          <option value="all" {% if filters.state == "all" %}selected{% endif %}>全部状态</option>
+          <option value="sellable" {% if filters.state == "sellable" %}selected{% endif %}>可售</option>
+          <option value="unsellable" {% if filters.state == "unsellable" %}selected{% endif %}>不可售</option>
+        </select>
+      </div>
       <div class="col-md-2 d-flex gap-2">
         <button class="btn btn-primary flex-fill" type="submit">筛选</button>
         <a class="btn btn-outline-secondary" href="{{ url_for('reports.inventory_report') }}">重置</a>

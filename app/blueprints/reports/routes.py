@@ -28,6 +28,7 @@ def _inventory_filter_query(filters: dict[str, object]) -> dict[str, object]:
         ("supplier_id", "supplierId"),
         ("batch_id", "batchId"),
         ("expiring_before", "expiringBefore"),
+        ("state", "state"),
     )
     for query_key, filter_key in mappings:
         value = filters.get(filter_key)

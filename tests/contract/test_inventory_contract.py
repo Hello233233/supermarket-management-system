@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from flask import template_rendered
+from werkzeug.datastructures import MultiDict
 
 from app.models.enums import BusinessStatus, ProductStatus, StaffRole
 from app.models.product import Product
@@ -56,21 +57,11 @@ def test_inventory_pages_pass_product_items_to_templates(app, client, db_session
     assert 'id="scrap_product_id"' in scrap_html
     assert 'data-scrap-preview' in scrap_html
     shelf_html = shelf.get_data(as_text=True)
-    assert 'action="/shelf/putaway"' in shelf_html
-    assert 'id="putaway_batch_id" name="batch_id"' in shelf_html
-    assert 'id="putaway_quantity" name="quantity"' in shelf_html
-    assert 'id="putaway_shelf_area" name="shelf_area"' in shelf_html
-    assert 'id="putaway_shelf_number" name="shelf_number"' in shelf_html
-    assert 'id="putaway_shelf_level" name="shelf_level"' in shelf_html
-    assert "确认上架" in shelf_html
-    assert 'action="/shelf/transfer"' in shelf_html
-    assert 'id="transfer_batch_id" name="batch_id"' in shelf_html
-    assert 'id="transfer_shelf_area" name="shelf_area"' in shelf_html
-    assert 'id="transfer_shelf_number" name="shelf_number"' in shelf_html
-    assert 'id="transfer_shelf_level" name="shelf_level"' in shelf_html
-    assert "确认转移" in shelf_html
-    assert '<option value="warehouse">转回仓库</option>' in shelf_html
-    assert '<option value="unavailable">暂存不可售</option>' in shelf_html
+    assert 'id="shelf_batch_id"' in shelf_html
+    assert 'id="shelf_product_id"' in shelf_html
+    assert 'id="shelf_state"' in shelf_html
+    assert "选择批次" in shelf_html
+    assert 'id="putaway_batch_id" name="batch_id"' not in shelf_html
 
     for contexts, template_name in (
         (inbound_contexts, "inventory/inbound.html"),
@@ -151,6 +142,101 @@ def test_suppliers_endpoint_enforces_roles_and_returns_shape(client, db_session)
     assert created.status_code == 201
     assert payload["supplierId"] == "SUP2"
     assert payload["status"] == "created"
+
+
+def test_supplier_form_uses_status_switch_and_normalizes_submitted_status(
+    client, db_session
+) -> None:
+    seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+
+    _login(client, account="admin")
+
+    new_page = client.get("/suppliers/new")
+    assert new_page.status_code == 200
+    new_html = new_page.get_data(as_text=True)
+    assert "status-switch-card" in new_html
+    assert 'data-business-status-label' in new_html
+    assert 'data-business-status-switch' in new_html
+    assert 'name="business_status" value="1"' in new_html
+    assert 'id="business_status"' in new_html
+    assert 'type="checkbox"' in new_html
+    assert 'value="0"' in new_html
+    assert "启用" in new_html
+    assert 'form-select" id="business_status"' not in new_html
+
+    edit_page = client.get("/suppliers/SUP1/edit")
+    assert edit_page.status_code == 200
+    edit_html = edit_page.get_data(as_text=True)
+    assert "status-switch-card" in edit_html
+    assert 'data-business-status-label' in edit_html
+    assert 'data-business-status-switch' in edit_html
+    assert 'name="business_status" value="1"' in edit_html
+    assert 'type="checkbox"' in edit_html
+    assert 'value="0"' in edit_html
+    assert "checked" in edit_html
+
+    checked_payload = MultiDict(
+        [
+            ("_method", "PATCH"),
+            ("company_name", "Fresh Foods"),
+            ("contact_person", "Lee"),
+            ("contact_phone", "021-12345678"),
+            ("address", "Shanghai"),
+            ("business_status", "1"),
+            ("business_status", "0"),
+        ]
+    )
+    enabled = client.post("/suppliers/SUP1", data=checked_payload)
+    assert enabled.status_code == 302
+    db_session.expire_all()
+    supplier = db_session.get(Supplier, "SUP1")
+    assert supplier is not None
+    assert supplier.business_status == BusinessStatus.ACTIVE.value
+
+    disabled = client.post(
+        "/suppliers/SUP1",
+        data={
+            "_method": "PATCH",
+            "company_name": "Fresh Foods",
+            "contact_person": "Lee",
+            "contact_phone": "021-12345678",
+            "address": "Shanghai",
+            "business_status": str(BusinessStatus.DISABLED.value),
+        },
+    )
+    assert disabled.status_code == 302
+    db_session.expire_all()
+    supplier = db_session.get(Supplier, "SUP1")
+    assert supplier is not None
+    assert supplier.business_status == BusinessStatus.DISABLED.value
+    disable_log = (
+        db_session.query(SystemLog)
+        .filter(SystemLog.operation_type == "supplier.disable")
+        .one_or_none()
+    )
+    assert disable_log is not None
+
+    invalid = client.patch(
+        "/suppliers/SUP1",
+        json={
+            "company_name": "Fresh Foods",
+            "contact_person": "Lee",
+            "contact_phone": "021-12345678",
+            "address": "Shanghai",
+            "business_status": "illegal",
+        },
+    )
+    assert invalid.status_code == 400
+
+    client.post("/logout")
+    _login(client, account="warehouse")
+    forbidden = client.patch(
+        "/suppliers/SUP1",
+        json={"business_status": str(BusinessStatus.ACTIVE.value)},
+    )
+    assert forbidden.status_code == 403
 
 
 def test_supplier_disable_workflow_blocks_non_admin_and_new_inbound(client, db_session) -> None:
@@ -423,6 +509,103 @@ def test_product_list_supports_search_and_pagination(client, db_session) -> None
     html_page = client.get("/products", query_string={"q": "Snack", "page": "2"})
     assert html_page.status_code == 200
     assert "第 2 / 2 页".encode() in html_page.data
+
+
+def test_shelf_workbench_filters_and_selected_batch_context(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    supplier, _product = seed_product_graph(db_session)
+    second_product = Product(
+        product_id="PRD2",
+        supplier_id=supplier.supplier_id,
+        product_name="Yogurt",
+        unit="杯",
+        retail_price=Decimal("6.50"),
+        product_status=ProductStatus.ACTIVE.value,
+        category="Dairy",
+    )
+    db_session.add(second_product)
+    db_session.commit()
+    seed_batch(
+        db_session,
+        batch_id="B-SELLABLE",
+        warehouse_stock="5.000",
+        shelf_stock="3.000",
+        shelf_location="A-01-01",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-WAREHOUSE",
+        warehouse_stock="4.000",
+        shelf_stock="0.000",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-OTHER",
+        product_id="PRD2",
+        warehouse_stock="0.000",
+        shelf_stock="2.000",
+        shelf_location="B-02-01",
+    )
+
+    _login(client, account="warehouse")
+
+    by_batch = client.get("/shelf", query_string={"batch_id": "B-SELLABLE"})
+    assert by_batch.status_code == 200
+    by_batch_html = by_batch.get_data(as_text=True)
+    assert "B-SELLABLE" in by_batch_html
+    assert "B-WAREHOUSE" not in by_batch_html
+
+    by_product = client.get("/shelf", query_string={"product_id": "PRD2"})
+    assert by_product.status_code == 200
+    by_product_html = by_product.get_data(as_text=True)
+    assert "B-OTHER" in by_product_html
+    assert "B-SELLABLE" not in by_product_html
+
+    by_area = client.get("/shelf", query_string={"shelf_area": "A"})
+    assert by_area.status_code == 200
+    by_area_html = by_area.get_data(as_text=True)
+    assert "B-SELLABLE" in by_area_html
+    assert "B-OTHER" not in by_area_html
+
+    by_area_and_shelf = client.get(
+        "/shelf",
+        query_string={"shelf_area": "B", "shelf_number": "02"},
+    )
+    assert by_area_and_shelf.status_code == 200
+    by_area_and_shelf_html = by_area_and_shelf.get_data(as_text=True)
+    assert "B-OTHER" in by_area_and_shelf_html
+    assert "B-SELLABLE" not in by_area_and_shelf_html
+
+    by_location_and_state = client.get(
+        "/shelf",
+        query_string={
+            "shelf_area": "A",
+            "shelf_number": "01",
+            "shelf_level": "01",
+            "state": "sellable",
+            "selected_batch_id": "B-SELLABLE",
+        },
+    )
+    assert by_location_and_state.status_code == 200
+    html = by_location_and_state.get_data(as_text=True)
+    assert "B-SELLABLE" in html
+    assert "Milk" in html
+    assert "5.000" in html
+    assert "3.000" in html
+    assert "A-01-01" in html
+    assert "可售" in html
+    assert 'name="batch_id" value="B-SELLABLE"' in html
+    assert 'action="/shelf/putaway"' in html
+    assert 'action="/shelf/transfer"' in html
+    assert 'action="/shelf/remove"' in html
+    assert 'id="putaway_quantity" name="quantity" type="number" min="1" step="1"' in html
+    assert '<option value="unavailable">暂存不可售</option>' in html
+
+    unsellable = client.get("/shelf", query_string={"state": "unsellable"})
+    assert unsellable.status_code == 200
+    unsellable_html = unsellable.get_data(as_text=True)
+    assert "B-WAREHOUSE" in unsellable_html
+    assert "B-SELLABLE" not in unsellable_html
 
 
 def test_inventory_endpoints_enforce_roles_and_validate_payloads(client, db_session) -> None:

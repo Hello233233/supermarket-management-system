@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from datetime import date
 from decimal import Decimal
 
 from app.services.unit_of_work import UnitOfWork
@@ -34,6 +35,11 @@ class StockService:
         if amount != amount.to_integral_value():
             raise ValidationError("数量必须为正整数。")
         return amount.quantize(INTEGER_QUANTITY)
+
+    @staticmethod
+    def is_batch_sellable(batch, *, on_date: date | None = None) -> bool:
+        reference_date = on_date or date.today()
+        return batch.shelf_stock > 0 and batch.expiry_date >= reference_date
 
     @staticmethod
     def normalize_shelf_location(payload: Mapping[str, object] | str) -> str:

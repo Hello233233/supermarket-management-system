@@ -92,6 +92,7 @@ def list_sales():
                 "filters": {
                     "status": result.filters.status,
                     "staffId": result.filters.staff_id,
+                    "name": result.filters.name,
                     "start": result.filters.start.isoformat() if result.filters.start else None,
                     "end": result.filters.end.isoformat() if result.filters.end else None,
                     "page": result.filters.page,

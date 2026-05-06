@@ -42,6 +42,8 @@ HELP_MODULE_BY_ENDPOINT: dict[str, str] = {
     "reports.sales_report": "reports.sales",
     "reports.inventory_report": "reports.inventory",
     "promotions.list_promotions": "promotions.list",
+    "promotions.new_promotion": "promotions.form",
+    "promotions.promotion_detail": "promotions.detail",
     "promotions.edit_promotion": "promotions.form",
     "promotions.create_promotion": "promotions.form",
     "promotions.update_promotion": "promotions.form",
@@ -62,6 +64,27 @@ DEFAULT_HELP: dict[str, dict[str, str]] = {
         "content": (
             "可创建按时间生效的商品促销、会员等级促销或整单门槛促销。"
             "请保持执行顺序稳定：商品促销、会员折扣、整单满减。"
+        ),
+    },
+    "promotions.list": {
+        "title": "促销策略列表",
+        "content": (
+            "促销策略列表用于搜索和核对策略编号、名称、优惠类型、商品范围、"
+            "会员等级、生效时间和启停状态。"
+        ),
+    },
+    "promotions.detail": {
+        "title": "促销策略详情",
+        "content": (
+            "促销策略详情集中展示单条策略的完整字段。进入编辑前，"
+            "请先核对适用范围、优惠值和有效期。"
+        ),
+    },
+    "promotions.form": {
+        "title": "促销策略表单",
+        "content": (
+            "促销策略表单用于新增或编辑折扣、满减和买赠规则。"
+            "非法商品、会员等级、时间区间或优惠值不会写入策略。"
         ),
     },
     "system": {

@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import joinedload, selectinload
 
+from app.models.member import Member
 from app.models.order import Order
 from app.models.order_detail import OrderDetail
 from app.models.product_batch import ProductBatch
 from app.models.promotion import PromotionRelation
+from app.models.staff import Staff
 from app.repositories.base import BaseRepository
 
 
@@ -64,6 +66,7 @@ class OrderRepository(BaseRepository):
         *,
         status: int | None = None,
         staff_id: str | None = None,
+        name: str | None = None,
         start: datetime | None = None,
         end: datetime | None = None,
         page: int = 1,
@@ -77,6 +80,14 @@ class OrderRepository(BaseRepository):
         if staff_id:
             statement = statement.where(Order.staff_id == staff_id)
             count_statement = count_statement.where(Order.staff_id == staff_id)
+        if name:
+            name_pattern = f"%{name}%"
+            name_filter = or_(
+                Order.staff.has(Staff.staff_name.ilike(name_pattern)),
+                Order.member.has(Member.member_name.ilike(name_pattern)),
+            )
+            statement = statement.where(name_filter)
+            count_statement = count_statement.where(name_filter)
         if start is not None:
             statement = statement.where(Order.transaction_time >= start)
             count_statement = count_statement.where(Order.transaction_time >= start)

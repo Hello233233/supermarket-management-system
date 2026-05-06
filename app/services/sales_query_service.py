@@ -21,6 +21,7 @@ from app.utils.errors import NotFoundError, ValidationError
 class SalesFilters:
     status: int | None = None
     staff_id: str | None = None
+    name: str | None = None
     start: datetime | None = None
     end: datetime | None = None
     page: int = 1
@@ -54,6 +55,7 @@ class SalesQueryService:
         return SalesFilters(
             status=self._parse_status(payload.get("status")),
             staff_id=str(payload.get("staff_id") or payload.get("staffId") or "").strip() or None,
+            name=str(payload.get("name") or payload.get("keyword") or "").strip() or None,
             start=self._parse_datetime(payload.get("start"), field_name="start", is_end=False),
             end=self._parse_datetime(payload.get("end"), field_name="end", is_end=True),
             page=self._parse_positive_int(payload.get("page"), default=1),
@@ -71,6 +73,7 @@ class SalesQueryService:
         orders, total = self.orders.list_filtered(
             status=filters.status,
             staff_id=filters.staff_id,
+            name=filters.name,
             start=filters.start,
             end=filters.end,
             page=filters.page,
@@ -82,6 +85,7 @@ class SalesQueryService:
             orders, total = self.orders.list_filtered(
                 status=filters.status,
                 staff_id=filters.staff_id,
+                name=filters.name,
                 start=filters.start,
                 end=filters.end,
                 page=filters.page,

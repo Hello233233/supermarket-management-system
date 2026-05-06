@@ -39,6 +39,7 @@ class InventoryReportFilters:
     supplier_id: str | None = None
     batch_id: str | None = None
     expiring_before: date | None = None
+    state: str = "all"
     page: int = 1
     page_size: int = 20
 
@@ -147,6 +148,7 @@ class ReportService:
                 "expiringBefore": filters.expiring_before.isoformat()
                 if filters.expiring_before
                 else None,
+                "state": filters.state,
                 "page": filters.page,
                 "pageSize": filters.page_size,
             },
@@ -212,6 +214,9 @@ class ReportService:
             expiring_before,
             field_label="到期日期",
         )
+        state = str(payload.get("state") or "all").strip().lower() or "all"
+        if state not in {"all", "sellable", "unsellable"}:
+            raise ValidationError("库存状态只能是全部、可售或不可售。")
         return InventoryReportFilters(
             product_id=str(payload.get("product_id") or payload.get("productId") or "").strip()
             or None,
@@ -219,6 +224,7 @@ class ReportService:
             or None,
             batch_id=str(payload.get("batch_id") or payload.get("batchId") or "").strip() or None,
             expiring_before=parsed_expiring_before,
+            state=state,
             page=self._parse_positive_int(payload.get("page"), default=1),
         )
 
@@ -262,6 +268,12 @@ class ReportService:
             return False
         if filters.expiring_before and batch.expiry_date > filters.expiring_before:
             return False
+        if filters.state != "all":
+            is_sellable = ReportService._is_batch_sellable(batch)
+            if filters.state == "sellable" and not is_sellable:
+                return False
+            if filters.state == "unsellable" and is_sellable:
+                return False
         return True
 
     @staticmethod
@@ -297,9 +309,7 @@ class ReportService:
 
     @staticmethod
     def _serialize_batch(batch: ProductBatch) -> dict[str, object]:
-        sellable_state = (
-            "不可售" if batch.expiry_date < date.today() or batch.shelf_stock <= 0 else "可售"
-        )
+        sellable_state = "可售" if ReportService._is_batch_sellable(batch) else "不可售"
         return {
             "batchId": batch.batch_id,
             "productId": batch.product_id,
@@ -314,6 +324,10 @@ class ReportService:
             "shelfLocation": batch.shelf_location,
             "sellableState": sellable_state,
         }
+
+    @staticmethod
+    def _is_batch_sellable(batch: ProductBatch) -> bool:
+        return batch.expiry_date >= date.today() and batch.shelf_stock > 0
 
     @staticmethod
     def _parse_datetime(raw_value: object, *, field_name: str, is_end: bool) -> datetime | None:

@@ -4,12 +4,14 @@ import json
 from datetime import datetime, timedelta
 from decimal import Decimal
 from io import BytesIO
+from pathlib import Path
 
 from openpyxl import load_workbook
 
 from app.models import OrderDetail, SystemLog
 from app.models.enums import StaffRole
 from app.models.promotion import PromotionStrategy
+from app.services.help_service import HelpService
 from app.utils.errors import DatabaseOperationError
 from tests.conftest import seed_batch, seed_order, seed_product_graph, seed_promotion, seed_staff
 
@@ -40,6 +42,7 @@ def test_inventory_report_page_exposes_filters_pagination_and_export(client, db_
             "product_id": "PRD1",
             "supplier_id": "SUP1",
             "expiring_before": "2099/01/01",
+            "state": "sellable",
             "page": "2",
         },
     )
@@ -51,6 +54,8 @@ def test_inventory_report_page_exposes_filters_pagination_and_export(client, db_
     assert 'id="batch_id" name="batch_id"' in html
     assert 'id="expiring_before"' in html
     assert 'name="expiring_before"' in html
+    assert 'id="state" name="state"' in html
+    assert 'value="sellable" selected' in html
     assert "data-date-field" in html
     assert 'data-date-input' in html
     assert "PRD1 - Milk" in html
@@ -64,6 +69,7 @@ def test_inventory_report_page_exposes_filters_pagination_and_export(client, db_
     assert "product_id=PRD1" in html
     assert "supplier_id=SUP1" in html
     assert "expiring_before=2099-01-01" in html
+    assert "state=sellable" in html
 
     json_response = client.get(
         "/reports/inventory",
@@ -71,6 +77,7 @@ def test_inventory_report_page_exposes_filters_pagination_and_export(client, db_
             "product_id": "PRD1",
             "supplier_id": "SUP1",
             "expiring_before": "2099/01/01",
+            "state": "sellable",
             "page": "2",
         },
         headers={"Accept": "application/json"},
@@ -78,6 +85,7 @@ def test_inventory_report_page_exposes_filters_pagination_and_export(client, db_
     json_payload = json_response.get_json()
     assert json_response.status_code == 200
     assert json_payload["filters"]["page"] == 2
+    assert json_payload["filters"]["state"] == "sellable"
     assert json_payload["total"] == 22
     assert json_payload["totalPages"] == 2
     assert json_payload["hasPrevious"] is True
@@ -91,6 +99,7 @@ def test_inventory_report_page_exposes_filters_pagination_and_export(client, db_
             "product_id": "PRD1",
             "supplier_id": "SUP1",
             "expiring_before": "2099-01-01",
+            "state": "sellable",
         },
     )
     assert export_response.status_code == 200
@@ -109,6 +118,7 @@ def test_inventory_report_page_exposes_filters_pagination_and_export(client, db_
             "product_id": "PRD1",
             "supplier_id": "SUP1",
             "expiring_before": "2099-01-01",
+            "state": "sellable",
         },
     )
     warehouse_html = warehouse_page.get_data(as_text=True)
@@ -117,6 +127,81 @@ def test_inventory_report_page_exposes_filters_pagination_and_export(client, db_
     assert "B-PAGE-01" in warehouse_html
     assert "导出 Excel" not in warehouse_html
     assert "/reports/export" not in warehouse_html
+
+
+def test_inventory_state_filter_matches_page_json_and_excel(client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_product_graph(db_session)
+    seed_batch(
+        db_session,
+        batch_id="B-EXPIRED",
+        warehouse_stock="1.000",
+        shelf_stock="2.000",
+        expiry_offset_days=-1,
+        shelf_location="R-01-01",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-SELLABLE",
+        warehouse_stock="1.000",
+        shelf_stock="2.000",
+        expiry_offset_days=30,
+        shelf_location="R-01-02",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-ZERO",
+        warehouse_stock="1.000",
+        shelf_stock="0.000",
+        expiry_offset_days=30,
+        shelf_location="R-01-03",
+    )
+
+    _login(client, account="finance")
+
+    page = client.get("/reports/inventory", query_string={"state": "unsellable"})
+    html = page.get_data(as_text=True)
+    assert page.status_code == 200
+    assert 'value="unsellable" selected' in html
+    assert "B-EXPIRED" in html
+    assert "B-ZERO" in html
+    assert "B-SELLABLE" not in html
+    assert "state=unsellable" in html
+
+    json_response = client.get(
+        "/reports/inventory",
+        query_string={"state": "unsellable"},
+        headers={"Accept": "application/json"},
+    )
+    json_payload = json_response.get_json()
+    assert json_response.status_code == 200
+    assert json_payload["filters"]["state"] == "unsellable"
+    assert [batch["batchId"] for batch in json_payload["batches"]] == [
+        "B-EXPIRED",
+        "B-ZERO",
+    ]
+    assert {batch["sellableState"] for batch in json_payload["batches"]} == {"不可售"}
+
+    export_response = client.get(
+        "/reports/export",
+        query_string={"report": "inventory", "state": "unsellable"},
+    )
+    assert export_response.status_code == 200
+    workbook = load_workbook(BytesIO(export_response.data), data_only=True)
+    rows = list(workbook["明细"].iter_rows(values_only=True))
+    assert rows[0] == ("批次号", "商品", "供应商", "仓库库存", "货架库存", "到期日期", "状态")
+    assert [row[0] for row in rows[1:]] == ["B-EXPIRED", "B-ZERO"]
+    assert {row[6] for row in rows[1:]} == {"不可售"}
+
+    sellable_response = client.get(
+        "/reports/inventory",
+        query_string={"state": "sellable"},
+        headers={"Accept": "application/json"},
+    )
+    sellable_payload = sellable_response.get_json()
+    assert sellable_response.status_code == 200
+    assert [batch["batchId"] for batch in sellable_payload["batches"]] == ["B-SELLABLE"]
+    assert sellable_payload["batches"][0]["sellableState"] == "可售"
 
 
 def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir(
@@ -263,8 +348,10 @@ def test_system_log_page_filters_and_export_contract(client, db_session) -> None
     html = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert 'id="start" name="start"' in html
-    assert 'id="end" name="end"' in html
+    assert 'id="start"' in html
+    assert 'name="start"' in html
+    assert 'id="end"' in html
+    assert 'name="end"' in html
     assert 'data-date-field' in html
     assert 'data-date-input' in html
     assert 'id="staff_id" name="staff_id"' in html
@@ -342,6 +429,7 @@ def test_database_maintenance_page_is_admin_only_and_logs_page_has_no_forms(
     maintenance_html = maintenance_page.get_data(as_text=True)
     assert maintenance_page.status_code == 200
     assert "数据库维护" in maintenance_html
+    assert "查看系统日志" not in maintenance_html
     assert 'data-backup-form' in maintenance_html
     assert 'id="backup_reason"' in maintenance_html
     assert 'name="reason"' in maintenance_html
@@ -681,15 +769,21 @@ def test_promotion_page_edit_entry_options_and_form_error_feedback(client, db_se
     page = client.get("/promotions")
     html = page.get_data(as_text=True)
     assert page.status_code == 200
-    assert 'href="/promotions/PROMO-EDIT/edit"' in html
-    assert 'id="discount_type" name="discount_type"' in html
-    assert 'id="status" name="status"' in html
-    assert 'id="member_level_req" name="member_level_req"' in html
-    assert 'id="product_id" name="product_id"' in html
-    assert 'value="gold"' in html
-    assert "高级会员" in html
-    assert 'value="PRD1"' in html
-    assert "PRD1 - Milk" in html
+    assert 'data-help-module="promotions.list"' in html
+    assert 'href="/promotions/new"' in html
+    assert 'id="promotion-search" name="q"' in html
+    assert 'href="/promotions/PROMO-EDIT"' in html
+    assert 'href="/promotions/PROMO-EDIT/edit"' not in html
+    assert 'id="discount_type" name="discount_type"' not in html
+
+    detail_page = client.get("/promotions/PROMO-EDIT")
+    detail_html = detail_page.get_data(as_text=True)
+    assert detail_page.status_code == 200
+    assert 'data-help-module="promotions.detail"' in detail_html
+    assert 'href="/promotions/PROMO-EDIT/edit"' in detail_html
+    assert "Editable Milk Discount" in detail_html
+    assert "gold" in detail_html
+    assert "PRD1" in detail_html
 
     edit_page = client.get("/promotions/PROMO-EDIT/edit")
     edit_html = edit_page.get_data(as_text=True)
@@ -740,7 +834,21 @@ def test_promotion_page_edit_entry_options_and_form_error_feedback(client, db_se
     assert invalid_create.status_code == 404
     assert "未找到商品 PRD-NOPE。" in invalid_create_html
     assert 'value="PROMO-BAD"' in invalid_create_html
+    assert 'value="PRD-NOPE" selected' in invalid_create_html
     assert db_session.get(PromotionStrategy, "PROMO-BAD") is None
+
+
+def test_promotion_split_pages_resolve_help_modules_and_seed_contains_detail() -> None:
+    assert HelpService.resolve_module_name("promotions.list_promotions") == "promotions.list"
+    assert HelpService.resolve_module_name("promotions.new_promotion") == "promotions.form"
+    assert HelpService.resolve_module_name("promotions.promotion_detail") == "promotions.detail"
+    assert HelpService.resolve_module_name("promotions.edit_promotion") == "promotions.form"
+
+    seed_sql = Path("sql/004_helpdoc_seed.sql").read_text(encoding="utf-8")
+    assert "MERGE dbo.HelpDoc WITH (HOLDLOCK)" in seed_sql
+    assert "N'promotions.list'" in seed_sql
+    assert "N'promotions.detail'" in seed_sql
+    assert "N'promotions.form'" in seed_sql
 
 
 def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_session) -> None:
@@ -763,6 +871,8 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
     page = client.get("/promotions")
     assert page.status_code == 200
 
+    active_start = (datetime.today() - timedelta(days=1)).strftime("%Y-%m-%dT09:00:00")
+    active_end = (datetime.today() + timedelta(days=7)).strftime("%Y-%m-%dT21:00:00")
     create_response = client.post(
         "/promotions",
         json={
@@ -771,8 +881,8 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
             "discount_type": "discount",
             "discount_value": "0.15",
             "product_id": "PRD1",
-            "start_time": "2026-04-01T09:00:00",
-            "end_time": "2026-04-30T21:00:00",
+            "start_time": active_start,
+            "end_time": active_end,
             "status": 1,
         },
     )

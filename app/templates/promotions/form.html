@@ -1,10 +1,24 @@
-<div class="card shadow-sm">
+{% extends "base.html" %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/sales-list.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+  <div>
+    <h1 class="h3 mb-1">{{ form_title or "新增促销策略" }}</h1>
+    <p class="text-muted mb-0">维护策略的优惠类型、适用范围、生效时间和状态。</p>
+  </div>
+</div>
+
+<div class="card shadow-sm border-0">
   <div class="card-body">
-    <h2 class="h5 mb-3">{{ form_title or "新增促销策略" }}</h2>
     {% if form_error %}
     <div class="alert alert-danger" role="alert" data-promotion-form-error>{{ form_error }}</div>
     {% endif %}
     {% set values = form_values|default({}, true) %}
+    {% set product_ids = products|map(attribute='product_id')|list %}
     {% set strategy_id_value = values.get('strategy_id', strategy.strategy_id if strategy else '') %}
     {% set strategy_name_value = values.get('strategy_name', strategy.strategy_name if strategy else '') %}
     {% set discount_type_value = values.get('discount_type', strategy.discount_type if strategy else 'discount') %}
@@ -62,6 +76,9 @@
         <label class="form-label" for="product_id">商品范围</label>
         <select class="form-select" id="product_id" name="product_id">
           <option value="" {% if not product_id_value %}selected{% endif %}>所有符合条件的商品</option>
+          {% if product_id_value and product_id_value not in product_ids %}
+          <option value="{{ product_id_value }}" selected>{{ product_id_value }}（未找到）</option>
+          {% endif %}
           {% for product in products %}
           <option value="{{ product.product_id }}" {% if product_id_value == product.product_id %}selected{% endif %}>
             {{ product.product_id }} - {{ product.product_name }}
@@ -145,8 +162,20 @@
         <textarea class="form-control" id="remarks" name="remarks" rows="2">{{ remarks_value }}</textarea>
       </div>
       <div class="col-12">
-        <button type="submit" class="btn btn-primary">{{ submit_label or "保存策略" }}</button>
+        <div class="d-flex justify-content-between align-items-center mt-4">
+          {% if back_url %}
+          <a class="btn btn-outline-secondary" href="{{ back_url }}">返回</a>
+          {% else %}
+          <span></span>
+          {% endif %}
+          <button type="submit" class="btn btn-primary">{{ submit_label or "保存策略" }}</button>
+        </div>
       </div>
     </form>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
+{% endblock %}

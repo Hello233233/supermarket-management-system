@@ -46,41 +46,60 @@ def _serialize_strategy(item) -> dict[str, object]:
     }
 
 
-def _render_promotions_page(
-    session,
-    *,
-    form_strategy=None,
-    form_values: dict[str, object] | None = None,
-    form_error: str | None = None,
-    status_code: int = 200,
-):
-    strategies = PromotionAdminService(session).list_strategies()
-    products = ProductRepository(session).list_all()
-    if form_strategy is None:
-        form_title = "新增促销策略"
-        submit_label = "创建策略"
-        form_action = url_for("promotions.create_promotion")
-    else:
-        form_title = f"编辑促销策略 {form_strategy.strategy_id}"
-        submit_label = "保存修改"
-        form_action = url_for(
-            "promotions.update_promotion",
-            strategy_id=form_strategy.strategy_id,
-        )
+def _search_query() -> str:
+    return str(request.args.get("q") or "").strip()
 
+
+def _render_promotions_list(session, *, status_code: int = 200):
+    query = _search_query()
+    strategies = PromotionAdminService(session).list_strategies(query)
     return (
         render_template(
             "promotions/list.html",
             page_title="促销策略",
             strategies=strategies,
+            query=query,
+        ),
+        status_code,
+    )
+
+
+def _render_promotion_form(
+    session,
+    *,
+    strategy=None,
+    form_values: dict[str, object] | None = None,
+    form_error: str | None = None,
+    status_code: int = 200,
+):
+    products = ProductRepository(session).list_all()
+    if strategy is None:
+        form_title = "新增促销策略"
+        submit_label = "创建策略"
+        form_action = url_for("promotions.create_promotion")
+        back_url = url_for("promotions.list_promotions")
+    else:
+        form_title = f"编辑促销策略 {strategy.strategy_id}"
+        submit_label = "保存修改"
+        form_action = url_for(
+            "promotions.update_promotion",
+            strategy_id=strategy.strategy_id,
+        )
+        back_url = url_for("promotions.promotion_detail", strategy_id=strategy.strategy_id)
+
+    return (
+        render_template(
+            "promotions/form.html",
+            page_title=form_title,
             products=products,
             member_level_rules=MemberLevelService.rules(),
-            form_strategy=form_strategy,
+            strategy=strategy,
             form_values=form_values or {},
             form_error=form_error,
             form_title=form_title,
             submit_label=submit_label,
             form_action=form_action,
+            back_url=back_url,
         ),
         status_code,
     )
@@ -90,10 +109,38 @@ def _render_promotions_page(
 @roles_required(StaffRole.ADMIN, StaffRole.FINANCE)
 def list_promotions():
     session = get_session()
-    strategies = PromotionAdminService(session).list_strategies()
+    query = _search_query()
+    strategies = PromotionAdminService(session).list_strategies(query)
     if _wants_json():
-        return jsonify({"strategies": [_serialize_strategy(item) for item in strategies]})
-    return _render_promotions_page(session)
+        return jsonify(
+            {
+                "query": query,
+                "strategies": [_serialize_strategy(item) for item in strategies],
+            }
+        )
+    return _render_promotions_list(session)
+
+
+@promotions_bp.get("/new")
+@roles_required(StaffRole.ADMIN, StaffRole.FINANCE)
+def new_promotion():
+    return _render_promotion_form(get_session())
+
+
+@promotions_bp.get("/<strategy_id>")
+@roles_required(StaffRole.ADMIN, StaffRole.FINANCE)
+def promotion_detail(strategy_id: str):
+    session = get_session()
+    strategy = PromotionRepository(session).get_by_id(strategy_id)
+    if strategy is None:
+        raise NotFoundError(f"未找到促销策略 {strategy_id}。")
+    if _wants_json():
+        return jsonify(_serialize_strategy(strategy))
+    return render_template(
+        "promotions/detail.html",
+        page_title=f"促销策略 {strategy.strategy_id}",
+        strategy=strategy,
+    )
 
 
 @promotions_bp.get("/<strategy_id>/edit")
@@ -103,7 +150,7 @@ def edit_promotion(strategy_id: str):
     strategy = PromotionRepository(session).get_by_id(strategy_id)
     if strategy is None:
         raise NotFoundError(f"未找到促销策略 {strategy_id}。")
-    return _render_promotions_page(session, form_strategy=strategy)
+    return _render_promotion_form(session, strategy=strategy)
 
 
 @promotions_bp.post("")
@@ -119,7 +166,7 @@ def create_promotion():
     except AppError as error:
         if _wants_json():
             raise
-        return _render_promotions_page(
+        return _render_promotion_form(
             session,
             form_values=payload,
             form_error=error.message,
@@ -128,7 +175,7 @@ def create_promotion():
     if _wants_json():
         return jsonify({"strategyId": strategy.strategy_id, "status": "created"}), 201
     flash(f"已创建促销策略 {strategy.strategy_id}。", "success")
-    return redirect(url_for("promotions.list_promotions"))
+    return redirect(url_for("promotions.promotion_detail", strategy_id=strategy.strategy_id))
 
 
 @promotions_bp.route("/<strategy_id>", methods=["PATCH", "POST"])
@@ -148,9 +195,9 @@ def update_promotion(strategy_id: str):
         strategy = PromotionRepository(session).get_by_id(strategy_id)
         if strategy is None:
             raise
-        return _render_promotions_page(
+        return _render_promotion_form(
             session,
-            form_strategy=strategy,
+            strategy=strategy,
             form_values={"strategy_id": strategy_id, **payload},
             form_error=error.message,
             status_code=int(error.status_code),
@@ -158,7 +205,7 @@ def update_promotion(strategy_id: str):
     if _wants_json() or request.method == "PATCH":
         return jsonify({"strategyId": strategy.strategy_id, "status": "updated"})
     flash(f"已更新促销策略 {strategy.strategy_id}。", "success")
-    return redirect(url_for("promotions.list_promotions"))
+    return redirect(url_for("promotions.promotion_detail", strategy_id=strategy.strategy_id))
 
 
 @promotions_bp.get("/active")

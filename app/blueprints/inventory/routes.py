@@ -72,10 +72,15 @@ def scrap_inventory():
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def shelf_page():
     products = ProductService(get_session()).list_all_products()
+    workbench = ShelfService(get_session()).workbench(request.args)
     return render_template(
         "inventory/shelf.html",
         page_title="货架管理",
         products=products,
+        batches=workbench["batches"],
+        selected_batch=workbench["selectedBatch"],
+        filters=workbench["filters"],
+        state_options=workbench["stateOptions"],
         shelf_areas=SHELF_AREAS,
         shelf_numbers=SHELF_NUMBERS,
         shelf_levels=SHELF_LEVELS,

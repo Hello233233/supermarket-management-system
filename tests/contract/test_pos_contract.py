@@ -1,12 +1,61 @@
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 from app.models.enums import PromotionType, StaffRole
 from tests.conftest import seed_batch, seed_member, seed_product_graph, seed_promotion, seed_staff
+
+POS_SCRIPT = Path("app/static/js/pos.js")
 
 
 def _login(client, *, account: str, password: str = "password123") -> None:
     response = client.post("/login", json={"account": account, "password": password})
     assert response.status_code == 200
+
+
+def test_pos_page_exposes_quantity_stepper_and_tab_scoped_draft_contract(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="C001", account="cashier", role=StaffRole.CASHIER.value)
+
+    _login(client, account="cashier")
+
+    page = client.get("/pos")
+    assert page.status_code == 200
+    assert "/static/js/pos.js" in page.get_data(as_text=True)
+
+    script = POS_SCRIPT.read_text(encoding="utf-8")
+    assert 'data-role="quantity-decrement"' in script
+    assert 'data-role="quantity-increment"' in script
+    assert 'data-role="quantity"' in script
+    assert 'type="number"' in script
+    assert "sessionStorage" in script
+    assert "saveDraftCart" in script
+    assert "restoreDraftCart" in script
+    assert "clearDraftCart" in script
+    assert "function escapeHtml" in script
+    assert "escapeHtml(item.productName)" in script
+    assert "escapeHtml(resolved.productName)" in script
+
+    save_match = re.search(r"function saveDraftCart\(\) \{(?P<body>.*?)\n  \}", script, re.S)
+    assert save_match is not None
+    save_body = save_match.group("body")
+    assert "batchId" in save_body
+    assert "quantity" in save_body
+    assert "member" not in save_body.lower()
+
+    restore_match = re.search(
+        r"async function restoreDraftCart\(\) \{(?P<body>.*?)\n  \}",
+        script,
+        re.S,
+    )
+    assert restore_match is not None
+    restore_body = restore_match.group("body")
+    assert "fetchBatch" in restore_body
+    assert "Number.isInteger" in restore_body
+    assert "shelfStock" in restore_body
 
 
 def test_pos_endpoints_enforce_roles_and_return_contract_shapes(client, db_session) -> None:

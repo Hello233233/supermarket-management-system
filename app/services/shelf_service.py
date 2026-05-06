@@ -3,17 +3,73 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date
 
 from sqlalchemy.orm import Session
 
-from app.services.stock_service import StockService
+from app.repositories.product_batch_repository import ProductBatchRepository
+from app.services.stock_service import SHELF_AREAS, SHELF_LEVELS, SHELF_NUMBERS, StockService
 from app.services.unit_of_work import UnitOfWork
-from app.utils.errors import ValidationError
+from app.utils.errors import NotFoundError, ValidationError
+
+SHELF_STATE_OPTIONS = (
+    {"value": "all", "label": "全部状态"},
+    {"value": "sellable", "label": "可售"},
+    {"value": "unsellable", "label": "不可售"},
+)
+
+
+@dataclass(slots=True)
+class ShelfWorkbenchFilters:
+    batch_id: str = ""
+    product_id: str = ""
+    shelf_area: str = ""
+    shelf_number: str = ""
+    shelf_level: str = ""
+    shelf_location: str = ""
+    state: str = "all"
+    selected_batch_id: str = ""
 
 
 class ShelfService:
     def __init__(self, session: Session) -> None:
         self.session = session
+        self.batches = ProductBatchRepository(session)
+
+    def workbench(self, payload: Mapping[str, object]) -> dict[str, object]:
+        filters = self._parse_workbench_filters(payload)
+        batches = self.batches.list_for_shelf_workbench(
+            batch_id=filters.batch_id or None,
+            product_id=filters.product_id or None,
+            shelf_location=filters.shelf_location or None,
+            shelf_area=filters.shelf_area or None,
+            shelf_number=filters.shelf_number or None,
+            shelf_level=filters.shelf_level or None,
+            state=filters.state,
+        )
+        selected_batch = None
+        if filters.selected_batch_id:
+            batch = self.batches.get_by_id(filters.selected_batch_id)
+            if batch is None:
+                raise NotFoundError(f"未找到批次 {filters.selected_batch_id}。")
+            selected_batch = self._serialize_workbench_batch(batch)
+
+        return {
+            "filters": {
+                "batchId": filters.batch_id,
+                "productId": filters.product_id,
+                "shelfArea": filters.shelf_area,
+                "shelfNumber": filters.shelf_number,
+                "shelfLevel": filters.shelf_level,
+                "shelfLocation": filters.shelf_location,
+                "state": filters.state,
+                "selectedBatchId": filters.selected_batch_id,
+            },
+            "stateOptions": SHELF_STATE_OPTIONS,
+            "batches": [self._serialize_workbench_batch(batch) for batch in batches],
+            "selectedBatch": selected_batch,
+        }
 
     def putaway(self, payload: Mapping[str, object], *, actor_id: str) -> dict[str, str]:
         batch_id = str(payload.get("batch_id", "")).strip()
@@ -90,3 +146,62 @@ class ShelfService:
                 "shelfStock": f"{batch.shelf_stock:.3f}",
                 "targetStatus": target_status,
             }
+
+    def _parse_workbench_filters(self, payload: Mapping[str, object]) -> ShelfWorkbenchFilters:
+        state = str(payload.get("state") or "all").strip().lower()
+        allowed_states = {option["value"] for option in SHELF_STATE_OPTIONS}
+        if state not in allowed_states:
+            raise ValidationError("货架状态筛选不正确。")
+
+        shelf_area = str(payload.get("shelf_area") or "").strip().upper()
+        shelf_number = str(payload.get("shelf_number") or "").strip()
+        shelf_level = str(payload.get("shelf_level") or "").strip()
+        shelf_location = ""
+        if shelf_area:
+            if shelf_area not in SHELF_AREAS:
+                raise ValidationError("货架位置不在允许范围内。")
+        if shelf_number:
+            shelf_number = shelf_number.zfill(2)
+            if shelf_number not in SHELF_NUMBERS:
+                raise ValidationError("货架位置不在允许范围内。")
+        if shelf_level:
+            shelf_level = shelf_level.zfill(2)
+            if shelf_level not in SHELF_LEVELS:
+                raise ValidationError("货架位置不在允许范围内。")
+        if shelf_area and shelf_number and shelf_level:
+            shelf_location = StockService.normalize_shelf_location(
+                {
+                    "shelf_area": shelf_area,
+                    "shelf_number": shelf_number,
+                    "shelf_level": shelf_level,
+                }
+            )
+            shelf_area, shelf_number, shelf_level = shelf_location.split("-")
+
+        return ShelfWorkbenchFilters(
+            batch_id=str(payload.get("batch_id") or "").strip(),
+            product_id=str(payload.get("product_id") or "").strip(),
+            shelf_area=shelf_area,
+            shelf_number=shelf_number,
+            shelf_level=shelf_level,
+            shelf_location=shelf_location,
+            state=state,
+            selected_batch_id=str(payload.get("selected_batch_id") or "").strip(),
+        )
+
+    @staticmethod
+    def _serialize_workbench_batch(batch) -> dict[str, object]:
+        sellable = StockService.is_batch_sellable(batch, on_date=date.today())
+        return {
+            "batchId": batch.batch_id,
+            "productId": batch.product_id,
+            "productName": batch.product.product_name if batch.product else "",
+            "warehouseStock": f"{batch.warehouse_stock:.3f}",
+            "shelfStock": f"{batch.shelf_stock:.3f}",
+            "shelfLocation": batch.shelf_location or "",
+            "currentLocation": batch.shelf_location or "未上架",
+            "expiryDate": batch.expiry_date.isoformat(),
+            "sellable": sellable,
+            "state": "sellable" if sellable else "unsellable",
+            "stateLabel": "可售" if sellable else "不可售",
+        }
