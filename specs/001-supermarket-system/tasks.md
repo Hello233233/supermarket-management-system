@@ -647,7 +647,7 @@ T045 Role-sensitive help delivery
   输入依赖: `T045`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
   输出产物: 全部已登录可访问页面的 `moduleName` 与 `HelpDoc.ModuleFileName` 覆盖清单，并按 endpoint、template、角色、页面标题记录页面来源
   前端支持: 清单必须按真实前端页面列出，而不是只列模块名；每项至少包含 endpoint、template、可访问角色、页面标题、`moduleName`、是否在导航或工作台可达。
-  验收标准: 覆盖 dashboard、staff/list/form、suppliers/list/form、products/list/form、members/list/form、pos/index/checkout_result、sales/list/detail、inventory/inbound/scrap/shelf、reports/alerts/traceability_lookup/traceability/sales/inventory、promotions/list/form、system/logs 等全部已登录页面；不允许只覆盖 `dashboard`、`promotions`、`reports`、`system` 等示例页面；登录页可排除但必须说明边界。
+  验收标准: 覆盖 dashboard、staff/list/form、suppliers/list/form、products/list/form、members/list/form、pos/index/checkout_result、sales/list/detail、inventory/inbound/scrap/shelf/shelf_edit、reports/alerts/traceability_lookup/traceability/sales/inventory、promotions/list/form、system/logs 等全部已登录页面；不允许只覆盖 `dashboard`、`promotions`、`reports`、`system` 等示例页面；登录页可排除但必须说明边界。
   完成记录: 2026-04-23 已在 `specs/001-supermarket-system/spec.md` 的 `HelpDoc Full-Page Coverage Inventory` 小节和本任务下方固化逐页覆盖清单；登录页为未登录公共页，JSON API、导出下载接口、写接口和错误页不作为独立在线帮助页面验收对象。
 
   | Endpoint / Path | Template | Roles | Page Title | moduleName / ModuleFileName | Navigation / Workbench Reachability |
@@ -668,6 +668,7 @@ T045 Role-sensitive help delivery
   | `GET /inventory/inbound` (`inventory.inbound_page`) | `inventory/inbound.html` | 管理员、仓库员 | 入库登记 | `inventory.inbound` | 库存作业导航与工作台“入库登记”入口可达。 |
   | `GET /inventory/scrap` (`inventory.scrap_page`) | `inventory/scrap.html` | 管理员、仓库员 | 库存报废 | `inventory.scrap` | 库存作业导航与工作台“库存报废”入口可达。 |
   | `GET /shelf` (`inventory.shelf_page`) | `inventory/shelf.html` | 管理员、仓库员 | 货架管理 | `inventory.shelf` | 库存作业导航与工作台“货架管理”入口可达。 |
+  | `GET /shelf/{batchId}/edit` (`inventory.edit_shelf_batch`) | `inventory/shelf_edit.html` | 管理员、仓库员 | 批次货架作业 | `inventory.shelf.edit` | 从货架管理列表“选择批次”入口可达。 |
   | `GET /alerts` (`reports.alerts`) | `reports/alerts.html` | 管理员、仓库员 | 库存预警 | `reports.alerts` | 库存作业导航与工作台“库存预警”入口可达。 |
   | `GET /traceability` (`reports.traceability_lookup`) | `reports/traceability_lookup.html` | 管理员、仓库员、财务 | 批次追溯查询 | `reports.traceability_lookup` | 库存作业导航与工作台“批次追溯”入口可达。 |
   | `GET /traceability/{batchId}` (`reports.traceability`) | `reports/traceability.html` | 管理员、仓库员、财务 | 批次追溯 | `reports.traceability` | 从批次追溯查询表单和库存预警批次链接可达。 |
@@ -685,7 +686,7 @@ T045 Role-sensitive help delivery
   输出产物: 可直接复制到 SSMS 执行的 HelpDoc 初始化脚本，并覆盖 T070 清单中每个前端页面的 `moduleName`
   前端支持: SQL seed 中的 `HelpDoc.ModuleFileName` 必须逐项匹配 T070 清单的 `moduleName`，因为全局帮助按钮会按该 key 请求 `/api/help/{moduleName}`；不得只 seed 少量示例模块。
   验收标准: 脚本向 `HelpDoc(ModuleFileName, HelpTitle, HelpContent)` 写入 T070 清单中的全部页面帮助内容；重复执行不产生重复数据；帮助内容来自 SQL Server，而不是仅依赖代码默认文案；任一已登录页面的 `moduleName` 都能在 SQL seed 中找到对应记录。
-  完成记录: 2026-04-23 已新增 `sql/004_helpdoc_seed.sql`，使用 T070 清单中的全部 24 个 `moduleName` 执行幂等 upsert，重复执行只更新标题和正文，不产生重复 `HelpDoc` 数据。
+  完成记录: 2026-04-23 已新增 `sql/004_helpdoc_seed.sql`，使用 T070 清单中的全部 `moduleName` 执行幂等 upsert，重复执行只更新标题和正文，不产生重复 `HelpDoc` 数据；后续新增页面必须同步补充 seed。
 
 - [X] T072 [US4] Add global help button and modal in `app/templates/base.html`, `app/blueprints/help/routes.py`, `app/services/help_service.py`
   模块: `US4 / Global Help Entry`
@@ -944,13 +945,13 @@ T045 Role-sensitive help delivery
   输入依赖: `T024`, `T050`, `T091`
   确认依据: `/shelf` 当前顺序堆叠上架、转移、下架三个操作表单；页面没有批次库存列表、当前货位、可售/不可售状态或选中批次上下文；但尚未确认最终页面形态。
   输出产物: 明确货架页是否从纯操作页升级为“批次/货位作业台”，以及最小实现范围、筛选口径、批次上下文、动作入口和验收方式。
-  前端支持: 若升级为作业台，应优先展示批次号、商品、仓库库存、货架库存、当前货位、到期日期、可售状态，并从选中批次发起上架、转移、下架/暂存动作；不在本任务中做纯样式美化。
+  前端支持: 若升级为作业台，应优先展示批次号、商品、仓库库存、货架库存、当前货位、到期日期、可售状态，并从列表入口跳转到 `/shelf/{batchId}/edit` 后发起上架、转移、下架/暂存动作；不在本任务中做纯样式美化。
   验收标准: 规格和契约清楚说明 `/shelf` 的目标信息架构；后续实现任务不需要再次讨论页面是否重做，只需按该决策执行。
 
 - [X] T099 [US2] Implement the approved shelf workbench redesign in `app/blueprints/inventory/routes.py`, `app/services/shelf_service.py`, `app/services/stock_service.py`, `app/repositories/product_batch_repository.py`, `app/templates/inventory/shelf.html`, `tests/contract/test_inventory_contract.py`, `tests/integration/test_inventory_flow.py`
   模块: `US2 / Shelf Workbench Implementation`
   输入依赖: `T098`
   确认依据: 需以 `T098` 的最终页面边界为准。
-  输出产物: 货架页批次/货位上下文列表、筛选参数、选中批次动作入口、上架/转移/下架表单与当前库存状态联动。
-  前端支持: 用户不应在没有批次上下文的情况下盲目手输三个独立表单；页面应支持先查找或选择批次，再执行上架、转移、下架或暂存不可售；仍保留服务端作为最终校验来源。
-  验收标准: 页面能按批次、商品、货位和状态筛选；选中批次后展示仓库库存、货架库存、当前货位和可售状态；上架、转移、下架/暂存动作仍满足整数数量、货位组件和原因必填规则；测试覆盖列表筛选、上下文展示和三类动作。
+  输出产物: `/shelf` 批次/货位列表、筛选参数和批次作业入口；`/shelf/{batchId}/edit` 批次上下文、上架/转移/下架表单和库存状态联动。
+  前端支持: 用户不应在没有批次上下文的情况下盲目手输三个独立表单；页面应支持先在 `/shelf` 查找批次，再通过入口进入 `/shelf/{batchId}/edit` 执行上架、转移、下架或暂存不可售；`/shelf` 不渲染动作表单，仍保留服务端作为最终校验来源。
+  验收标准: 页面能按批次、商品、货位和状态筛选；列表页提供 `/shelf/{batchId}/edit` 入口且不渲染动作表单；批次作业页展示仓库库存、货架库存、当前货位和可售状态；上架、转移、下架/暂存动作仍满足整数数量、货位组件和原因必填规则；测试覆盖列表筛选、入口跳转、上下文展示和三类动作。

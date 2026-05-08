@@ -42,6 +42,7 @@ def _get_with_rendered_context(app, client, path: str):
 def test_inventory_pages_pass_product_items_to_templates(app, client, db_session) -> None:
     seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
     seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B001")
 
     _login(client, account="warehouse")
 
@@ -61,6 +62,11 @@ def test_inventory_pages_pass_product_items_to_templates(app, client, db_session
     assert 'id="shelf_product_id"' in shelf_html
     assert 'id="shelf_state"' in shelf_html
     assert "选择批次" in shelf_html
+    assert 'href="/shelf/B001/edit' in shelf_html
+    assert "selected_batch_id" not in shelf_html
+    assert 'action="/shelf/putaway"' not in shelf_html
+    assert 'action="/shelf/transfer"' not in shelf_html
+    assert 'action="/shelf/remove"' not in shelf_html
     assert 'id="putaway_batch_id" name="batch_id"' not in shelf_html
 
     for contexts, template_name in (
@@ -511,7 +517,7 @@ def test_product_list_supports_search_and_pagination(client, db_session) -> None
     assert "第 2 / 2 页".encode() in html_page.data
 
 
-def test_shelf_workbench_filters_and_selected_batch_context(client, db_session) -> None:
+def test_shelf_workbench_filters_and_batch_edit_page(client, db_session) -> None:
     seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
     supplier, _product = seed_product_graph(db_session)
     second_product = Product(
@@ -583,7 +589,7 @@ def test_shelf_workbench_filters_and_selected_batch_context(client, db_session) 
             "shelf_number": "01",
             "shelf_level": "01",
             "state": "sellable",
-            "selected_batch_id": "B-SELLABLE",
+            "selected_batch_id": "B-WAREHOUSE",
         },
     )
     assert by_location_and_state.status_code == 200
@@ -594,12 +600,29 @@ def test_shelf_workbench_filters_and_selected_batch_context(client, db_session) 
     assert "3.000" in html
     assert "A-01-01" in html
     assert "可售" in html
-    assert 'name="batch_id" value="B-SELLABLE"' in html
-    assert 'action="/shelf/putaway"' in html
-    assert 'action="/shelf/transfer"' in html
-    assert 'action="/shelf/remove"' in html
-    assert 'id="putaway_quantity" name="quantity" type="number" min="1" step="1"' in html
-    assert '<option value="unavailable">暂存不可售</option>' in html
+    assert 'href="/shelf/B-SELLABLE/edit?' in html
+    assert "state=sellable" in html
+    assert "selected_batch_id" not in html
+    assert 'action="/shelf/putaway"' not in html
+    assert 'action="/shelf/transfer"' not in html
+    assert 'action="/shelf/remove"' not in html
+
+    edit_page = client.get("/shelf/B-SELLABLE/edit")
+    assert edit_page.status_code == 200
+    edit_html = edit_page.get_data(as_text=True)
+    assert "B-SELLABLE" in edit_html
+    assert "Milk" in edit_html
+    assert "5.000" in edit_html
+    assert "3.000" in edit_html
+    assert "A-01-01" in edit_html
+    assert "可售" in edit_html
+    assert 'href="/shelf"' in edit_html
+    assert 'name="batch_id" value="B-SELLABLE"' in edit_html
+    assert 'action="/shelf/putaway"' in edit_html
+    assert 'action="/shelf/transfer"' in edit_html
+    assert 'action="/shelf/remove"' in edit_html
+    assert 'id="putaway_quantity" name="quantity" type="number" min="1" step="1"' in edit_html
+    assert '<option value="unavailable">暂存不可售</option>' in edit_html
 
     unsellable = client.get("/shelf", query_string={"state": "unsellable"})
     assert unsellable.status_code == 200

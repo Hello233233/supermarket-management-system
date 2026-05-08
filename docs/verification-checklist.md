@@ -21,7 +21,7 @@
 | 场景 | 目标 | 自动化证据 | 人工证据 | 结果 | 备注 |
 | --- | --- | --- | --- | --- | --- |
 | 入库 | 仓库库存增加且写入日志 | `tests/contract/test_inventory_contract.py` | 入库记录号 |  |  |
-| 货架作业台 | 可按批次、商品、货位和可售状态筛选，并先选择批次再执行动作 | `tests/contract/test_inventory_contract.py` | 筛选条件、选中批次上下文截图 |  |  |
+| 货架作业台 | 可按批次、商品、货位和可售状态筛选，并从批次行进入专用作业页执行动作 | `tests/contract/test_inventory_contract.py` | `/shelf` 筛选结果截图、批次行“选择批次”入口截图、`/shelf/{batchId}/edit` 批次作业页截图 |  |  |
 | 上架 | `WarehouseStock` 减少、`ShelfStock` 增加 | `tests/integration/test_inventory_flow.py` | 批次号、货架位 |  |  |
 | 转移 | 货架位置可更新且保留日志 | `tests/integration/test_inventory_flow.py` | 转移前后位置 |  |  |
 | 报废/下架 | 不可售库存减少并可追溯 | `tests/integration/test_inventory_flow.py` | 报废原因 / 下架记录 |  |  |
@@ -97,6 +97,7 @@
 | 入库登记 | `inventory.inbound` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
 | 库存报废 | `inventory.scrap` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
 | 货架管理 | `inventory.shelf` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
+| 批次货架作业 | `inventory.shelf.edit` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
 | 库存预警 | `reports.alerts` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
 | 批次追溯查询 | `reports.traceability_lookup` | 管理员、仓库员、财务 |  |  |  |  |  |  |  |  |
 | 批次追溯详情 | `reports.traceability` | 管理员、仓库员、财务 |  |  |  |  |  |  |  |  |

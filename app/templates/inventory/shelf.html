@@ -85,7 +85,7 @@
     </thead>
     <tbody>
       {% for batch in batches %}
-      <tr class="{% if filters.selectedBatchId == batch.batchId %}table-primary{% endif %}">
+      <tr>
         <td>{{ batch.batchId }}</td>
         <td>{{ batch.productName }} <span class="text-muted small">({{ batch.productId }})</span></td>
         <td>{{ batch.warehouseStock }}</td>
@@ -98,16 +98,7 @@
           </span>
         </td>
         <td class="text-end">
-          <form class="d-inline" method="get" action="{{ url_for('inventory.shelf_page') }}">
-            <input type="hidden" name="batch_id" value="{{ filters.batchId }}">
-            <input type="hidden" name="product_id" value="{{ filters.productId }}">
-            <input type="hidden" name="shelf_area" value="{{ filters.shelfArea }}">
-            <input type="hidden" name="shelf_number" value="{{ filters.shelfNumber }}">
-            <input type="hidden" name="shelf_level" value="{{ filters.shelfLevel }}">
-            <input type="hidden" name="state" value="{{ filters.state }}">
-            <input type="hidden" name="selected_batch_id" value="{{ batch.batchId }}">
-            <button class="btn btn-sm btn-outline-primary" type="submit">选择批次</button>
-          </form>
+          <a class="btn btn-sm btn-outline-primary" href="{{ url_for('inventory.edit_shelf_batch', batch_id=batch.batchId) }}{% if return_query %}?{{ return_query }}{% endif %}">选择批次</a>
         </td>
       </tr>
       {% else %}
@@ -118,142 +109,4 @@
     </tbody>
   </table>
 </div>
-
-{% if selected_batch %}
-<div class="border rounded p-3 mb-4">
-  <div class="d-flex flex-column flex-lg-row justify-content-between gap-3 mb-3">
-    <div>
-      <h2 class="h5 mb-1">{{ selected_batch.batchId }}</h2>
-      <div class="text-muted">{{ selected_batch.productName }} ({{ selected_batch.productId }})</div>
-    </div>
-    <span class="align-self-start badge {% if selected_batch.sellable %}text-bg-success{% else %}text-bg-secondary{% endif %}">
-      {{ selected_batch.stateLabel }}
-    </span>
-  </div>
-  <div class="row g-3 mb-4">
-    <div class="col-md-3">
-      <div class="text-muted small">仓库库存</div>
-      <div class="fw-semibold">{{ selected_batch.warehouseStock }}</div>
-    </div>
-    <div class="col-md-3">
-      <div class="text-muted small">货架库存</div>
-      <div class="fw-semibold">{{ selected_batch.shelfStock }}</div>
-    </div>
-    <div class="col-md-3">
-      <div class="text-muted small">当前货位</div>
-      <div class="fw-semibold">{{ selected_batch.currentLocation }}</div>
-    </div>
-    <div class="col-md-3">
-      <div class="text-muted small">到期日</div>
-      <div class="fw-semibold">{{ selected_batch.expiryDate }}</div>
-    </div>
-  </div>
-
-  <div class="row g-3">
-    <div class="col-lg-4">
-      <form class="h-100 border rounded p-3" method="post" action="{{ url_for('inventory.putaway') }}">
-        <h3 class="h6 mb-3">上架</h3>
-        <input type="hidden" name="batch_id" value="{{ selected_batch.batchId }}">
-        <div class="mb-3">
-          <label class="form-label" for="putaway_quantity">数量</label>
-          <input id="putaway_quantity" name="quantity" type="number" min="1" step="1" class="form-control" required>
-        </div>
-        <div class="row g-2">
-          <div class="col-4">
-            <label class="form-label" for="putaway_shelf_area">区域</label>
-            <select class="form-select" id="putaway_shelf_area" name="shelf_area" required>
-              {% for area in shelf_areas %}<option value="{{ area }}">{{ area }}</option>{% endfor %}
-            </select>
-          </div>
-          <div class="col-4">
-            <label class="form-label" for="putaway_shelf_number">货架</label>
-            <select class="form-select" id="putaway_shelf_number" name="shelf_number" required>
-              {% for shelf in shelf_numbers %}<option value="{{ shelf }}">{{ shelf }}</option>{% endfor %}
-            </select>
-          </div>
-          <div class="col-4">
-            <label class="form-label" for="putaway_shelf_level">层位</label>
-            <select class="form-select" id="putaway_shelf_level" name="shelf_level" required>
-              {% for level in shelf_levels %}<option value="{{ level }}">{{ level }}</option>{% endfor %}
-            </select>
-          </div>
-        </div>
-        <button class="btn btn-primary mt-3 w-100" type="submit">确认上架</button>
-      </form>
-    </div>
-
-    <div class="col-lg-4">
-      <form class="h-100 border rounded p-3" method="post" action="{{ url_for('inventory.transfer') }}">
-        <h3 class="h6 mb-3">货架转移</h3>
-        <input type="hidden" name="batch_id" value="{{ selected_batch.batchId }}">
-        <div class="row g-2">
-          <div class="col-4">
-            <label class="form-label" for="transfer_shelf_area">区域</label>
-            <select class="form-select" id="transfer_shelf_area" name="shelf_area" required>
-              {% for area in shelf_areas %}<option value="{{ area }}">{{ area }}</option>{% endfor %}
-            </select>
-          </div>
-          <div class="col-4">
-            <label class="form-label" for="transfer_shelf_number">货架</label>
-            <select class="form-select" id="transfer_shelf_number" name="shelf_number" required>
-              {% for shelf in shelf_numbers %}<option value="{{ shelf }}">{{ shelf }}</option>{% endfor %}
-            </select>
-          </div>
-          <div class="col-4">
-            <label class="form-label" for="transfer_shelf_level">层位</label>
-            <select class="form-select" id="transfer_shelf_level" name="shelf_level" required>
-              {% for level in shelf_levels %}<option value="{{ level }}">{{ level }}</option>{% endfor %}
-            </select>
-          </div>
-        </div>
-        <button class="btn btn-primary mt-3 w-100" type="submit">确认转移</button>
-      </form>
-    </div>
-
-    <div class="col-lg-4">
-      <form class="h-100 border rounded p-3" method="post" action="{{ url_for('inventory.remove_from_shelf') }}">
-        <h3 class="h6 mb-3">下架处理</h3>
-        <input type="hidden" name="batch_id" value="{{ selected_batch.batchId }}">
-        <div class="mb-3">
-          <label class="form-label" for="remove_quantity">数量</label>
-          <input class="form-control" id="remove_quantity" name="quantity" type="number" min="1" step="1" required>
-        </div>
-        <div class="mb-3">
-          <label class="form-label" for="target_status">下架目标</label>
-          <select class="form-select" id="target_status" name="target_status" required>
-            <option value="warehouse">转回仓库</option>
-            <option value="unavailable">暂存不可售</option>
-          </select>
-        </div>
-        <div class="mb-3">
-          <label class="form-label" for="remove_reason">原因</label>
-          <input class="form-control" id="remove_reason" name="reason">
-        </div>
-        <button class="btn btn-primary w-100" type="submit">确认下架</button>
-      </form>
-    </div>
-  </div>
-</div>
-{% else %}
-<div class="border rounded p-4 text-muted mb-4">
-  请选择批次后执行上架、转移或下架。
-</div>
-{% endif %}
-{% endblock %}
-
-{% block extra_scripts %}
-<script>
-  (() => {
-    const target = document.getElementById("target_status");
-    const reason = document.getElementById("remove_reason");
-    if (!target || !reason) {
-      return;
-    }
-    const syncReason = () => {
-      reason.required = target.value === "unavailable";
-    };
-    target.addEventListener("change", syncReason);
-    syncReason();
-  })();
-</script>
 {% endblock %}

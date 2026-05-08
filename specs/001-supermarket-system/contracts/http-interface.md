@@ -49,6 +49,7 @@ Product contract notes:
 | GET | `/inventory/scrap/preview` | 报废前批次预检 | 仓储员、管理员 |
 | POST | `/inventory/scrap` | 执行报废 | 仓储员、管理员 |
 | GET | `/shelf` | 货架管理页 | 仓储员、管理员 |
+| GET | `/shelf/{batchId}/edit` | 批次货架作业页 | 仓储员、管理员 |
 | POST | `/shelf/putaway` | 上架 | 仓储员、管理员 |
 | POST | `/shelf/transfer` | 货架转移 | 仓储员、管理员 |
 | POST | `/shelf/remove` | 下架或暂存 | 管理员、仓储员 |
@@ -57,10 +58,10 @@ Shelf operation contract notes:
 - 当前版本所有库存动作数量必须为正整数；`/inventory/inbound`、`/inventory/scrap`、`/shelf/putaway`、`/shelf/remove` 不得接受小数、零或负数数量。
 - `/inventory/inbound` 页面必须提供商品到已有批次的选择关系；当服务端收到 `product_id` 且该商品只有一个批次时可自动解析批次，存在多个批次时必须要求显式选择。
 - `/inventory/scrap/preview` 必须在最终报废前返回批次、商品、仓库库存、货架库存、货架位置和到期日期；预检不能替代最终 POST 的事务校验。
-- `GET /shelf` 必须作为批次/货位作业台提供批次、商品、仓库库存、货架库存、当前货位、到期日期、可售状态和区域/货架/层位选择数据；页面不得要求用户自由填写完整货架位置文本。
+- `GET /shelf` 必须作为批次/货位列表与筛选页提供批次、商品、仓库库存、货架库存、当前货位、到期日期、可售状态和进入批次作业页的入口；页面不得渲染上架、转移、下架动作表单，也不得要求用户自由填写完整货架位置文本。
 - `GET /shelf` 必须支持按 `batch_id`、`product_id`、区域/货架/层位组件和 `state` 筛选；`state` 至少支持 `all`、`sellable`、`unsellable`，其中 `sellable` 表示未过期且 `ShelfStock > 0`。
-- `GET /shelf` 的动作入口必须由 `selected_batch_id` 或等效选中批次上下文驱动；未选中批次时不得要求用户在动作表单中自由录入批次号。
-- 从选中批次发起上架、转移、下架或暂存不可售动作时，表单必须携带批次上下文、正整数数量字段（适用于上架和下架）、区域/货架/层位组件（适用于上架和转移）和暂存不可售原因字段。
+- `GET /shelf` 不接受或依赖 `selected_batch_id` 展开操作区；批次行的动作入口必须链接到 `/shelf/{batchId}/edit`，并保留必要返回查询参数。
+- `GET /shelf/{batchId}/edit` 必须展示批次上下文，并渲染上架、转移、下架/暂存表单；表单必须携带隐藏 `batch_id`、正整数数量字段（适用于上架和下架）、区域/货架/层位组件（适用于上架和转移）和暂存不可售原因字段。
 - `POST /shelf/putaway` 与 `POST /shelf/transfer` 必须提交并校验区域、货架、层位组件，服务端统一规范化为 `ShelfLocation`（例如 `A-03-02`）后写入批次和结构化日志。
 - 直接提交非法区域、货架、层位或绕过选择器提交任意 `shelf_location` 文本时，服务端必须拒绝并返回明确错误。
 - “暂存不可售”在当前 SQL 结构中不新增独立库存字段：下架数量从 `ShelfStock` 移回 `WarehouseStock`，并通过 `stock.shelf_remove` 日志中的 `target_status=held_unavailable`、原因、来源货位和 `availability_effect=not_sellable_until_putaway` 标识隔离口径；POS 仍只销售 `ShelfStock`。
@@ -129,6 +130,7 @@ Shelf operation contract notes:
 - 所有已登录可访问页面必须提供统一前端帮助入口，例如右下角圆形帮助按钮；点击后应调用 `/api/help/{moduleName}` 并以弹窗展示 `HelpTitle` 与 `HelpContent`。
 - 在线帮助验收必须逐页确认：页面有按钮、按钮可点击、弹窗可展示、当前页面 `moduleName` 有 SQL 数据支持。
 - 促销管理本期拆分页面边界：`promotions.list` 覆盖 `/promotions` 列表页，`promotions.detail` 覆盖 `/promotions/{strategyId}` 详情页，`promotions.form` 覆盖 `/promotions/new` 和 `/promotions/{strategyId}/edit` 表单页。
+- 货架管理本期拆分页面边界：`inventory.shelf` 覆盖 `/shelf` 列表与筛选页，`inventory.shelf.edit` 覆盖 `/shelf/{batchId}/edit` 批次作业页。
 
 ### Database Backup and Restore Contract Notes
 

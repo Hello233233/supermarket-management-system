@@ -78,9 +78,23 @@ def shelf_page():
         page_title="货架管理",
         products=products,
         batches=workbench["batches"],
-        selected_batch=workbench["selectedBatch"],
         filters=workbench["filters"],
+        return_query=workbench["returnQuery"],
         state_options=workbench["stateOptions"],
+        shelf_areas=SHELF_AREAS,
+        shelf_numbers=SHELF_NUMBERS,
+        shelf_levels=SHELF_LEVELS,
+    )
+
+
+@inventory_bp.get("/shelf/<batch_id>/edit")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def edit_shelf_batch(batch_id: str):
+    batch = ShelfService(get_session()).get_batch_context(batch_id)
+    return render_template(
+        "inventory/shelf_edit.html",
+        page_title=f"批次 {batch['batchId']} 货架作业",
+        batch=batch,
         shelf_areas=SHELF_AREAS,
         shelf_numbers=SHELF_NUMBERS,
         shelf_levels=SHELF_LEVELS,

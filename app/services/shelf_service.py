@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy.orm import Session
+from werkzeug.datastructures import MultiDict
+from werkzeug.urls import urlencode
 
 from app.repositories.product_batch_repository import ProductBatchRepository
 from app.services.stock_service import SHELF_AREAS, SHELF_LEVELS, SHELF_NUMBERS, StockService
@@ -29,7 +31,6 @@ class ShelfWorkbenchFilters:
     shelf_level: str = ""
     shelf_location: str = ""
     state: str = "all"
-    selected_batch_id: str = ""
 
 
 class ShelfService:
@@ -48,13 +49,6 @@ class ShelfService:
             shelf_level=filters.shelf_level or None,
             state=filters.state,
         )
-        selected_batch = None
-        if filters.selected_batch_id:
-            batch = self.batches.get_by_id(filters.selected_batch_id)
-            if batch is None:
-                raise NotFoundError(f"未找到批次 {filters.selected_batch_id}。")
-            selected_batch = self._serialize_workbench_batch(batch)
-
         return {
             "filters": {
                 "batchId": filters.batch_id,
@@ -64,12 +58,20 @@ class ShelfService:
                 "shelfLevel": filters.shelf_level,
                 "shelfLocation": filters.shelf_location,
                 "state": filters.state,
-                "selectedBatchId": filters.selected_batch_id,
             },
             "stateOptions": SHELF_STATE_OPTIONS,
             "batches": [self._serialize_workbench_batch(batch) for batch in batches],
-            "selectedBatch": selected_batch,
+            "returnQuery": self._build_return_query(filters),
         }
+
+    def get_batch_context(self, batch_id: str) -> dict[str, object]:
+        batch_id = batch_id.strip()
+        if not batch_id:
+            raise ValidationError("批次号不能为空。")
+        batch = self.batches.get_by_id(batch_id)
+        if batch is None:
+            raise NotFoundError(f"未找到批次 {batch_id}。")
+        return self._serialize_workbench_batch(batch)
 
     def putaway(self, payload: Mapping[str, object], *, actor_id: str) -> dict[str, str]:
         batch_id = str(payload.get("batch_id", "")).strip()
@@ -186,8 +188,22 @@ class ShelfService:
             shelf_level=shelf_level,
             shelf_location=shelf_location,
             state=state,
-            selected_batch_id=str(payload.get("selected_batch_id") or "").strip(),
         )
+
+    @staticmethod
+    def _build_return_query(filters: ShelfWorkbenchFilters) -> str:
+        values = MultiDict()
+        for key, value in (
+            ("batch_id", filters.batch_id),
+            ("product_id", filters.product_id),
+            ("shelf_area", filters.shelf_area),
+            ("shelf_number", filters.shelf_number),
+            ("shelf_level", filters.shelf_level),
+            ("state", filters.state if filters.state != "all" else ""),
+        ):
+            if value:
+                values.add(key, value)
+        return urlencode(values)
 
     @staticmethod
     def _serialize_workbench_batch(batch) -> dict[str, object]:

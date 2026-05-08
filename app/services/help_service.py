@@ -36,6 +36,7 @@ HELP_MODULE_BY_ENDPOINT: dict[str, str] = {
     "inventory.inbound_page": "inventory.inbound",
     "inventory.scrap_page": "inventory.scrap",
     "inventory.shelf_page": "inventory.shelf",
+    "inventory.edit_shelf_batch": "inventory.shelf.edit",
     "reports.alerts": "reports.alerts",
     "reports.traceability_lookup": "reports.traceability_lookup",
     "reports.traceability": "reports.traceability",
@@ -87,6 +88,20 @@ DEFAULT_HELP: dict[str, dict[str, str]] = {
             "非法商品、会员等级、时间区间或优惠值不会写入策略。"
         ),
     },
+    "inventory.shelf": {
+        "title": "货架管理",
+        "content": (
+            "货架管理用于按批次、商品、货位和可售状态筛选库存批次。"
+            "请选择批次进入专用作业页后再执行上架、转移或下架。"
+        ),
+    },
+    "inventory.shelf.edit": {
+        "title": "批次货架作业",
+        "content": (
+            "批次货架作业页用于处理单个批次的上架、货架转移、"
+            "下架和暂存不可售，并保留结构化库存日志。"
+        ),
+    },
     "system": {
         "title": "系统监督",
         "content": (
@@ -103,6 +118,12 @@ ROLE_GUIDANCE: dict[StaffRole, dict[str, str]] = {
         ),
         "promotions": (
             "当财务需要业务支持时，管理员可以创建或调整促销策略。"
+        ),
+        "inventory.shelf": (
+            "管理员可以筛选全部批次，并进入批次作业页执行或复核货架动作。"
+        ),
+        "inventory.shelf.edit": (
+            "管理员可在批次作业页执行上架、转移、下架和暂存不可售，并核对日志责任。"
         ),
         "system": (
             "管理员可审计日志并进入数据库维护页执行备份或恢复演练。"
@@ -137,6 +158,12 @@ ROLE_GUIDANCE: dict[StaffRole, dict[str, str]] = {
         ),
         "promotions": (
             "仓库人员可通过动销和临期分析间接了解当前生效促销。"
+        ),
+        "inventory.shelf": (
+            "仓库人员应先在货架管理列表筛选目标批次，再进入批次作业页处理库存。"
+        ),
+        "inventory.shelf.edit": (
+            "仓库人员在批次作业页执行动作前，应核对仓库库存、货架库存、货位和到期日。"
         ),
         "system": (
             "仓库人员可以查看帮助内容，但不能访问系统监督路由。"

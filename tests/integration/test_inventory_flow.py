@@ -141,16 +141,14 @@ def test_putaway_then_transfer_preserves_single_active_shelf_location(client, db
     assert batch.shelf_stock == Decimal("8.000")
 
 
-def test_shelf_workbench_tracks_selected_batch_after_inventory_actions(
-    client, db_session
-) -> None:
+def test_shelf_batch_edit_page_tracks_inventory_actions(client, db_session) -> None:
     seed_staff(db_session, staff_id="W001", account="warehouse", role=2)
     seed_product_graph(db_session)
     seed_batch(db_session, batch_id="B-WORKBENCH", warehouse_stock="5.000")
 
     _login(client)
 
-    initial_page = client.get("/shelf", query_string={"selected_batch_id": "B-WORKBENCH"})
+    initial_page = client.get("/shelf/B-WORKBENCH/edit")
     assert initial_page.status_code == 200
     initial_html = initial_page.get_data(as_text=True)
     assert "B-WORKBENCH" in initial_html
@@ -169,10 +167,7 @@ def test_shelf_workbench_tracks_selected_batch_after_inventory_actions(
     )
     assert putaway.status_code == 200
 
-    after_putaway = client.get(
-        "/shelf",
-        query_string={"state": "sellable", "selected_batch_id": "B-WORKBENCH"},
-    )
+    after_putaway = client.get("/shelf/B-WORKBENCH/edit")
     assert after_putaway.status_code == 200
     after_putaway_html = after_putaway.get_data(as_text=True)
     assert "A-01-01" in after_putaway_html
@@ -191,15 +186,7 @@ def test_shelf_workbench_tracks_selected_batch_after_inventory_actions(
     )
     assert transfer.status_code == 200
 
-    after_transfer = client.get(
-        "/shelf",
-        query_string={
-            "shelf_area": "B",
-            "shelf_number": "02",
-            "shelf_level": "01",
-            "selected_batch_id": "B-WORKBENCH",
-        },
-    )
+    after_transfer = client.get("/shelf/B-WORKBENCH/edit")
     assert after_transfer.status_code == 200
     assert "B-02-01" in after_transfer.get_data(as_text=True)
 
@@ -214,10 +201,7 @@ def test_shelf_workbench_tracks_selected_batch_after_inventory_actions(
     )
     assert unavailable.status_code == 200
 
-    after_unavailable = client.get(
-        "/shelf",
-        query_string={"state": "unsellable", "selected_batch_id": "B-WORKBENCH"},
-    )
+    after_unavailable = client.get("/shelf/B-WORKBENCH/edit")
     assert after_unavailable.status_code == 200
     after_unavailable_html = after_unavailable.get_data(as_text=True)
     assert "5.000" in after_unavailable_html

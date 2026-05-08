@@ -34,7 +34,7 @@
 - Q: 促销管理是否继续保留单页边界？ → A: 不再保留单页边界；促销管理拆分为 `/promotions` 列表、`/promotions/new` 新增、`/promotions/{strategyId}` 详情和 `/promotions/{strategyId}/edit` 编辑，并同步 HTTP contract、HelpDoc、验收清单和测试。
 - Q: POS 未结算购物车草稿保存范围如何定义？ → A: 只使用 `sessionStorage` 保存当前浏览器标签页的购物车行；刷新或跳转返回后恢复，结账成功清空，不跨标签页、浏览器重启或保存会员绑定状态。
 - Q: 销售列表“按姓名搜索”的姓名范围是什么？ → A: 销售列表姓名关键词默认匹配收银员工姓名和会员姓名，不扩展到商品名。
-- Q: `/shelf` 是否继续作为独立表单堆叠页？ → A: `/shelf` 升级为批次/货位作业台，先展示批次、商品、仓库库存、货架库存、当前货位、到期日期和可售状态，再从选中批次发起上架、转移、下架或暂存不可售动作。
+- Q: `/shelf` 是否继续作为独立表单堆叠页？ → A: `/shelf` 升级为批次/货位列表与筛选页，先展示批次、商品、仓库库存、货架库存、当前货位、到期日期和可售状态；点击“选择批次”必须跳转到 `/shelf/{batchId}/edit` 专用作业页，再执行上架、转移、下架或暂存不可售动作。
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -285,7 +285,7 @@
 - **FR-051**: 供应商新增/编辑页 MUST 使用与员工在职/离职一致的 switch 控件表达启用/停用状态，服务端 MUST 规范化并校验最终 `BusinessStatus`，不得信任前端控件状态。
 - **FR-052**: 促销管理 MUST 拆分为列表、详情、新增和编辑页面；列表页只承载搜索、筛选、列表和入口，新增/编辑页承载表单，详情页只读展示策略完整字段并提供编辑入口。
 - **FR-053**: 促销列表 MUST 支持按策略编号、策略名称、优惠类型和商品编号等关键字段搜索，并在分页和详情/编辑跳转中保持查询口径。
-- **FR-054**: `/shelf` MUST 作为批次/货位作业台展示批次号、商品、仓库库存、货架库存、当前货位、到期日期和可售状态，并从选中批次发起上架、转移、下架或暂存不可售动作。
+- **FR-054**: `/shelf` MUST 只承载批次/货位筛选、列表、批次状态展示和进入 `/shelf/{batchId}/edit` 的入口；`/shelf/{batchId}/edit` MUST 展示批次上下文并承载上架、转移、下架或暂存不可售动作。
 
 ### Core Entities
 
@@ -427,6 +427,7 @@
 | `GET /inventory/inbound` (`inventory.inbound_page`) | `inventory/inbound.html` | 管理员、仓库员 | 入库登记 | `inventory.inbound` | 库存作业导航与工作台“入库登记”入口可达。 |
 | `GET /inventory/scrap` (`inventory.scrap_page`) | `inventory/scrap.html` | 管理员、仓库员 | 库存报废 | `inventory.scrap` | 库存作业导航与工作台“库存报废”入口可达。 |
 | `GET /shelf` (`inventory.shelf_page`) | `inventory/shelf.html` | 管理员、仓库员 | 货架管理 | `inventory.shelf` | 库存作业导航与工作台“货架管理”入口可达。 |
+| `GET /shelf/{batchId}/edit` (`inventory.edit_shelf_batch`) | `inventory/shelf_edit.html` | 管理员、仓库员 | 批次货架作业 | `inventory.shelf.edit` | 从货架管理列表“选择批次”入口可达。 |
 | `GET /alerts` (`reports.alerts`) | `reports/alerts.html` | 管理员、仓库员 | 库存预警 | `reports.alerts` | 库存作业导航与工作台“库存预警”入口可达。 |
 | `GET /traceability` (`reports.traceability_lookup`) | `reports/traceability_lookup.html` | 管理员、仓库员、财务 | 批次追溯查询 | `reports.traceability_lookup` | 库存作业导航与工作台“批次追溯”入口可达。 |
 | `GET /traceability/{batchId}` (`reports.traceability`) | `reports/traceability.html` | 管理员、仓库员、财务 | 批次追溯 | `reports.traceability` | 从批次追溯查询表单和库存预警批次链接可达。 |
@@ -443,16 +444,17 @@
 
 - **Decision**: 本期不再保留 `/promotions` 单页管理作为验收口径；促销管理拆分为列表、详情、新增和编辑四个页面边界。
 - **HelpDoc**: `promotions.list` 覆盖列表页，`promotions.detail` 覆盖详情页，`promotions.form` 覆盖新增和编辑表单页；每个新增已登录页面都必须有 SQL HelpDoc 数据支持。
+- **Shelf HelpDoc**: `inventory.shelf` 覆盖 `/shelf` 列表与筛选页，`inventory.shelf.edit` 覆盖 `/shelf/{batchId}/edit` 批次货架作业页。
 - **Compatibility**: 原有 `POST /promotions` 与 `PATCH /promotions/{strategyId}` 提交能力保持兼容；页面拆分只改变已登录页面边界、HelpDoc 覆盖和导航入口，不改变促销计算顺序。
 
 ### Shelf Workbench Boundary Decision
 
-- **Decision**: `/shelf` 目标信息架构升级为批次/货位作业台，不再只作为上架、转移、下架三个独立表单的堆叠页。
+- **Decision**: `/shelf` 目标信息架构升级为批次/货位列表与筛选页，不再只作为上架、转移、下架三个独立表单的堆叠页，也不通过 `selected_batch_id` 在同页展开操作区；选择批次必须导航到 `/shelf/{batchId}/edit`，模式对齐 `/sales` 列表进入 `/sales/{orderId}`。
 - **Minimum Scope**: 页面必须提供批次/商品/货位/状态筛选，展示批次号、商品、仓库库存、货架库存、当前货位、到期日期和可售状态。
 - **Filters**: 批次筛选按 `BatchID`，商品筛选按 `ProductID`，货位筛选通过区域/货架/层位组件生成规范化货位，状态筛选至少包含全部、可售、不可售；可售定义为未过期且 `ShelfStock > 0`。
-- **Selected Context**: 页面必须先选中一个批次再显示该批次的作业上下文；上下文至少包含仓库库存、货架库存、当前货位、到期日期和可售/不可售标签。
-- **Action Boundary**: 上架、转移、下架和暂存不可售动作必须从选中批次上下文发起；服务端仍作为整数数量、货位组件、库存和原因校验的最终来源。
-- **Acceptance Mode**: 自动化契约测试覆盖筛选和上下文展示，集成测试覆盖上架、转移、下架/暂存不可售后作业台状态同步；人工验收以同一批次从筛选、选择到动作完成后的页面状态为准。
+- **Selected Context**: 列表页每个批次提供进入专用作业页的入口；批次上下文只在 `/shelf/{batchId}/edit` 展示，至少包含仓库库存、货架库存、当前货位、到期日期和可售/不可售标签。
+- **Action Boundary**: 上架、转移、下架和暂存不可售动作必须从 `/shelf/{batchId}/edit` 的批次上下文发起；服务端仍作为整数数量、货位组件、库存和原因校验的最终来源。
+- **Acceptance Mode**: 自动化契约测试覆盖 `/shelf` 列表不渲染动作表单、批次入口跳转 `/shelf/{batchId}/edit`；集成测试在 edit 页完成上架、转移、下架/暂存不可售后校验状态同步。
 
 ### Alert Product Export Decision
 

@@ -101,7 +101,12 @@ VALUES
     (
         N'inventory.shelf',
         N'货架管理帮助',
-        N'货架管理用于上架、货架转移、下架和暂存不可售。上架会把库存从 WarehouseStock 转到 ShelfStock，转移会更新当前货架位置。暂存不可售会把数量从 ShelfStock 移回 WarehouseStock，并在日志中记录原因、来源货位和不可售状态。'
+        N'货架管理用于按批次、商品、货位和可售状态筛选库存批次。请先在列表中核对仓库库存、货架库存、当前货位和到期日期，再通过“选择批次”进入专用批次货架作业页。'
+    ),
+    (
+        N'inventory.shelf.edit',
+        N'批次货架作业帮助',
+        N'批次货架作业页用于处理单个批次的上架、货架转移、下架和暂存不可售。上架会把库存从 WarehouseStock 转到 ShelfStock，转移会更新当前货架位置。暂存不可售会把数量从 ShelfStock 移回 WarehouseStock，并在日志中记录原因、来源货位和不可售状态。'
     ),
     (
         N'reports.alerts',

@@ -843,12 +843,18 @@ def test_promotion_split_pages_resolve_help_modules_and_seed_contains_detail() -
     assert HelpService.resolve_module_name("promotions.new_promotion") == "promotions.form"
     assert HelpService.resolve_module_name("promotions.promotion_detail") == "promotions.detail"
     assert HelpService.resolve_module_name("promotions.edit_promotion") == "promotions.form"
+    assert HelpService.resolve_module_name("inventory.shelf_page") == "inventory.shelf"
+    assert (
+        HelpService.resolve_module_name("inventory.edit_shelf_batch")
+        == "inventory.shelf.edit"
+    )
 
     seed_sql = Path("sql/004_helpdoc_seed.sql").read_text(encoding="utf-8")
     assert "MERGE dbo.HelpDoc WITH (HOLDLOCK)" in seed_sql
     assert "N'promotions.list'" in seed_sql
     assert "N'promotions.detail'" in seed_sql
     assert "N'promotions.form'" in seed_sql
+    assert "N'inventory.shelf.edit'" in seed_sql
 
 
 def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_session) -> None:
