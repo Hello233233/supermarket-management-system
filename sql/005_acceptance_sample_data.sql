@@ -176,10 +176,16 @@ BEGIN
     VALUES (N'ACC-MEM-BASIC', N'验收普通会员', '1995-05-06', N'13800003001', 120.00, N'standard');
 END;
 
+IF NOT EXISTS (SELECT 1 FROM dbo.Members WHERE MemberID = N'ACC-MEM-BRONZE')
+BEGIN
+    INSERT INTO dbo.Members (MemberID, MemberName, Birthday, MemberPhone, Points, MemberLevel)
+    VALUES (N'ACC-MEM-BRONZE', N'验收铜卡会员', '1992-07-15', N'13800003005', 350.00, N'bronze');
+END;
+
 IF NOT EXISTS (SELECT 1 FROM dbo.Members WHERE MemberID = N'ACC-MEM-SILVER')
 BEGIN
     INSERT INTO dbo.Members (MemberID, MemberName, Birthday, MemberPhone, Points, MemberLevel)
-    VALUES (N'ACC-MEM-SILVER', N'验收准金卡会员', '1990-10-12', N'13800003002', 860.00, N'standard');
+    VALUES (N'ACC-MEM-SILVER', N'验收银卡会员', '1990-10-12', N'13800003002', 860.00, N'silver');
 END;
 
 IF NOT EXISTS (SELECT 1 FROM dbo.Members WHERE MemberID = N'ACC-MEM-GOLD')
@@ -188,10 +194,16 @@ BEGIN
     VALUES (N'ACC-MEM-GOLD', N'验收金卡会员', '1988-03-22', N'13800003003', 2680.00, N'gold');
 END;
 
+IF NOT EXISTS (SELECT 1 FROM dbo.Members WHERE MemberID = N'ACC-MEM-PLATINUM')
+BEGIN
+    INSERT INTO dbo.Members (MemberID, MemberName, Birthday, MemberPhone, Points, MemberLevel)
+    VALUES (N'ACC-MEM-PLATINUM', N'验收白金会员', '1985-01-08', N'13800003006', 4500.00, N'platinum');
+END;
+
 IF NOT EXISTS (SELECT 1 FROM dbo.Members WHERE MemberID = N'ACC-MEM-REPORT')
 BEGIN
     INSERT INTO dbo.Members (MemberID, MemberName, Birthday, MemberPhone, Points, MemberLevel)
-    VALUES (N'ACC-MEM-REPORT', N'验收报表会员', '2001-08-19', N'13800003004', 5080.00, N'gold');
+    VALUES (N'ACC-MEM-REPORT', N'验收钻石会员', '2001-08-19', N'13800003004', 8500.00, N'diamond');
 END;
 
 IF NOT EXISTS (SELECT 1 FROM dbo.PromotionStrategies WHERE StrategyID = N'ACC-PROMO-MILK-90')
@@ -215,7 +227,31 @@ END;
 IF NOT EXISTS (SELECT 1 FROM dbo.PromotionStrategies WHERE StrategyID = N'ACC-PROMO-GOLD-95-OFF')
 BEGIN
     INSERT INTO dbo.PromotionStrategies (StrategyID, StrategyName, DiscountType, DiscountValue, ThresholdAmount, MemberLevelReq, StartTime, EndTime, Status, Remarks, ProductID)
-    VALUES (N'ACC-PROMO-GOLD-95-OFF', N'验收金卡会员九五折', N'discount', 0.05, NULL, N'gold', '2026-04-01T00:00:00', '2026-12-31T23:59:59', 1, N'会员等级促销样例。', NULL);
+    VALUES (N'ACC-PROMO-GOLD-95-OFF', N'验收金卡会员九五折', N'discount', 0.05, NULL, N'gold', '2026-04-01T00:00:00', '2026-12-31T23:59:59', 1, N'金卡会员等级促销样例。', NULL);
+END;
+
+IF NOT EXISTS (SELECT 1 FROM dbo.PromotionStrategies WHERE StrategyID = N'ACC-PROMO-BRONZE-97-OFF')
+BEGIN
+    INSERT INTO dbo.PromotionStrategies (StrategyID, StrategyName, DiscountType, DiscountValue, ThresholdAmount, MemberLevelReq, StartTime, EndTime, Status, Remarks, ProductID)
+    VALUES (N'ACC-PROMO-BRONZE-97-OFF', N'验收铜卡会员九七折', N'discount', 0.03, NULL, N'bronze', '2026-04-01T00:00:00', '2026-12-31T23:59:59', 1, N'铜卡会员等级促销样例。', NULL);
+END;
+
+IF NOT EXISTS (SELECT 1 FROM dbo.PromotionStrategies WHERE StrategyID = N'ACC-PROMO-SILVER-95-OFF')
+BEGIN
+    INSERT INTO dbo.PromotionStrategies (StrategyID, StrategyName, DiscountType, DiscountValue, ThresholdAmount, MemberLevelReq, StartTime, EndTime, Status, Remarks, ProductID)
+    VALUES (N'ACC-PROMO-SILVER-95-OFF', N'验收银卡会员九五折', N'discount', 0.05, NULL, N'silver', '2026-04-01T00:00:00', '2026-12-31T23:59:59', 1, N'银卡会员等级促销样例。', NULL);
+END;
+
+IF NOT EXISTS (SELECT 1 FROM dbo.PromotionStrategies WHERE StrategyID = N'ACC-PROMO-PLATINUM-90-OFF')
+BEGIN
+    INSERT INTO dbo.PromotionStrategies (StrategyID, StrategyName, DiscountType, DiscountValue, ThresholdAmount, MemberLevelReq, StartTime, EndTime, Status, Remarks, ProductID)
+    VALUES (N'ACC-PROMO-PLATINUM-90-OFF', N'验收白金会员九折', N'discount', 0.10, NULL, N'platinum', '2026-04-01T00:00:00', '2026-12-31T23:59:59', 1, N'白金会员等级促销样例。', NULL);
+END;
+
+IF NOT EXISTS (SELECT 1 FROM dbo.PromotionStrategies WHERE StrategyID = N'ACC-PROMO-DIAMOND-85-OFF')
+BEGIN
+    INSERT INTO dbo.PromotionStrategies (StrategyID, StrategyName, DiscountType, DiscountValue, ThresholdAmount, MemberLevelReq, StartTime, EndTime, Status, Remarks, ProductID)
+    VALUES (N'ACC-PROMO-DIAMOND-85-OFF', N'验收钻石会员八五折', N'discount', 0.15, NULL, N'diamond', '2026-04-01T00:00:00', '2026-12-31T23:59:59', 1, N'钻石会员等级促销样例。', NULL);
 END;
 
 IF NOT EXISTS (SELECT 1 FROM dbo.PromotionStrategies WHERE StrategyID = N'ACC-PROMO-EXPIRED')

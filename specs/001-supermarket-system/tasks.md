@@ -460,7 +460,7 @@
   模块: `US1 / Member Level Rules`
   输入依赖: `T059`, `T060`
   输出产物: 等级解析、积分变更重算、促销会员等级命中的单元测试
-  验收标准: 测试覆盖普通/高级等级边界、结账后升级、作废后降级、未定义会员等级促销配置被拒绝或不生效。
+  验收标准: 测试覆盖全部六级会员等级边界、结账后升级、作废后降级、未定义会员等级促销配置被拒绝或不生效。
 
 - [X] T062 [US2] Verify and harden product edit workflow in `app/blueprints/products/routes.py`, `app/services/product_service.py`, `app/templates/products/form.html`, `tests/contract/test_inventory_contract.py`
   模块: `US2 / Product Edit Closure`

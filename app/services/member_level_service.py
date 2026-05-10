@@ -26,10 +26,34 @@ DEFAULT_MEMBER_LEVEL_RULES: tuple[MemberLevelRule, ...] = (
         description="默认会员等级。",
     ),
     MemberLevelRule(
+        level="bronze",
+        display_name="铜卡会员",
+        min_points=Decimal("200.00"),
+        description="累计积分达到 200 后自动升级。",
+    ),
+    MemberLevelRule(
+        level="silver",
+        display_name="银卡会员",
+        min_points=Decimal("500.00"),
+        description="累计积分达到 500 后自动升级。",
+    ),
+    MemberLevelRule(
         level="gold",
-        display_name="高级会员",
+        display_name="金卡会员",
         min_points=Decimal("1000.00"),
         description="累计积分达到 1000 后自动升级。",
+    ),
+    MemberLevelRule(
+        level="platinum",
+        display_name="白金会员",
+        min_points=Decimal("3000.00"),
+        description="累计积分达到 3000 后自动升级。",
+    ),
+    MemberLevelRule(
+        level="diamond",
+        display_name="钻石会员",
+        min_points=Decimal("6000.00"),
+        description="累计积分达到 6000 后自动升级。",
     ),
 )
 

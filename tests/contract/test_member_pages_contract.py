@@ -30,9 +30,21 @@ def test_member_form_displays_centralized_level_rules(client, db_session) -> Non
     assert 'value="standard"' in new_html
     assert "普通会员" in new_html
     assert "0.00 分起" in new_html
+    assert 'value="bronze"' in new_html
+    assert "铜卡会员" in new_html
+    assert "200.00 分起" in new_html
+    assert 'value="silver"' in new_html
+    assert "银卡会员" in new_html
+    assert "500.00 分起" in new_html
     assert 'value="gold"' in new_html
-    assert "高级会员" in new_html
+    assert "金卡会员" in new_html
     assert "1000.00 分起" in new_html
+    assert 'value="platinum"' in new_html
+    assert "白金会员" in new_html
+    assert "3000.00 分起" in new_html
+    assert 'value="diamond"' in new_html
+    assert "钻石会员" in new_html
+    assert "6000.00 分起" in new_html
     assert 'name="member_level" value="standard"' in new_html
 
     edit_page = client.get("/members/M-GOLD/edit")

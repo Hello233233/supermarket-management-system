@@ -33,9 +33,18 @@ class StubUnitOfWork:
 
 def test_member_level_resolver_uses_central_thresholds() -> None:
     assert MemberLevelService.resolve_level(Decimal("0.00")) == "standard"
-    assert MemberLevelService.resolve_level(Decimal("999.99")) == "standard"
+    assert MemberLevelService.resolve_level(Decimal("199.99")) == "standard"
+    assert MemberLevelService.resolve_level(Decimal("200.00")) == "bronze"
+    assert MemberLevelService.resolve_level(Decimal("499.99")) == "bronze"
+    assert MemberLevelService.resolve_level(Decimal("500.00")) == "silver"
+    assert MemberLevelService.resolve_level(Decimal("999.99")) == "silver"
     assert MemberLevelService.resolve_level(Decimal("1000.00")) == "gold"
-    assert MemberLevelService.validate_level_key("高级会员") == "gold"
+    assert MemberLevelService.resolve_level(Decimal("2999.99")) == "gold"
+    assert MemberLevelService.resolve_level(Decimal("3000.00")) == "platinum"
+    assert MemberLevelService.resolve_level(Decimal("5999.99")) == "platinum"
+    assert MemberLevelService.resolve_level(Decimal("6000.00")) == "diamond"
+    assert MemberLevelService.validate_level_key("金卡会员") == "gold"
+    assert MemberLevelService.validate_level_key("钻石会员") == "diamond"
 
 
 def test_member_search_supports_and_keywords(db_session):
@@ -120,7 +129,7 @@ def test_member_service_recalculates_level_after_manual_point_edit(db_session):
             birthday=None,
             member_phone="13900000004",
             points=Decimal("995.00"),
-            member_level="standard",
+            member_level="silver",
         )
     )
     db_session.commit()
@@ -142,7 +151,7 @@ def test_points_service_recalculates_level_on_accrual_and_rollback() -> None:
         birthday=None,
         member_phone="13900000005",
         points=Decimal("990.00"),
-        member_level="standard",
+        member_level="silver",
     )
     uow = StubUnitOfWork(member)
     points = PointsService(uow)
@@ -155,4 +164,4 @@ def test_points_service_recalculates_level_on_accrual_and_rollback() -> None:
     points.rollback(member.member_id, Decimal("10.00"), actor_id="A001", source="ORD1")
 
     assert member.points == Decimal("995.00")
-    assert member.member_level == "standard"
+    assert member.member_level == "silver"

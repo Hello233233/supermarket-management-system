@@ -28,9 +28,21 @@ def test_promotion_form_uses_member_level_rule_options(app, client, db_session) 
     assert "不限会员等级" in new_html
     assert 'value="standard"' in new_html
     assert "普通会员" in new_html
+    assert 'value="bronze"' in new_html
+    assert "铜卡会员" in new_html
+    assert "200.00 分起" in new_html
+    assert 'value="silver"' in new_html
+    assert "银卡会员" in new_html
+    assert "500.00 分起" in new_html
     assert 'value="gold"' in new_html
-    assert "高级会员" in new_html
+    assert "金卡会员" in new_html
     assert "1000.00 分起" in new_html
+    assert 'value="platinum"' in new_html
+    assert "白金会员" in new_html
+    assert "3000.00 分起" in new_html
+    assert 'value="diamond"' in new_html
+    assert "钻石会员" in new_html
+    assert "6000.00 分起" in new_html
 
     strategy = seed_promotion(
         db_session,

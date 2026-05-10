@@ -159,7 +159,7 @@ def test_promotion_engine_ignores_undefined_member_level_requirement() -> None:
                     strategy_name="Unknown Level 50% Off",
                     discount_type="discount",
                     discount_value="0.50",
-                    member_level_req="diamond",
+                    member_level_req="black",
                 ),
             ]
         )
@@ -175,7 +175,7 @@ def test_promotion_engine_ignores_undefined_member_level_requirement() -> None:
                 unit_price=Decimal("30.00"),
             )
         ],
-        member=_member("diamond"),
+        member=_member("black"),
     )
 
     assert evaluation.discount_amount == Decimal("0.00")
@@ -184,11 +184,11 @@ def test_promotion_engine_ignores_undefined_member_level_requirement() -> None:
 
 def test_promotion_admin_rejects_undefined_member_level(db_session) -> None:
     payload = {
-        "strategy_id": "PROMO-DIAMOND",
-        "strategy_name": "Diamond Level 50% Off",
+        "strategy_id": "PROMO-UNKNOWN",
+        "strategy_name": "Unknown Level 50% Off",
         "discount_type": "discount",
         "discount_value": "0.50",
-        "member_level_req": "diamond",
+        "member_level_req": "black",
         "start_time": "2026-04-01",
         "end_time": "2026-04-30",
         "status": "1",
