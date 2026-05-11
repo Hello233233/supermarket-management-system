@@ -92,7 +92,14 @@
 
       this.today = new Date();
       this.today.setHours(0, 0, 0, 0);
-      this.maxDate = container.dataset.maxDate === "today" ? new Date(this.today) : null;
+      this.maxDateType = container.dataset.maxDate || null;
+      if (this.maxDateType === "today") {
+        this.maxDate = new Date(this.today);
+      } else if (this.maxDateType === "today-plus-1-year") {
+        this.maxDate = this._computeOneYearLater();
+      } else {
+        this.maxDate = null;
+      }
       this.viewDate = this.parseInputDate() || new Date(this.today);
       this.selectedDate = this.parseInputDate();
       this.isOpen = false;
@@ -366,6 +373,18 @@
       );
     }
 
+    _computeOneYearLater() {
+      const oneYearLater = new Date(
+        this.today.getFullYear() + 1,
+        this.today.getMonth(),
+        this.today.getDate(),
+      );
+      if (oneYearLater.getMonth() !== this.today.getMonth()) {
+        oneYearLater.setDate(0);
+      }
+      return oneYearLater;
+    }
+
     syncValidation() {
       if (!this.maxDate) {
         return;
@@ -379,7 +398,12 @@
       ].join("/");
 
       if (parsed && parsed.getTime() > this.maxDate.getTime()) {
-        const message = `${this.fieldLabel}不能晚于今天（${maxText}）。`;
+        const formatMap = {
+          today: `不能晚于今天（${maxText}）。`,
+          "today-plus-1-year": `不能超过一年后（${maxText}）。`,
+        };
+        const suffix = formatMap[this.maxDateType] || `不能晚于今天（${maxText}）。`;
+        const message = `${this.fieldLabel}${suffix}`;
         this.input.classList.add("is-invalid");
         if (this.errorTarget) {
           this.errorTarget.hidden = false;

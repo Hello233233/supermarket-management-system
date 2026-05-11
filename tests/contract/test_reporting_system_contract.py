@@ -833,7 +833,7 @@ def test_promotion_page_edit_entry_options_and_form_error_feedback(client, db_se
     invalid_create_html = invalid_create.get_data(as_text=True)
     assert invalid_create.status_code == 404
     assert "未找到商品 PRD-NOPE。" in invalid_create_html
-    assert 'value="PROMO-BAD"' in invalid_create_html
+    assert 'name="strategy_id"' in invalid_create_html
     assert 'value="PRD-NOPE" selected' in invalid_create_html
     assert db_session.get(PromotionStrategy, "PROMO-BAD") is None
 
@@ -882,7 +882,6 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
     create_response = client.post(
         "/promotions",
         json={
-            "strategy_id": "PROMO-001",
             "strategy_name": "Milk Discount",
             "discount_type": "discount",
             "discount_value": "0.15",
@@ -894,11 +893,12 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
     )
     create_payload = create_response.get_json()
     assert create_response.status_code == 201
-    assert create_payload["strategyId"] == "PROMO-001"
+    created_id = create_payload["strategyId"]
+    assert created_id.startswith("DIS")
     assert create_payload["status"] == "created"
 
     update_response = client.patch(
-        "/promotions/PROMO-001",
+        f"/promotions/{created_id}",
         json={
             "strategy_name": "Milk Discount Updated",
             "discount_value": "0.20",
@@ -906,13 +906,13 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
     )
     update_payload = update_response.get_json()
     assert update_response.status_code == 200
-    assert update_payload["strategyId"] == "PROMO-001"
+    assert update_payload["strategyId"] == created_id
     assert update_payload["status"] == "updated"
 
     active_response = client.get("/promotions/active")
     active_payload = active_response.get_json()
     assert active_response.status_code == 200
-    assert active_payload["promotions"][0]["strategyId"] == "PROMO-001"
+    assert active_payload["promotions"][0]["strategyId"] == created_id
 
     sales_report = client.get("/reports/sales", headers={"Accept": "application/json"})
     sales_payload = sales_report.get_json()
@@ -991,3 +991,122 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
     assert 'action="/system/backup"' in database_maintenance_html
     assert 'data-restore-form' in database_maintenance_html
     assert 'action="/system/restore"' in database_maintenance_html
+
+
+def test_promotion_status_filter_and_badges_on_list_page(client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_product_graph(db_session)
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-ACTIVE-F",
+        strategy_name="Filter Active",
+        status=1,
+    )
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-INACTIVE-F",
+        strategy_name="Filter Inactive",
+        status=0,
+    )
+
+    _login(client, account="finance")
+
+    all_page = client.get("/promotions")
+    all_html = all_page.get_data(as_text=True)
+    assert all_page.status_code == 200
+    assert "Filter Active" in all_html
+    assert "Filter Inactive" in all_html
+
+    active_page = client.get("/promotions", query_string={"status": "active"})
+    active_html = active_page.get_data(as_text=True)
+    assert active_page.status_code == 200
+    assert "Filter Active" in active_html
+    assert "Filter Inactive" not in active_html
+
+    inactive_page = client.get("/promotions", query_string={"status": "inactive"})
+    inactive_html = inactive_page.get_data(as_text=True)
+    assert inactive_page.status_code == 200
+    assert "Filter Inactive" in inactive_html
+    assert "Filter Active" not in inactive_html
+
+    assert "text-bg-success" in all_html
+    assert "text-bg-secondary" in all_html
+
+
+def test_promotion_json_api_rejects_start_time_exceeding_one_year(client, db_session) -> None:
+    from datetime import date, timedelta
+
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    far_future = (date.today() + timedelta(days=400)).isoformat()
+
+    _login(client, account="finance")
+    response = client.post(
+        "/promotions",
+        json={
+            "strategy_id": "PROMO-FAR-API",
+            "strategy_name": "Far Future API",
+            "discount_type": "discount",
+            "discount_value": "0.10",
+            "start_time": far_future,
+            "end_time": far_future,
+            "status": 1,
+        },
+    )
+    payload = response.get_json()
+    assert response.status_code == 400
+    assert "开始时间不能超过一年后" in payload.get("error", "")
+
+
+def test_promotion_json_api_creates_with_permanent_flag(client, db_session) -> None:
+    from datetime import date, timedelta
+
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+
+    _login(client, account="finance")
+    response = client.post(
+        "/promotions",
+        json={
+            "strategy_name": "Permanent API",
+            "discount_type": "discount",
+            "discount_value": "0.10",
+            "threshold_amount": "100.00",
+            "start_time": tomorrow,
+            "end_time": tomorrow,
+            "permanent": True,
+            "status": 1,
+        },
+    )
+    payload = response.get_json()
+    assert response.status_code == 201
+    created_id = payload["strategyId"]
+    assert created_id.startswith("DIS")
+
+    strategy = db_session.get(PromotionStrategy, created_id)
+    assert strategy is not None
+    assert strategy.end_time.year == 9999
+
+
+def test_promotion_json_api_permanent_does_not_relax_start_time(client, db_session) -> None:
+    from datetime import date, timedelta
+
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    far_future = (date.today() + timedelta(days=400)).isoformat()
+
+    _login(client, account="finance")
+    response = client.post(
+        "/promotions",
+        json={
+            "strategy_id": "PROMO-PERM-FAR-API",
+            "strategy_name": "Permanent Far API",
+            "discount_type": "discount",
+            "discount_value": "0.10",
+            "start_time": far_future,
+            "end_time": far_future,
+            "permanent": True,
+            "status": 1,
+        },
+    )
+    payload = response.get_json()
+    assert response.status_code == 400
+    assert "开始时间不能超过一年后" in payload.get("error", "")

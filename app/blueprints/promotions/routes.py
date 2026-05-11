@@ -50,15 +50,33 @@ def _search_query() -> str:
     return str(request.args.get("q") or "").strip()
 
 
+def _search_filters() -> dict[str, object]:
+    return {
+        "query": _search_query(),
+        "status": request.args.get("status") or "all",
+        "start": str(request.args.get("start") or "").strip() or None,
+        "end": str(request.args.get("end") or "").strip() or None,
+        "permanent": request.args.get("permanent") or None,
+    }
+
+
 def _render_promotions_list(session, *, status_code: int = 200):
-    query = _search_query()
-    strategies = PromotionAdminService(session).list_strategies(query)
+    filters = _search_filters()
+    start_date = PromotionAdminService._parse_date(filters["start"])  # type: ignore[arg-type]
+    end_date = PromotionAdminService._parse_date(filters["end"])  # type: ignore[arg-type]
+    strategies = PromotionAdminService(session).list_strategies(
+        query=_search_query(),
+        status=str(filters["status"]) if filters["status"] != "all" else None,
+        start_date=start_date,
+        end_date=end_date,
+        permanent=str(filters["permanent"]) if filters["permanent"] else None,
+    )
     return (
         render_template(
             "promotions/list.html",
             page_title="促销策略",
             strategies=strategies,
-            query=query,
+            filters=filters,
         ),
         status_code,
     )
@@ -73,11 +91,19 @@ def _render_promotion_form(
     status_code: int = 200,
 ):
     products = ProductRepository(session).list_all()
+    from datetime import date as date_type
+
     if strategy is None:
         form_title = "新增促销策略"
         submit_label = "创建策略"
         form_action = url_for("promotions.create_promotion")
         back_url = url_for("promotions.list_promotions")
+        if form_values is None:
+            next_id = PromotionAdminService(session).generate_next_strategy_id()
+            form_values = {
+                "strategy_id": next_id,
+                "start_time": date_type.today().strftime("%Y/%m/%d"),
+            }
     else:
         form_title = f"编辑促销策略 {strategy.strategy_id}"
         submit_label = "保存修改"
@@ -109,12 +135,24 @@ def _render_promotion_form(
 @roles_required(StaffRole.ADMIN, StaffRole.FINANCE)
 def list_promotions():
     session = get_session()
-    query = _search_query()
-    strategies = PromotionAdminService(session).list_strategies(query)
+    filters = _search_filters()
+    start_date = PromotionAdminService._parse_date(filters["start"])  # type: ignore[arg-type]
+    end_date = PromotionAdminService._parse_date(filters["end"])  # type: ignore[arg-type]
+    strategies = PromotionAdminService(session).list_strategies(
+        query=_search_query(),
+        status=str(filters["status"]) if filters["status"] != "all" else None,
+        start_date=start_date,
+        end_date=end_date,
+        permanent=str(filters["permanent"]) if filters["permanent"] else None,
+    )
     if _wants_json():
         return jsonify(
             {
-                "query": query,
+                "query": filters["query"],
+                "status": filters["status"],
+                "start": filters["start"],
+                "end": filters["end"],
+                "permanent": filters["permanent"],
                 "strategies": [_serialize_strategy(item) for item in strategies],
             }
         )
@@ -158,6 +196,9 @@ def edit_promotion(strategy_id: str):
 def create_promotion():
     session = get_session()
     payload = _payload()
+    next_id = PromotionAdminService(session).generate_next_strategy_id()
+    payload["strategy_id"] = next_id
+    payload["strategyId"] = next_id
     try:
         strategy = PromotionAdminService(session).create_strategy(
             payload,

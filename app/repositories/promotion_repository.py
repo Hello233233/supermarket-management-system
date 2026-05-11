@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime, time
 
-from sqlalchemy import select
+from sqlalchemy import and_, extract, select
 from sqlalchemy.orm import selectinload
 
 from app.models.enums import RecordStatus
@@ -25,11 +25,37 @@ class PromotionRepository(BaseRepository):
         )
         return list(self.session.scalars(statement))
 
-    def list_filtered(self, *, keywords: Sequence[str]) -> list[PromotionStrategy]:
+    def list_filtered(
+        self,
+        *,
+        keywords: Sequence[str],
+        status: str | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        permanent: str | None = None,
+    ) -> list[PromotionStrategy]:
         statement = select(PromotionStrategy).options(selectinload(PromotionStrategy.product))
+
+        conditions = []
+        if status == "active":
+            conditions.append(PromotionStrategy.status == int(RecordStatus.ACTIVE))
+        elif status == "inactive":
+            conditions.append(PromotionStrategy.status == int(RecordStatus.INACTIVE))
+
+        if start_date is not None:
+            conditions.append(
+                PromotionStrategy.start_time >= datetime.combine(start_date, time.min)
+            )
+        if end_date is not None:
+            conditions.append(
+                PromotionStrategy.end_time <= datetime.combine(end_date, time.max)
+            )
+        if permanent == "1":
+            conditions.append(extract("year", PromotionStrategy.end_time) == 9999)
+
         for keyword in keywords:
             pattern = f"%{keyword}%"
-            statement = statement.where(
+            conditions.append(
                 PromotionStrategy.strategy_id.ilike(pattern)
                 | PromotionStrategy.strategy_name.ilike(pattern)
                 | PromotionStrategy.discount_type.ilike(pattern)
@@ -37,6 +63,10 @@ class PromotionRepository(BaseRepository):
                 | PromotionStrategy.member_level_req.ilike(pattern)
                 | PromotionStrategy.remarks.ilike(pattern)
             )
+
+        if conditions:
+            statement = statement.where(and_(*conditions))
+
         statement = statement.order_by(
             PromotionStrategy.start_time.desc(),
             PromotionStrategy.strategy_id,

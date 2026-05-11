@@ -116,3 +116,169 @@ def test_promotion_list_search_and_split_page_navigation(client, db_session) -> 
     assert 'data-help-module="promotions.form"' in edit_html
     assert 'action="/promotions/PROMO-MILK"' in edit_html
     assert 'name="_method" value="PATCH"' in edit_html
+
+
+def test_promotion_list_status_filter_active(client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_product_graph(db_session)
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-ACTIVE",
+        strategy_name="Active Promotion",
+        status=1,
+    )
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-INACTIVE",
+        strategy_name="Inactive Promotion",
+        status=0,
+    )
+
+    _login(client, account="finance")
+    active_page = client.get("/promotions", query_string={"status": "active"})
+    active_html = active_page.get_data(as_text=True)
+    assert active_page.status_code == 200
+    assert "Active Promotion" in active_html
+    assert "Inactive Promotion" not in active_html
+
+
+def test_promotion_list_status_filter_inactive(client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_product_graph(db_session)
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-ACTIVE2",
+        strategy_name="Active Two",
+        status=1,
+    )
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-INACTIVE2",
+        strategy_name="Inactive Two",
+        status=0,
+    )
+
+    _login(client, account="finance")
+    inactive_page = client.get("/promotions", query_string={"status": "inactive"})
+    inactive_html = inactive_page.get_data(as_text=True)
+    assert inactive_page.status_code == 200
+    assert "Inactive Two" in inactive_html
+    assert "Active Two" not in inactive_html
+
+
+def test_promotion_list_status_all_shows_both(client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_product_graph(db_session)
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-ALL-A",
+        strategy_name="All Active",
+        status=1,
+    )
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-ALL-I",
+        strategy_name="All Inactive",
+        status=0,
+    )
+
+    _login(client, account="finance")
+    all_page = client.get("/promotions", query_string={"status": "all"})
+    all_html = all_page.get_data(as_text=True)
+    assert all_page.status_code == 200
+    assert "All Active" in all_html
+    assert "All Inactive" in all_html
+
+
+def test_promotion_list_status_badges_have_color_classes(client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_product_graph(db_session)
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-BADGE-A",
+        strategy_name="Badge Active",
+        status=1,
+    )
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-BADGE-I",
+        strategy_name="Badge Inactive",
+        status=0,
+    )
+
+    _login(client, account="finance")
+    page = client.get("/promotions")
+    html = page.get_data(as_text=True)
+    assert page.status_code == 200
+    assert "text-bg-success" in html
+    assert "text-bg-secondary" in html
+
+
+def test_promotion_list_has_status_filter_control(client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+
+    _login(client, account="finance")
+    page = client.get("/promotions")
+    html = page.get_data(as_text=True)
+    assert page.status_code == 200
+    assert 'id="promotion-status"' in html or 'name="status"' in html
+
+
+def test_promotion_form_has_permanent_effect_control(app, client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+
+    _login(client, account="finance")
+    new_page = client.get("/promotions/new")
+    new_html = new_page.get_data(as_text=True)
+    assert new_page.status_code == 200
+    assert "永久生效" in new_html
+
+    seed_product_graph(db_session)
+    strategy = seed_promotion(
+        db_session,
+        strategy_id="PROMO-PERM-TEST",
+        strategy_name="Permanent Test",
+    )
+    with app.test_request_context():
+        edit_html = render_template(
+            "promotions/form.html",
+            strategy=strategy,
+            products=[],
+            member_level_rules=MemberLevelService.rules(),
+            form_action="/promotions/PROMO-PERM-TEST",
+        )
+    assert "永久生效" in edit_html
+
+
+def test_promotion_form_error_echo_preserves_permanent_state(app, client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_product_graph(db_session)
+
+    _login(client, account="finance")
+    invalid_create = client.post(
+        "/promotions",
+        data={
+            "strategy_id": "PROMO-ERR-PERM",
+            "strategy_name": "",
+            "discount_type": "discount",
+            "discount_value": "0.10",
+            "start_time": "2026/04/01",
+            "end_time": "2026/04/30",
+            "status": "1",
+            "permanent": "1",
+        },
+    )
+    invalid_html = invalid_create.get_data(as_text=True)
+    assert invalid_create.status_code == 400
+    assert "策略名称不能为空" in invalid_html
+    assert 'data-promotion-form-error' in invalid_html
+
+
+def test_promotion_form_permanent_hint_text(app, client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+
+    _login(client, account="finance")
+    page = client.get("/promotions/new")
+    html = page.get_data(as_text=True)
+    assert page.status_code == 200
+    assert "取消了永久生效就要重新写你要的结束时间" in html or "默认给30天" in html

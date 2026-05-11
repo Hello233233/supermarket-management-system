@@ -16,13 +16,92 @@
 <div class="card shadow-sm border-0 mb-4">
   <div class="card-body">
     <div class="text-muted small mb-3">当前共 {{ strategies|length }} 条策略记录。</div>
-    <form class="row g-2 align-items-center" method="get" action="{{ url_for('promotions.list_promotions') }}">
-      <div class="col-12 col-lg">
-        <label class="visually-hidden" for="promotion-search">搜索促销策略</label>
-        <input class="form-control form-control-lg" id="promotion-search" name="q" type="search" value="{{ query or '' }}" placeholder="搜索策略编号、名称、优惠类型、商品编号或会员等级，支持空格分词">
+    <form class="row g-3" method="get" action="{{ url_for('promotions.list_promotions') }}">
+      <div class="col-md-3">
+        <label class="form-label" for="start">开始日期</label>
+        <div class="sales-date-field" data-date-field>
+          <input class="form-control sales-date-field__input" id="start" name="start" type="text" inputmode="numeric" autocomplete="off" value="{{ filters.start or '' }}" placeholder="年/月/日" data-date-input data-date-label="开始日期">
+          <button class="sales-date-field__toggle" type="button" aria-label="打开开始日期日历" data-date-toggle>
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M11 1a.75.75 0 0 1 .75.75V2h.5A1.75 1.75 0 0 1 14 3.75v8.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5A1.75 1.75 0 0 1 3.75 2h.5v-.25a.75.75 0 0 1 1.5 0V2h4.5v-.25A.75.75 0 0 1 11 1Zm1.25 4.5h-8.5a.25.25 0 0 0-.25.25v6.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-6.5a.25.25 0 0 0-.25-.25Zm-8.5-2a.25.25 0 0 0-.25.25V4h8.5v-.25a.25.25 0 0 0-.25-.25h-.5v.25a.75.75 0 0 1-1.5 0V3.5h-4.5v.25a.75.75 0 0 1-1.5 0V3.5h-.5Z"/>
+            </svg>
+          </button>
+          <div class="sales-date-field__panel card shadow border-0" hidden data-date-panel>
+            <div class="sales-date-field__panel-body">
+              <div class="sales-date-field__toolbar">
+                <div class="sales-date-field__nav">
+                  <button class="btn btn-sm btn-light" type="button" data-date-prev-year aria-label="上一年">‹</button>
+                  <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-year>年份</button>
+                  <button class="btn btn-sm btn-light" type="button" data-date-next-year aria-label="下一年">›</button>
+                </div>
+                <div class="sales-date-field__nav">
+                  <button class="btn btn-sm btn-light" type="button" data-date-prev-month aria-label="上一月">‹</button>
+                  <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-month>月份</button>
+                  <button class="btn btn-sm btn-light" type="button" data-date-next-month aria-label="下一月">›</button>
+                </div>
+              </div>
+              <div class="sales-date-field__weekdays" aria-hidden="true">
+                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+              </div>
+              <div class="sales-date-field__days" data-date-days></div>
+            </div>
+          </div>
+        </div>
+        <div class="invalid-feedback d-block" hidden data-date-error></div>
       </div>
-      <div class="col-12 col-lg-auto d-flex gap-2">
-        <button class="btn btn-primary" type="submit">搜索</button>
+      <div class="col-md-3">
+        <label class="form-label" for="end">结束日期</label>
+        <div class="sales-date-field" data-date-field>
+          <input class="form-control sales-date-field__input" id="end" name="end" type="text" inputmode="numeric" autocomplete="off" value="{{ filters.end or '' }}" placeholder="年/月/日" data-date-input data-date-label="结束日期">
+          <button class="sales-date-field__toggle" type="button" aria-label="打开结束日期日历" data-date-toggle>
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M11 1a.75.75 0 0 1 .75.75V2h.5A1.75 1.75 0 0 1 14 3.75v8.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5A1.75 1.75 0 0 1 3.75 2h.5v-.25a.75.75 0 0 1 1.5 0V2h4.5v-.25A.75.75 0 0 1 11 1Zm1.25 4.5h-8.5a.25.25 0 0 0-.25.25v6.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-6.5a.25.25 0 0 0-.25-.25Zm-8.5-2a.25.25 0 0 0-.25.25V4h8.5v-.25a.25.25 0 0 0-.25-.25h-.5v.25a.75.75 0 0 1-1.5 0V3.5h-4.5v.25a.75.75 0 0 1-1.5 0V3.5h-.5Z"/>
+            </svg>
+          </button>
+          <div class="sales-date-field__panel card shadow border-0" hidden data-date-panel>
+            <div class="sales-date-field__panel-body">
+              <div class="sales-date-field__toolbar">
+                <div class="sales-date-field__nav">
+                  <button class="btn btn-sm btn-light" type="button" data-date-prev-year aria-label="上一年">‹</button>
+                  <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-year>年份</button>
+                  <button class="btn btn-sm btn-light" type="button" data-date-next-year aria-label="下一年">›</button>
+                </div>
+                <div class="sales-date-field__nav">
+                  <button class="btn btn-sm btn-light" type="button" data-date-prev-month aria-label="上一月">‹</button>
+                  <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-month>月份</button>
+                  <button class="btn btn-sm btn-light" type="button" data-date-next-month aria-label="下一月">›</button>
+                </div>
+              </div>
+              <div class="sales-date-field__weekdays" aria-hidden="true">
+                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+              </div>
+              <div class="sales-date-field__days" data-date-days></div>
+            </div>
+          </div>
+        </div>
+        <div class="invalid-feedback d-block" hidden data-date-error></div>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="promotion-search">关键词</label>
+        <input class="form-control" id="promotion-search" name="q" type="search" value="{{ filters.query or '' }}" placeholder="编号、名称、类型、商品编号等">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="promotion-status">状态</label>
+        <select class="form-select" id="promotion-status" name="status">
+          <option value="all" {% if filters.status == 'all' %}selected{% endif %}>全部状态</option>
+          <option value="active" {% if filters.status == 'active' %}selected{% endif %}>启用</option>
+          <option value="inactive" {% if filters.status == 'inactive' %}selected{% endif %}>停用</option>
+        </select>
+      </div>
+      <div class="col-md-12">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="permanent" name="permanent" value="1"
+            {% if filters.permanent == '1' %}checked{% endif %}>
+          <label class="form-check-label" for="permanent">仅看永久生效</label>
+        </div>
+      </div>
+      <div class="col-12 d-flex gap-2">
+        <button class="btn btn-primary" type="submit">筛选</button>
         <a class="btn btn-outline-secondary" href="{{ url_for('promotions.list_promotions') }}">重置</a>
       </div>
     </form>
@@ -73,8 +152,14 @@
               全局
               {% endif %}
             </td>
-            <td>{{ strategy.start_time }} 至 {{ strategy.end_time }}</td>
-            <td>{{ "启用" if strategy.status == 1 else "停用" }}</td>
+            <td>{{ strategy.start_time }} {% if strategy.is_permanent %}起 永久生效{% else %}至 {{ strategy.end_time }}{% endif %}</td>
+            <td>
+              {% if strategy.status == 1 %}
+              <span class="badge text-bg-success">启用</span>
+              {% else %}
+              <span class="badge text-bg-secondary">停用</span>
+              {% endif %}
+            </td>
             <td>
               <a class="btn btn-sm btn-outline-primary" href="{{ url_for('promotions.promotion_detail', strategy_id=strategy.strategy_id) }}">详情</a>
             </td>
@@ -89,4 +174,18 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
+<script>
+  (() => {
+    const statusSelect = document.getElementById("promotion-status");
+    if (statusSelect) {
+      statusSelect.addEventListener("change", () => {
+        statusSelect.form.requestSubmit();
+      });
+    }
+  })();
+</script>
 {% endblock %}

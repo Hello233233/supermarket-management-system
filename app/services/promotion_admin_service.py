@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import calendar
 import re
 from collections.abc import Mapping
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from sqlalchemy.orm import Session
@@ -17,6 +18,8 @@ from app.services.member_level_service import MemberLevelService
 from app.services.unit_of_work import UnitOfWork
 from app.utils.errors import ConflictError, NotFoundError, ValidationError
 
+PERMANENT_END_TIME = datetime(9999, 12, 31, 23, 59, 59)
+
 
 class PromotionAdminService:
     def __init__(self, session: Session) -> None:
@@ -24,11 +27,32 @@ class PromotionAdminService:
         self.promotions = PromotionRepository(session)
         self.products = ProductRepository(session)
 
-    def list_strategies(self, query: str | None = None) -> list[PromotionStrategy]:
+    def list_strategies(
+        self,
+        query: str | None = None,
+        status: str | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        permanent: str | None = None,
+    ) -> list[PromotionStrategy]:
         keywords = tuple(self._split_keywords(query or ""))
-        if not keywords:
+        resolved_status = self._resolve_status(status)
+        has_filters = (
+            keywords
+            or resolved_status is not None
+            or start_date is not None
+            or end_date is not None
+            or permanent is not None
+        )
+        if not has_filters:
             return self.promotions.list_all()
-        return self.promotions.list_filtered(keywords=keywords)
+        return self.promotions.list_filtered(
+            keywords=keywords,
+            status=resolved_status,
+            start_date=start_date,
+            end_date=end_date,
+            permanent=permanent,
+        )
 
     def create_strategy(self, payload: Mapping[str, object], *, actor_id: str) -> PromotionStrategy:
         strategy_id = str(payload.get("strategy_id") or payload.get("strategyId") or "").strip()
@@ -144,7 +168,26 @@ class PromotionAdminService:
         if require_full_payload or "status" in payload:
             strategy.status = self._status(payload.get("status", RecordStatus.ACTIVE.value))
 
+        self._apply_permanent(strategy, payload)
+
         self._validate(strategy)
+
+    @staticmethod
+    def _apply_permanent(strategy: PromotionStrategy, payload: Mapping[str, object]) -> None:
+        permanent_raw = payload.get("permanent")
+        if permanent_raw is None:
+            permanent_raw = payload.get("permanent_effect")
+        if permanent_raw is None:
+            return
+        val = str(permanent_raw).strip()
+        if val in ("1", "true", "True", "on"):
+            strategy.end_time = PERMANENT_END_TIME
+        elif val in ("0", "false", "False"):
+            explicit_end = payload.get("end_time") or payload.get("endTime")
+            if not explicit_end:
+                strategy.end_time = datetime.combine(
+                    date.today() + timedelta(days=30), time.max
+                )
 
     @staticmethod
     def _validate(strategy: PromotionStrategy) -> None:
@@ -152,6 +195,14 @@ class PromotionAdminService:
             raise ValidationError("策略名称不能为空。")
         if strategy.start_time > strategy.end_time:
             raise ValidationError("开始时间必须早于结束时间。")
+        today = date.today()
+        try:
+            max_start = date(today.year + 1, today.month, today.day)
+        except ValueError:
+            last_day = calendar.monthrange(today.year + 1, today.month)[1]
+            max_start = date(today.year + 1, today.month, last_day)
+        if strategy.start_time.date() > max_start:
+            raise ValidationError("开始时间不能超过一年后。")
         if (
             strategy.product_id is None
             and strategy.member_level_req is None
@@ -237,5 +288,37 @@ class PromotionAdminService:
         )
 
     @staticmethod
+    def _resolve_status(status: str | None) -> str | None:
+        if status in ("active", "inactive"):
+            return status
+        return None
+
+    @staticmethod
+    def _parse_date(raw: str | None) -> date | None:
+        if not raw:
+            return None
+        text = raw.strip()
+        try:
+            normalized = PromotionAdminService._normalize_date_text(text)
+            return date.fromisoformat(normalized)
+        except (ValueError, TypeError):
+            return None
+
+    @staticmethod
     def _split_keywords(query: str) -> list[str]:
         return [keyword for keyword in re.split(r"\s+", query.strip()) if keyword]
+
+    def generate_next_strategy_id(self) -> str:
+        existing = [s.strategy_id for s in self.promotions.list_all()]
+        year = str(date.today().year)
+        prefix = f"DIS{year}-"
+        max_seq = 0
+        for sid in existing:
+            if sid.startswith(prefix):
+                try:
+                    seq = int(sid[len(prefix):])
+                    if seq > max_seq:
+                        max_seq = seq
+                except ValueError:
+                    pass
+        return f"{prefix}{max_seq + 1:02d}"

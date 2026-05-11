@@ -62,6 +62,10 @@ class PromotionStrategy(Base):
             self.status == RecordStatus.ACTIVE and self.start_time <= current_time <= self.end_time
         )
 
+    @property
+    def is_permanent(self) -> bool:
+        return self.end_time.year == 9999
+
 
 class PromotionRelation(Base):
     __tablename__ = "PromotionRelations"

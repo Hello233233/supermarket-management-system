@@ -57,10 +57,16 @@
       <dd class="col-sm-9">{{ strategy.start_time }}</dd>
 
       <dt class="col-sm-3">结束时间</dt>
-      <dd class="col-sm-9">{{ strategy.end_time }}</dd>
+      <dd class="col-sm-9">{% if strategy.is_permanent %}永久生效{% else %}{{ strategy.end_time }}{% endif %}</dd>
 
       <dt class="col-sm-3">状态</dt>
-      <dd class="col-sm-9">{{ "启用" if strategy.status == 1 else "停用" }}</dd>
+      <dd class="col-sm-9">
+        {% if strategy.status == 1 %}
+        <span class="badge text-bg-success">启用</span>
+        {% else %}
+        <span class="badge text-bg-secondary">停用</span>
+        {% endif %}
+      </dd>
 
       <dt class="col-sm-3">备注</dt>
       <dd class="col-sm-9">{{ strategy.remarks or "-" }}</dd>

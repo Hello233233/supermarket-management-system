@@ -213,3 +213,181 @@ def test_bogo_rejects_fractional_quantities() -> None:
     )
 
     assert discount == Decimal("0.00")
+
+
+def test_promotion_admin_rejects_start_time_exceeding_one_year(db_session) -> None:
+    from datetime import date, timedelta
+
+    far_future = (date.today() + timedelta(days=366)).isoformat()
+    payload = {
+        "strategy_id": "PROMO-FAR",
+        "strategy_name": "Far Future Start",
+        "discount_type": "discount",
+        "discount_value": "0.10",
+        "threshold_amount": "100.00",
+        "start_time": far_future,
+        "end_time": far_future,
+        "status": "1",
+    }
+    with pytest.raises(ValidationError) as exc_info:
+        PromotionAdminService(db_session).create_strategy(payload, actor_id="A001")
+    assert "开始时间不能超过一年后" in str(exc_info.value)
+
+
+def test_promotion_admin_accepts_start_time_within_one_year(db_session) -> None:
+    from datetime import date, timedelta
+
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    end_date = (date.today() + timedelta(days=31)).isoformat()
+    payload = {
+        "strategy_id": "PROMO-NEAR",
+        "strategy_name": "Near Future Start",
+        "discount_type": "discount",
+        "discount_value": "0.10",
+        "threshold_amount": "100.00",
+        "start_time": tomorrow,
+        "end_time": end_date,
+        "status": "1",
+    }
+    strategy = PromotionAdminService(db_session).create_strategy(payload, actor_id="A001")
+    assert strategy.strategy_id == "PROMO-NEAR"
+
+
+def test_promotion_admin_permanent_payload_sets_far_future_end_time(db_session) -> None:
+    from datetime import date, timedelta
+
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    payload = {
+        "strategy_id": "PROMO-PERM",
+        "strategy_name": "Permanent Promotion",
+        "discount_type": "discount",
+        "discount_value": "0.10",
+        "threshold_amount": "100.00",
+        "start_time": tomorrow,
+        "end_time": tomorrow,
+        "permanent": "1",
+        "status": "1",
+    }
+    strategy = PromotionAdminService(db_session).create_strategy(payload, actor_id="A001")
+    assert strategy.end_time.year == 9999
+    assert strategy.end_time.month == 12
+    assert strategy.end_time.day == 31
+
+
+def test_promotion_admin_permanent_does_not_relax_start_time_validation(db_session) -> None:
+    from datetime import date, timedelta
+
+    far_future = (date.today() + timedelta(days=400)).isoformat()
+    payload = {
+        "strategy_id": "PROMO-PERM-FAR",
+        "strategy_name": "Permanent Far Start",
+        "discount_type": "discount",
+        "discount_value": "0.10",
+        "threshold_amount": "100.00",
+        "start_time": far_future,
+        "end_time": far_future,
+        "permanent": "1",
+        "status": "1",
+    }
+    with pytest.raises(ValidationError) as exc_info:
+        PromotionAdminService(db_session).create_strategy(payload, actor_id="A001")
+    assert "开始时间不能超过一年后" in str(exc_info.value)
+
+
+def test_promotion_admin_update_with_permanent_sets_far_future_end(db_session) -> None:
+    from datetime import date, datetime, timedelta
+
+    tomorrow = datetime.combine(date.today() + timedelta(days=1), datetime.min.time())
+    end_date = datetime.combine(date.today() + timedelta(days=31), datetime.max.time())
+
+    seed_promotion = PromotionStrategy(
+        strategy_id="PROMO-UPD-PERM",
+        strategy_name="Update Permanent Test",
+        discount_type="discount",
+        discount_value=Decimal("0.10"),
+        threshold_amount=Decimal("100.00"),
+        start_time=tomorrow,
+        end_time=end_date,
+        status=1,
+    )
+    db_session.add(seed_promotion)
+    db_session.flush()
+
+    payload = {"permanent": "1"}
+    strategy = PromotionAdminService(db_session).update_strategy(
+        "PROMO-UPD-PERM", payload, actor_id="A001"
+    )
+    assert strategy.end_time.year == 9999
+
+
+def test_promotion_admin_update_cancel_permanent_defaults_thirty_days(db_session) -> None:
+    from datetime import date, datetime, timedelta
+
+    start_dt = datetime.combine(date.today() + timedelta(days=1), datetime.min.time())
+    far_end = datetime(9999, 12, 31, 23, 59, 59)
+
+    seed_promotion = PromotionStrategy(
+        strategy_id="PROMO-CANCEL-PERM",
+        strategy_name="Cancel Permanent Test",
+        discount_type="discount",
+        discount_value=Decimal("0.10"),
+        threshold_amount=Decimal("100.00"),
+        start_time=start_dt,
+        end_time=far_end,
+        status=1,
+    )
+    db_session.add(seed_promotion)
+    db_session.flush()
+
+    payload = {"permanent": "0"}
+    strategy = PromotionAdminService(db_session).update_strategy(
+        "PROMO-CANCEL-PERM", payload, actor_id="A001"
+    )
+    expected_end = (date.today() + timedelta(days=30))
+    assert strategy.end_time.date() == expected_end
+
+
+def test_promotion_admin_update_cancel_permanent_with_json_false(db_session) -> None:
+    """JSON API sends permanent=false (bool, not string) — must cancel permanent."""
+    from datetime import date, datetime, timedelta
+
+    start_dt = datetime.combine(date.today() + timedelta(days=1), datetime.min.time())
+    far_end = datetime(9999, 12, 31, 23, 59, 59)
+
+    seed_promotion = PromotionStrategy(
+        strategy_id="PROMO-JSON-FALSE",
+        strategy_name="JSON False Test",
+        discount_type="discount",
+        discount_value=Decimal("0.10"),
+        threshold_amount=Decimal("100.00"),
+        start_time=start_dt,
+        end_time=far_end,
+        status=1,
+    )
+    db_session.add(seed_promotion)
+    db_session.flush()
+
+    strategy = PromotionAdminService(db_session).update_strategy(
+        "PROMO-JSON-FALSE", {"permanent": False}, actor_id="A001"
+    )
+    expected_end = (date.today() + timedelta(days=30))
+    assert strategy.end_time.date() == expected_end
+
+
+def test_promotion_admin_rejects_start_time_exceeding_one_year_boundary(db_session) -> None:
+    from datetime import date, timedelta
+
+    far_future = (date.today() + timedelta(days=367)).isoformat()
+    payload = {
+        "strategy_id": "PROMO-BOUNDARY",
+        "strategy_name": "One Year Boundary",
+        "discount_type": "discount",
+        "discount_value": "0.10",
+        "threshold_amount": "100.00",
+        "start_time": far_future,
+        "end_time": far_future,
+        "status": "1",
+    }
+    with pytest.raises(ValidationError) as exc_info:
+        PromotionAdminService(db_session).create_strategy(payload, actor_id="A001")
+    assert "开始时间不能超过一年后" in str(exc_info.value)

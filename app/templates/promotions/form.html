@@ -2,6 +2,20 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/sales-list.css') }}">
+<style>
+  .system-readonly-field {
+    background-color: #f1f3f5;
+    border-color: #d0d7de;
+    color: #495057;
+    cursor: not-allowed;
+  }
+
+  .system-readonly-field:focus {
+    background-color: #f1f3f5;
+    border-color: #d0d7de;
+    box-shadow: none;
+  }
+</style>
 {% endblock %}
 
 {% block content %}
@@ -36,7 +50,7 @@
       {% endif %}
       <div class="col-md-4">
         <label class="form-label" for="strategy_id">策略编号</label>
-        <input class="form-control" id="strategy_id" name="strategy_id" value="{{ strategy_id_value }}" {% if strategy %}readonly{% endif %} required>
+        <input class="form-control system-readonly-field" id="strategy_id" name="strategy_id" type="text" value="{{ strategy_id_value }}" readonly tabindex="-1" aria-readonly="true" required>
       </div>
       <div class="col-md-8">
         <label class="form-label" for="strategy_name">策略名称</label>
@@ -95,7 +109,7 @@
       </div>
       <div class="col-md-6">
         <label class="form-label" for="start_time">开始时间</label>
-        <div class="sales-date-field" data-date-field>
+        <div class="sales-date-field" data-date-field data-max-date="today-plus-1-year">
           <input class="form-control sales-date-field__input" id="start_time" name="start_time" type="text" inputmode="numeric" autocomplete="off" value="{{ start_time_value }}" placeholder="年/月/日" data-date-input data-date-label="开始时间" required>
           <button class="sales-date-field__toggle" type="button" aria-label="打开开始时间日历" data-date-toggle>
             <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -158,6 +172,16 @@
         <div class="invalid-feedback d-block" hidden data-date-error></div>
       </div>
       <div class="col-12">
+        <div class="form-check">
+          {% set permanent_checked = values.get('permanent') == '1' or (strategy and strategy.is_permanent) %}
+          <input class="form-check-input" type="checkbox" id="permanent" name="permanent" value="1"
+            {% if permanent_checked %}checked{% endif %}
+            data-permanent-toggle>
+          <label class="form-check-label" for="permanent">永久生效</label>
+        </div>
+        <div class="form-text" data-permanent-hint>取消了永久生效就要重新写你要的结束时间，默认给30天</div>
+      </div>
+      <div class="col-12">
         <label class="form-label" for="remarks">备注</label>
         <textarea class="form-control" id="remarks" name="remarks" rows="2">{{ remarks_value }}</textarea>
       </div>
@@ -178,4 +202,71 @@
 
 {% block extra_scripts %}
 <script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
+<script>
+  (() => {
+    const permanentToggle = document.getElementById("permanent");
+    const endTimeInput = document.getElementById("end_time");
+    if (!permanentToggle || !endTimeInput) return;
+
+    const endTimeContainer = endTimeInput.closest(".sales-date-field");
+    const endTimeToggle = endTimeContainer?.querySelector("[data-date-toggle]");
+    const endTimePanel = endTimeContainer?.querySelector("[data-date-panel]");
+
+    const formatDate = (date) => {
+      return [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, "0"),
+        String(date.getDate()).padStart(2, "0"),
+      ].join("/");
+    };
+
+    let blockEndTimeEdit = false;
+
+    const stopCalendarOpen = (event) => {
+      if (!blockEndTimeEdit) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (endTimePanel) endTimePanel.hidden = true;
+    };
+
+    const setEndTimeReadonly = (readonly) => {
+      blockEndTimeEdit = readonly;
+      endTimeInput.readOnly = readonly;
+      if (endTimeToggle) {
+        endTimeToggle.hidden = readonly;
+        endTimeToggle.disabled = readonly;
+      }
+      if (readonly) {
+        endTimeInput.classList.add("bg-light");
+        if (endTimePanel) endTimePanel.hidden = true;
+      } else {
+        endTimeInput.classList.remove("bg-light");
+      }
+    };
+
+    const updateEndTimeState = () => {
+      if (permanentToggle.checked) {
+        endTimeInput.value = "9999/12/31";
+        setEndTimeReadonly(true);
+      } else {
+        const today = new Date();
+        const thirtyDaysLater = new Date(today);
+        thirtyDaysLater.setDate(today.getDate() + 30);
+        endTimeInput.value = formatDate(thirtyDaysLater);
+        setEndTimeReadonly(false);
+      }
+    };
+
+    // Prevent the SalesDateField panel from opening on readonly input
+    endTimeInput.addEventListener("focus", stopCalendarOpen, true);
+    endTimeInput.addEventListener("click", stopCalendarOpen, true);
+    if (endTimeToggle) {
+      endTimeToggle.addEventListener("click", stopCalendarOpen, true);
+    }
+
+    permanentToggle.addEventListener("change", updateEndTimeState);
+    updateEndTimeState();
+  })();
+</script>
 {% endblock %}
