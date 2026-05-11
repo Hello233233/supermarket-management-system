@@ -1224,3 +1224,92 @@ T045 Role-sensitive help delivery
 - `T125-T127` 在所有实现任务完成后执行，验证无回归。
 - 所有任务不修改 `sql/` 目录下的文件，不修改 `DECIMAL(18,3)` 字段类型。
 - 保留 `StockService._normalize()` 和 `CheckoutService._aggregate_items()` 中的现有整数校验逻辑。
+
+---
+
+## Phase 15: Defect Closure - Promotion Strategy Status Search and Permanent Effect
+
+**Purpose**: 追加促销策略列表与表单体验收口：列表参考供应商管理页支持状态筛选并用颜色标识状态；新增/编辑促销策略支持“不改 SQL schema”的永久生效开关；开始时间新增“不能超过今天后推 1 年”的前后端约束。
+**Status**: 待执行。本阶段只登记任务，不直接修改业务代码。
+**Confirmed Boundary**: 不新增 `PromotionStrategies` 字段，不修改 `sql/`；永久生效以固定远期 `EndTime=9999-12-31 23:59:59` 表达。取消永久生效不恢复旧结束时间，结束时间默认重置为今天后 30 天，且该逻辑与开始时间无关。
+
+- [X] T128 [US4] Record promotion permanent-effect and date-limit requirements in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `docs/verification-checklist.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`
+  模块: `US4 / Promotion Requirement Delta`
+  任务类别: 文档 / 验收
+  输入依赖: `T073`, `T096`, `T097`
+  涉及文件或模块: `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `docs/verification-checklist.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`
+  目标: 固化本阶段促销管理行为边界，明确不改 SQL schema、固定远期结束时间、取消永久后默认 30 天、开始时间最多后推 1 年、状态筛选和状态颜色标识，并补齐 plan 与 data-model 的 Phase 15 一致性说明。
+  验收标准: 文档明确 `StartTime` 仍为真实开始时间；永久生效只影响 `EndTime`；取消永久后 `EndTime` 不恢复旧值而默认写入今天后 30 天；新增和编辑都执行开始时间上限校验；列表状态筛选至少支持全部、启用、停用；`Status=1` 页面显示启用、`Status=0` 页面显示停用/失效且状态栏带颜色标识；HTTP 契约说明 `GET /promotions` 的 `q`/`status` 查询参数和 POST/PATCH 的 `permanent`/`permanent_effect`/`end_time` 语义；plan.md 包含 Phase 15 计划/约束；data-model.md 在 `PromotionStrategies` 表说明中记录 `9999-12-31 23:59:59` 应用层哨兵值；不得要求新增 `IsPermanent`、`Permanent` 或等价 SQL 字段。
+  完成记录: 2026-05-11 T128 仅修改规格、HTTP 契约、数据模型、计划、人工验收清单和本任务条目；未修改 `app/`、`tests/`、`sql/` 业务或测试文件；未勾选 `T129+`。
+
+- [ ] T129 [P] [US4] Add promotion page regression tests in `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_reporting_system_contract.py`
+  模块: `US4 / Promotion Page Contract Tests`
+  任务类别: 测试 / 契约测试
+  输入依赖: `T128`
+  涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_reporting_system_contract.py`
+  目标: 先写失败优先测试，覆盖促销列表状态筛选、状态 badge、新增/编辑表单永久生效开关、结束时间只读状态、提示文案和错误回显。
+  验收标准: 测试断言 `/promotions?status=active` 只展示启用策略、`/promotions?status=inactive` 只展示停用策略、状态列包含 `text-bg-success` / `text-bg-secondary`；新增和编辑表单包含“永久生效”控件及“取消了永久生效就要重新写你要的结束时间，默认给30天”提示；错误回显时永久生效状态、远期结束时间或用户输入值不丢失。
+
+- [ ] T130 [P] [US4] Add promotion admin validation tests in `tests/unit/test_promotion_engine.py`, `tests/contract/test_reporting_system_contract.py`
+  模块: `US4 / Promotion Validation Tests`
+  任务类别: 测试 / 单元测试 / 契约测试
+  输入依赖: `T128`
+  涉及文件或模块: `tests/unit/test_promotion_engine.py`, `tests/contract/test_reporting_system_contract.py`
+  目标: 覆盖后端兜底规则：新增和编辑促销策略时 `StartTime` 不能超过今天后推 1 年，永久生效的远期 `EndTime` 不放宽 `StartTime`。
+  验收标准: 构造开始时间为今天后 1 年内的 payload 可通过；开始时间超过今天后推 1 年的 POST/PATCH 返回 400 并提示“开始时间不能超过一年后。”；永久生效 payload 写入远期 `EndTime` 时仍执行开始时间上限和 `StartTime <= EndTime` 校验。
+
+- [ ] T131 [US4] Implement promotion status filters following supplier list patterns in `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/blueprints/promotions/routes.py`
+  模块: `US4 / Promotion Status Filtering`
+  任务类别: 后端 / 查询
+  输入依赖: `T129`
+  涉及文件或模块: `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/blueprints/promotions/routes.py`
+  目标: 参考供应商管理的 `active_only` 查询分层，但促销列表采用更明确的三态筛选口径：全部、启用、停用。
+  验收标准: 服务层解析 `status=all|active|inactive`，非法值回退或拒绝方式与现有列表参数风格一致；仓储层在关键词筛选之外追加 `PromotionStrategies.Status` 条件；HTML 和 JSON 列表响应保留当前查询状态；不改变 `/promotions/active` 的既有语义。
+
+- [ ] T132 [US4] Extend reusable date-field max-date behavior from sales order sample in `app/static/js/sales-date-field.js`, `app/templates/promotions/form.html`
+  模块: `US4 / Date Field Frontend Constraint`
+  任务类别: 前端 / 日期控件
+  输入依赖: `T130`
+  涉及文件或模块: `app/static/js/sales-date-field.js`, `app/templates/promotions/form.html`, `app/templates/sales/list.html`, `app/services/sales_query_service.py`
+  目标: 参考销售订单样例中 `app/templates/sales/list.html` 的 `data-max-date="today"`、`app/static/js/sales-date-field.js` 的禁用未来日期逻辑，以及 `SalesQueryService` 的后端兜底模式；促销开始时间改为“不能超过今天后推 1 年”。
+  验收标准: 日期控件支持促销开始时间的最大日期声明，例如 `data-max-date="today-plus-1-year"` 或等价显式上限；日历禁用超过一年后的日期，手输超过上限时显示“开始时间不能超过一年后（YYYY/MM/DD）。”并阻止提交；销售订单页面的 `data-max-date="today"` 行为和提示不回退。
+
+- [ ] T133 [US4] Implement permanent-effect toggle without SQL changes in `app/templates/promotions/form.html`, `app/static/js/sales-date-field.js`, `app/services/promotion_admin_service.py`
+  模块: `US4 / Promotion Permanent Effect`
+  任务类别: 前端 / 后端
+  输入依赖: `T129`, `T130`, `T132`
+  涉及文件或模块: `app/templates/promotions/form.html`, `app/static/js/sales-date-field.js`, `app/services/promotion_admin_service.py`
+  目标: 新增/编辑促销策略表单提供“永久生效”开关；开启时结束时间写固定远期值并只读；取消时结束时间可编辑并默认今天后 30 天。
+  验收标准: 开启永久生效后 `end_time` 显示或提交为 `9999/12/31`，对应后端保存为 `9999-12-31 23:59:59`；结束时间输入框不可修改但仍能随表单提交；取消开关后不恢复旧结束时间，自动填今天后 30 天且用户可继续编辑；提示文案位于永久生效控件下方；开始时间不被该切换逻辑读取或改写。
+
+- [ ] T134 [US4] Update promotion list and detail status presentation in `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`
+  模块: `US4 / Promotion Status UI`
+  任务类别: 前端
+  输入依赖: `T131`
+  涉及文件或模块: `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`
+  目标: 促销列表参考供应商管理页的搜索和状态展示，状态栏使用颜色 badge，并在筛选区提供状态筛选控件。
+  验收标准: 启用显示绿色 `text-bg-success` badge，停用显示灰色 `text-bg-secondary` badge；筛选控件提交后保留 `q` 和 `status` 参数；重置恢复全部状态；详情页状态展示同步使用颜色标识；列表的策略数量提示与当前筛选结果一致。
+
+- [ ] T135 [US4] Add backend permanent-end and start-date validation in `app/services/promotion_admin_service.py`, `app/models/promotion.py`
+  模块: `US4 / Promotion Backend Guardrails`
+  任务类别: 后端 / 校验
+  输入依赖: `T130`, `T133`
+  涉及文件或模块: `app/services/promotion_admin_service.py`, `app/models/promotion.py`
+  目标: 服务端集中定义远期结束时间常量和开始时间上限校验，新增和编辑共用；必要时在模型展示辅助中识别远期结束时间为永久生效，但不新增映射字段。
+  验收标准: `_apply_payload()` 或等价入口能识别表单/JSON 中的永久生效标记并覆盖 `end_time`；`_validate()` 拒绝 `strategy.start_time.date() > today + 1 year`；2 月 29 日场景采用自然年份后推规则并落到有效日期；`PromotionStrategy.is_active()` 对远期结束时间无需特殊分支即可保持永久生效；不修改 `sql/001_core_schema.sql`、`sql/002_constraints_and_reference_data.sql` 或模型列定义。
+
+- [ ] T136 [US4] Run focused promotion verification in `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_reporting_system_contract.py`, `tests/unit/test_promotion_engine.py`
+  模块: `US4 / Promotion Verification`
+  任务类别: 测试 / 回归验证
+  输入依赖: `T131`, `T132`, `T133`, `T134`, `T135`
+  涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_reporting_system_contract.py`, `tests/unit/test_promotion_engine.py`
+  目标: 执行本阶段聚焦测试，确认状态筛选、永久生效、开始时间上限和既有促销校验均通过。
+  验收标准: 指定 pytest 测试全部通过；若出现与本阶段无关的既有失败，记录失败测试名和原因，不借本阶段修改无关模块；确认未产生任何 `sql/` schema 变更。
+
+### Phase 15 Dependencies & Execution Notes
+
+- `T128` 先完成文档边界，避免后续实现误加 SQL 字段。
+- `T129-T130` 先写失败优先测试，分别覆盖页面行为和后端校验。
+- `T131` 可与 `T132` 并行；`T133` 依赖日期控件扩展和校验测试。
+- `T134` 依赖状态筛选后端参数；`T135` 是保存层兜底，必须覆盖新增和编辑。
+- `T136` 只运行聚焦测试；本阶段不得修改 `sql/`，不得引入 `IsPermanent`、`Permanent` 或等价新列。

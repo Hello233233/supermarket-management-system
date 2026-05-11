@@ -72,3 +72,19 @@ tests/
 ## Complexity Tracking
 
 > 无违规，无需记录。
+
+## Phase 15 Plan Addendum: Promotion Permanent Effect and Status Filtering
+
+本段补充 Phase 15 的促销策略缺陷收口计划，不替换前述库存数量整数化计划。Phase 15 的目标是补齐促销列表状态筛选、状态颜色标识、永久生效表达和开始时间上限的规格与实现边界。
+
+**Scope**:
+- 促销列表新增状态筛选口径，至少支持全部、启用、停用；`Status=1` 显示启用，`Status=0` 显示停用/失效，状态栏带颜色标识。
+- 促销新增和编辑表单支持永久生效，但不修改 SQL schema，不新增 `IsPermanent`、`Permanent` 或等价字段。
+- 永久生效使用固定远期 `EndTime=9999-12-31 23:59:59` 表达；`StartTime` 仍为真实开始时间，永久生效只影响 `EndTime`。
+- 取消永久生效不恢复旧 `EndTime`，结束时间默认今天后 30 天，用户可重新编辑。
+- 新增和编辑促销策略时，`StartTime` 不能超过今天后推 1 年。
+
+**Constraints**:
+- 不修改 `sql/` schema 和 `PromotionStrategies` 表字段。
+- HTTP 契约只描述 `GET /promotions` 的 `q`/`status` 查询参数，以及 `POST`/`PATCH` 的 `permanent`/`permanent_effect`/`end_time` 语义；T128 不实现代码。
+- 后续实现任务必须先写聚焦测试，再修改 route/service/template，且不得把永久生效误建模为新数据库列。

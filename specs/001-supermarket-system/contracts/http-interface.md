@@ -93,6 +93,14 @@ Shelf operation contract notes:
 | PATCH | `/promotions/{strategyId}` | 修改促销策略 | 财务、管理员 |
 | GET | `/promotions/active` | 当前生效促销查询 | 收银员、财务、管理员 |
 
+Promotion contract notes:
+- `GET /promotions` 必须支持 `q` 和 `status` 查询参数。`q` 用于按策略编号、策略名称、优惠类型、商品编号等关键字搜索；`status` 至少支持 `all`、`active`、`inactive`，分别表示全部、启用、停用。非法值的回退或拒绝方式应与现有列表参数风格保持一致。
+- 促销列表中 `Status=1` 页面显示为“启用”，`Status=0` 页面显示为“停用”或“失效”；状态栏必须使用颜色标识区分，例如启用为成功色、停用/失效为次要色。
+- `POST /promotions` 与 `PATCH /promotions/{strategyId}` 可接收表单或 JSON 中的 `permanent` 或 `permanent_effect` 布尔语义字段，用于表达永久生效；这两个字段仅是应用层提交语义，不要求也不得新增 `PromotionStrategies` SQL 字段。
+- 当 `permanent` 或 `permanent_effect` 为真时，服务端必须忽略普通 `end_time` 输入并保存 `EndTime=9999-12-31 23:59:59`；`StartTime` 仍保存真实开始时间，永久生效不得读取、改写或放宽 `StartTime`。
+- 当 `permanent` 或 `permanent_effect` 为假，或用户在编辑页取消永久生效时，服务端不得恢复旧 `EndTime`；结束时间默认今天后 30 天，且用户可通过 `end_time` 重新提交自定义结束时间。
+- `POST /promotions` 与 `PATCH /promotions/{strategyId}` 必须同时校验 `StartTime <= EndTime` 和 `StartTime` 不超过今天后推 1 年；永久生效的远期 `EndTime` 不放宽开始时间上限。
+
 ## POS & Sales
 
 | Method | Path | Purpose | Roles |
