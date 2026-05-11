@@ -168,6 +168,34 @@ class PromotionAdminService:
         if require_full_payload or "status" in payload:
             strategy.status = self._status(payload.get("status", RecordStatus.ACTIVE.value))
 
+        discount_type_changed = (
+            require_full_payload or "discount_type" in payload or "discountType" in payload
+        )
+        discount_value_changed = (
+            require_full_payload or "discount_value" in payload or "discountValue" in payload
+        )
+
+        # T153: BOGO normalization applies to create and partial update paths.
+        if strategy.discount_type == PromotionType.BOGO.value:
+            if strategy.threshold_amount is None:
+                strategy.threshold_amount = Decimal("0")
+            strategy.discount_value = None
+
+        # T156: Discount percentage conversion — only when discount_value is being set
+        if (
+            discount_value_changed
+            and strategy.discount_type == PromotionType.DISCOUNT.value
+            and strategy.discount_value is not None
+        ):
+            dv = strategy.discount_value
+            if 0 < dv < 1:
+                raise ValidationError("请输入1-100的优惠百分比，而非小数。")
+            if 1 <= dv <= 100:
+                strategy.discount_value = dv / Decimal("100")
+            elif dv > 100:
+                raise ValidationError("折扣百分比必须在1-100之间。")
+            # dv <= 0 is left to _validate for unified messaging
+
         self._apply_permanent(strategy, payload)
 
         self._validate(strategy)
@@ -203,6 +231,27 @@ class PromotionAdminService:
             max_start = date(today.year + 1, today.month, last_day)
         if strategy.start_time.date() > max_start:
             raise ValidationError("开始时间不能超过一年后。")
+
+        # T153: BOGO must specify a product (independent of generic threshold check,
+        # because BOGO threshold_amount is normalized to 0 in _apply_payload)
+        if strategy.discount_type == PromotionType.BOGO.value and strategy.product_id is None:
+            raise ValidationError("买赠促销必须指定商品。")
+
+        # T154: REDUCTION must have threshold_amount (must precede generic check
+        # so the more specific message takes priority)
+        if strategy.discount_type == PromotionType.REDUCTION.value:
+            if strategy.threshold_amount is None:
+                raise ValidationError("满减促销必须填写门槛金额。")
+            if strategy.threshold_amount <= 0:
+                raise ValidationError("门槛金额必须大于 0。")
+
+        # T155: DISCOUNT full-field (no product, no member level) requires threshold
+        # (must precede generic check for specific error message)
+        if strategy.discount_type == PromotionType.DISCOUNT.value:
+            if strategy.product_id is None and strategy.member_level_req is None:
+                if strategy.threshold_amount in (None, Decimal("0")):
+                    raise ValidationError("普通全场折扣必须填写门槛金额。")
+
         if (
             strategy.product_id is None
             and strategy.member_level_req is None
@@ -230,7 +279,15 @@ class PromotionAdminService:
             and strategy.discount_value <= 0
         ):
             raise ValidationError("优惠值必须大于 0。")
-        if strategy.threshold_amount is not None and strategy.threshold_amount <= 0:
+
+        # Threshold amount must be > 0 for non-BOGO types with a value set.
+        # REDUCTION and DISCOUNT full-field are already handled above;
+        # this catches DISCOUNT with product/member set but threshold <= 0.
+        if (
+            strategy.threshold_amount is not None
+            and strategy.threshold_amount <= 0
+            and strategy.discount_type != PromotionType.BOGO.value
+        ):
             raise ValidationError("门槛金额必须大于 0。")
 
     @staticmethod

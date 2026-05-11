@@ -36,7 +36,15 @@
     {% set strategy_id_value = values.get('strategy_id', strategy.strategy_id if strategy else '') %}
     {% set strategy_name_value = values.get('strategy_name', strategy.strategy_name if strategy else '') %}
     {% set discount_type_value = values.get('discount_type', strategy.discount_type if strategy else 'discount') %}
-    {% set discount_value_value = values.get('discount_value', strategy.discount_value if strategy and strategy.discount_value is not none else '') %}
+    {% set raw_discount_value = values.get('discount_value', strategy.discount_value if strategy and strategy.discount_value is not none else '') %}
+    {% if values.get('discount_value') is not none %}
+      {% set discount_value_value = raw_discount_value %}
+    {% elif strategy and strategy.discount_type == 'discount' and strategy.discount_value is not none %}
+      {% set discount_value_value = (strategy.discount_value * 100) | round | int %}
+    {% else %}
+      {% set discount_value_value = raw_discount_value %}
+    {% endif %}
+    {% set db_discount_value = strategy.discount_value if strategy and strategy.discount_type == 'discount' and strategy.discount_value is not none else '' %}
     {% set threshold_amount_value = values.get('threshold_amount', strategy.threshold_amount if strategy and strategy.threshold_amount is not none else '') %}
     {% set member_level_value = values.get('member_level_req', strategy.member_level_req if strategy else '') %}
     {% set product_id_value = values.get('product_id', strategy.product_id if strategy else '') %}
@@ -67,13 +75,15 @@
       <div class="col-md-4">
         <label class="form-label" for="discount_value">优惠值</label>
         <div class="input-group">
-          <input class="form-control" id="discount_value" name="discount_value" type="number" min="0" step="0.01" value="{{ discount_value_value }}">
+          <input class="form-control" id="discount_value" name="discount_value" type="number" min="0" step="0.01" value="{{ discount_value_value }}" data-db-discount-value="{{ db_discount_value }}">
           <span class="input-group-text" id="discount_value_unit">%</span>
         </div>
+        <div class="form-text" id="discount_value_hint">输入 1-100 的优惠百分数，如 3 表示优惠 3%</div>
       </div>
       <div class="col-md-4">
         <label class="form-label" for="threshold_amount">门槛金额</label>
         <input class="form-control" id="threshold_amount" name="threshold_amount" type="number" min="0" step="0.01" value="{{ threshold_amount_value }}">
+        <div class="form-text" id="threshold_amount_hint"></div>
       </div>
       <div class="col-md-4">
         <label class="form-label" for="member_level_req">会员等级</label>
@@ -102,6 +112,7 @@
           </option>
           {% endfor %}
         </select>
+        <div class="form-text text-danger" id="product_id_hint" hidden></div>
       </div>
       <div class="col-md-4">
         <label class="form-label" for="status">状态</label>
@@ -276,28 +287,106 @@
     const discountType = document.getElementById("discount_type");
     const discountValue = document.getElementById("discount_value");
     const discountValueUnit = document.getElementById("discount_value_unit");
-    if (!discountType || !discountValue || !discountValueUnit) return;
+    const discountValueHint = document.getElementById("discount_value_hint");
+    const thresholdAmount = document.getElementById("threshold_amount");
+    const thresholdAmountHint = document.getElementById("threshold_amount_hint");
+    const productIdSelect = document.getElementById("product_id");
+    const productIdHint = document.getElementById("product_id_hint");
+    if (!discountType) return;
+
+    const dbDiscountValue = discountValue ? discountValue.dataset.dbDiscountValue : "";
+    let shouldHydrateDiscountValue = Boolean(dbDiscountValue && discountType.value === "discount");
 
     const updateDiscountValueField = () => {
       const type = discountType.value;
+      if (!discountValue || !discountValueUnit) return;
+
+      discountValue.removeAttribute("max");
+      discountValue.step = "0.01";
+      discountValue.min = "0";
+      discountValue.disabled = false;
+      discountValue.classList.remove("system-readonly-field");
+
       if (type === "bogo") {
         discountValue.value = "";
         discountValue.disabled = true;
         discountValue.classList.add("system-readonly-field");
         discountValueUnit.textContent = "";
+        if (discountValueHint) discountValueHint.textContent = "";
       } else if (type === "reduction") {
-        discountValue.disabled = false;
-        discountValue.classList.remove("system-readonly-field");
+        discountValue.step = "0.01";
         discountValueUnit.textContent = "￥";
+        if (discountValueHint) discountValueHint.textContent = "输入减免金额（元）";
       } else if (type === "discount") {
-        discountValue.disabled = false;
-        discountValue.classList.remove("system-readonly-field");
+        discountValue.min = "1";
+        discountValue.max = "100";
+        discountValue.step = "1";
         discountValueUnit.textContent = "%";
+        if (discountValueHint) discountValueHint.textContent = "输入 1-100 的优惠百分数，如 3 表示优惠 3%";
+        if (shouldHydrateDiscountValue) {
+          discountValue.value = String(Math.round(parseFloat(dbDiscountValue) * 100));
+          shouldHydrateDiscountValue = false;
+        }
       }
     };
 
-    discountType.addEventListener("change", updateDiscountValueField);
+    const updateThresholdAmountField = () => {
+      const type = discountType.value;
+      if (!thresholdAmount) return;
+
+      thresholdAmount.disabled = false;
+      thresholdAmount.classList.remove("system-readonly-field");
+
+      if (type === "bogo") {
+        thresholdAmount.value = "0";
+        thresholdAmount.disabled = true;
+        thresholdAmount.classList.add("system-readonly-field");
+        if (thresholdAmountHint) thresholdAmountHint.textContent = "买赠无需门槛金额";
+      } else if (type === "reduction") {
+        if (thresholdAmountHint) thresholdAmountHint.textContent = "必填，整单满减的门槛金额";
+      } else if (type === "discount") {
+        if (thresholdAmountHint) thresholdAmountHint.textContent = "";
+      }
+    };
+
+    const updateProductIdField = () => {
+      const type = discountType.value;
+      if (!productIdSelect) return;
+
+      const defaultOption = productIdSelect.querySelector('option[value=""]');
+      if (type === "bogo") {
+        if (defaultOption) defaultOption.disabled = true;
+        if (productIdHint) {
+          productIdHint.textContent = "买赠必须指定商品";
+          productIdHint.hidden = false;
+        }
+      } else {
+        if (defaultOption) defaultOption.disabled = false;
+        if (productIdHint) {
+          productIdHint.hidden = true;
+        }
+      }
+    };
+
+    const handleTypeChange = () => {
+      const prevType = discountType.dataset.prevType || "";
+      const newType = discountType.value;
+      if (prevType && prevType !== newType && discountValue) {
+        shouldHydrateDiscountValue = false;
+        discountValue.value = newType === "discount" ? "10" : "";
+      }
+      discountType.dataset.prevType = newType;
+      updateDiscountValueField();
+      updateThresholdAmountField();
+      updateProductIdField();
+    };
+
+    discountType.addEventListener("change", handleTypeChange);
+
+    discountType.dataset.prevType = discountType.value;
     updateDiscountValueField();
+    updateThresholdAmountField();
+    updateProductIdField();
   })();
 </script>
 {% endblock %}

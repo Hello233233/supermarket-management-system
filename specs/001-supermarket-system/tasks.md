@@ -1519,7 +1519,7 @@ T045 Role-sensitive help delivery
 
 **Independent Test**: 通过单元测试调用 `PromotionAdminService.create_strategy()` 和 `update_strategy()`，验证合法 payload 通过、非法 payload 抛出预期 ValidationError。
 
-- [ ] T153 [P] [US4] BOGO 校验与归一化 in `app/services/promotion_admin_service.py`
+- [X] T153 [P] [US4] BOGO 校验与归一化 in `app/services/promotion_admin_service.py`
   模块: `US4 / Promotion Backend`
   输入依赖: 无（当前校验代码为本任务入口）
   涉及文件或模块: `app/services/promotion_admin_service.py`
@@ -1536,7 +1536,7 @@ T045 Role-sensitive help delivery
   - 编辑 BOGO 策略时同样适用上述规则。
   - 种子数据 `ACC-PROMO-BREAD-BOGO` 的字段模式（DiscountValue=NULL, ThresholdAmount=0.00, ProductID≠NULL）可通过校验。
 
-- [ ] T154 [P] [US4] REDUCTION 校验强化 in `app/services/promotion_admin_service.py`
+- [X] T154 [P] [US4] REDUCTION 校验强化 in `app/services/promotion_admin_service.py`
   模块: `US4 / Promotion Backend`
   输入依赖: `T153`（同一文件，但校验逻辑按类型分支独立，可并行规划）
   涉及文件或模块: `app/services/promotion_admin_service.py`
@@ -1550,7 +1550,7 @@ T045 Role-sensitive help delivery
   - REDUCTION 创建时 `threshold_amount = "100"` 且 `discount_value = ""` → 抛出"当前优惠类型必须填写优惠值"。
   - 种子数据 `ACC-PROMO-ORDER-10`（DiscountValue=10.00, ThresholdAmount=100.00）可通过校验。
 
-- [ ] T155 [P] [US4] DISCOUNT 适用范围校验 in `app/services/promotion_admin_service.py`
+- [X] T155 [P] [US4] DISCOUNT 适用范围校验 in `app/services/promotion_admin_service.py`
   模块: `US4 / Promotion Backend`
   输入依赖: `T153`, `T154`（同文件，但校验分支独立）
   涉及文件或模块: `app/services/promotion_admin_service.py`
@@ -1574,7 +1574,7 @@ T045 Role-sensitive help delivery
 
 **Independent Test**: 构造 `discount` 类型 payload，`discount_value = "35"` → 入库 `0.35`；`discount_value = "3"` → 入库 `0.03`。编辑回显时 `strategy.discount_value = 0.03` → 表单显示 `3`。
 
-- [ ] T156 [US4] 后端百分数转换 in `app/services/promotion_admin_service.py`
+- [X] T156 [US4] 后端百分数转换 in `app/services/promotion_admin_service.py`
   模块: `US4 / Discount Percentage Conversion`
   输入依赖: `T155`（同文件，依赖 T155 的 DISCOUNT 适用范围校验已就位）
   涉及文件或模块: `app/services/promotion_admin_service.py`
@@ -1597,7 +1597,7 @@ T045 Role-sensitive help delivery
   - `discount_type = "reduction"`, `discount_value = "35"` → 不触发百分数转换，存入 `35.00`（元）。
   - 已存在的数据库记录（`DiscountValue=0.03` 等）不受影响——它们不会被回灌到 `_apply_payload`。
 
-- [ ] T157 [US4] 前端百分数输入 in `app/templates/promotions/form.html`
+- [X] T157 [US4] 前端百分数输入 in `app/templates/promotions/form.html`
   模块: `US4 / Discount Percentage Input UI`
   输入依赖: `T156`（百分数转换后端就位后，前端提交的 1-100 值才可被正确入库）
   涉及文件或模块: `app/templates/promotions/form.html`
@@ -1626,7 +1626,7 @@ T045 Role-sensitive help delivery
 
 **Independent Test**: 在促销表单页切换优惠类型，确认各字段的启用/禁用状态、占位文字、提示文字同时正确变化。
 
-- [ ] T158 [P] [US4] BOGO 类型门槛金额控件联动 in `app/templates/promotions/form.html`
+- [X] T158 [P] [US4] BOGO 类型门槛金额控件联动 in `app/templates/promotions/form.html`
   模块: `US4 / BOGO Form Linkage`
   输入依赖: `T153`, `T157`
   涉及文件或模块: `app/templates/promotions/form.html`
@@ -1641,7 +1641,7 @@ T045 Role-sensitive help delivery
   - 编辑已有 BOGO 策略（如 ACC-PROMO-BREAD-BOGO）时，门槛金额灰显为 0。
   - BOGO 提交时即使前端 disabled 不发送该字段，后端 T153 的归一化兜底仍然确保入库 0。
 
-- [ ] T159 [P] [US4] ProductID 对 BOGO 必填的前端提示 in `app/templates/promotions/form.html`
+- [X] T159 [P] [US4] ProductID 对 BOGO 必填的前端提示 in `app/templates/promotions/form.html`
   模块: `US4 / BOGO Product Required UI`
   输入依赖: `T153`
   涉及文件或模块: `app/templates/promotions/form.html`
@@ -1660,7 +1660,7 @@ T045 Role-sensitive help delivery
 
 **Independent Test**: 访问促销详情页和列表页，确认各类型展示文案直观正确。
 
-- [ ] T160 [P] [US4] 详情页优惠值格式化 in `app/templates/promotions/detail.html`
+- [X] T160 [P] [US4] 详情页优惠值格式化 in `app/templates/promotions/detail.html`
   模块: `US4 / Promotion Detail Display`
   输入依赖: 无（纯模板变更，不依赖其他 T）
   涉及文件或模块: `app/templates/promotions/detail.html`
@@ -1677,7 +1677,7 @@ T045 Role-sensitive help delivery
   - `ACC-PROMO-ORDER-10`（reduction, DV=10.00, TA=100.00）：详情页优惠值显示"减免 ￥10.00"，整单门槛显示"100.00"。
   - `ACC-PROMO-BREAD-BOGO`（bogo, DV=NULL, TA=0.00）：详情页优惠值显示"买一送一"，整单门槛显示"无"。
 
-- [ ] T161 [US4] 列表页新增优惠力度列 in `app/templates/promotions/list.html`
+- [X] T161 [US4] 列表页新增优惠力度列 in `app/templates/promotions/list.html`
   模块: `US4 / Promotion List Display`
   输入依赖: `T160`（格式化逻辑可参照 T160）
   涉及文件或模块: `app/templates/promotions/list.html`
@@ -1698,7 +1698,7 @@ T045 Role-sensitive help delivery
 
 **Independent Test**: `pytest tests/unit/test_promotion_engine.py tests/contract/test_promotion_pages_contract.py -v` 全部新增和已有测试通过。
 
-- [ ] T162 [P] [US4] BOGO 与 REDUCTION 后端单元测试 in `tests/unit/test_promotion_engine.py`
+- [X] T162 [P] [US4] BOGO 与 REDUCTION 后端单元测试 in `tests/unit/test_promotion_engine.py`
   模块: `US4 / Backend Unit Tests`
   输入依赖: `T153`, `T154`
   涉及文件或模块: `tests/unit/test_promotion_engine.py`
@@ -1710,7 +1710,7 @@ T045 Role-sensitive help delivery
   5. `test_reduction_rejects_zero_threshold_amount`：构造 REDUCTION payload，`threshold_amount = "0"`，断言抛 `ValidationError` 且消息含"门槛金额必须大于 0"。
   验收标准: 5 个新测试全部通过，不与已有测试冲突。
 
-- [ ] T163 [P] [US4] DISCOUNT 适用范围与百分数转换单元测试 in `tests/unit/test_promotion_engine.py`
+- [X] T163 [P] [US4] DISCOUNT 适用范围与百分数转换单元测试 in `tests/unit/test_promotion_engine.py`
   模块: `US4 / Backend Unit Tests`
   输入依赖: `T155`, `T156`
   涉及文件或模块: `tests/unit/test_promotion_engine.py`
@@ -1725,7 +1725,7 @@ T045 Role-sensitive help delivery
   8. `test_discount_engine_0_03_means_3_percent_off`：构造 discount 策略 `discount_value = "0.03"`（直接设 model 值，绕过后端百分数转换），调用 `_compute_discount(base_amount=100, quantity=1)` → 返回 `3.00`（优惠 3 元）。
   验收标准: 8 个新测试全部通过，不与已有测试冲突。
 
-- [ ] T164 [P] [US4] 促销表单百分数回显与切换契约测试 in `tests/contract/test_promotion_pages_contract.py`
+- [X] T164 [P] [US4] 促销表单百分数回显与切换契约测试 in `tests/contract/test_promotion_pages_contract.py`
   模块: `US4 / Page Contract Tests`
   输入依赖: `T157`, `T158`
   涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`
@@ -1741,7 +1741,7 @@ T045 Role-sensitive help delivery
 
 ### Phase 17-6: 验收 (Priority: P1)
 
-- [ ] T165 促销策略全量测试回归
+- [X] T165 促销策略全量测试回归
   模块: `验收`
   输入依赖: `T153`-`T164`
   涉及文件或模块: 全部上述文件

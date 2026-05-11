@@ -36,10 +36,26 @@
       </dd>
 
       <dt class="col-sm-3">优惠值</dt>
-      <dd class="col-sm-9">{{ strategy.discount_value if strategy.discount_value is not none else "-" }}</dd>
+      <dd class="col-sm-9">
+        {% if strategy.discount_type == "discount" %}
+        优惠 {{ (strategy.discount_value * 100) | round | int }}%
+        {% elif strategy.discount_type == "reduction" %}
+        减免 ￥{{ strategy.discount_value }}
+        {% elif strategy.discount_type == "bogo" %}
+        买一送一
+        {% else %}
+        {{ strategy.discount_value if strategy.discount_value is not none else "-" }}
+        {% endif %}
+      </dd>
 
       <dt class="col-sm-3">整单门槛</dt>
-      <dd class="col-sm-9">{{ strategy.threshold_amount if strategy.threshold_amount is not none else "-" }}</dd>
+      <dd class="col-sm-9">
+        {% if strategy.discount_type == "bogo" and strategy.threshold_amount == 0 %}
+        无
+        {% else %}
+        {{ strategy.threshold_amount if strategy.threshold_amount is not none else "-" }}
+        {% endif %}
+      </dd>
 
       <dt class="col-sm-3">会员等级</dt>
       <dd class="col-sm-9">{{ strategy.member_level_req or "-" }}</dd>

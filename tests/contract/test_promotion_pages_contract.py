@@ -261,7 +261,7 @@ def test_promotion_form_error_echo_preserves_permanent_state(app, client, db_ses
             "strategy_id": "PROMO-ERR-PERM",
             "strategy_name": "",
             "discount_type": "discount",
-            "discount_value": "0.10",
+            "discount_value": "10",
             "start_time": "2026/04/01",
             "end_time": "2026/04/30",
             "status": "1",
@@ -282,3 +282,136 @@ def test_promotion_form_permanent_hint_text(app, client, db_session) -> None:
     html = page.get_data(as_text=True)
     assert page.status_code == 200
     assert "取消了永久生效就要重新写你要的结束时间" in html or "默认给30天" in html
+
+
+# ── Phase 17 T164: Promotion form percentage echo & switch contract tests ──
+
+
+def test_discount_form_echo_multiplies_by_100(app, client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_product_graph(db_session)
+    strategy = seed_promotion(
+        db_session,
+        strategy_id="PROMO-ECHO",
+        strategy_name="Echo Test",
+        discount_type=PromotionType.DISCOUNT.value,
+        discount_value="0.03",
+        product_id="PRD1",
+    )
+    _login(client, account="finance")
+    edit_page = client.get(f"/promotions/{strategy.strategy_id}/edit")
+    html = edit_page.get_data(as_text=True)
+    assert edit_page.status_code == 200
+    assert 'data-db-discount-value="0.03"' in html
+    assert (
+        'id="discount_value" name="discount_value" type="number" min="0" '
+        'step="0.01" value="3" data-db-discount-value="0.03"'
+    ) in html
+
+
+def test_discount_form_percent_unit_shown(app, client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+
+    _login(client, account="finance")
+    new_page = client.get("/promotions/new")
+    html = new_page.get_data(as_text=True)
+    assert new_page.status_code == 200
+    assert 'id="discount_value_hint"' in html
+    assert "1-100" in html
+
+
+def test_reduction_edit_does_not_hydrate_amount_as_discount_percent(
+    app, client, db_session
+) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-RED-EDIT",
+        strategy_name="Reduction Edit",
+        discount_type=PromotionType.REDUCTION.value,
+        discount_value="10.00",
+        threshold_amount="100.00",
+    )
+
+    _login(client, account="finance")
+    edit_page = client.get("/promotions/PROMO-RED-EDIT/edit")
+    html = edit_page.get_data(as_text=True)
+
+    assert edit_page.status_code == 200
+    assert 'value="10.00" data-db-discount-value=""' in html
+
+
+def test_discount_type_change_resets_value_from_disabled_state(client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+
+    _login(client, account="finance")
+    new_page = client.get("/promotions/new")
+    html = new_page.get_data(as_text=True)
+
+    assert new_page.status_code == 200
+    assert "prevType && prevType !== newType && discountValue)" in html
+    assert "!discountValue.disabled" not in html
+
+
+def test_bogo_form_threshold_disabled(app, client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_product_graph(db_session)
+    strategy = seed_promotion(
+        db_session,
+        strategy_id="PROMO-BOGO-FORM",
+        strategy_name="BOGO Form Test",
+        discount_type=PromotionType.BOGO.value,
+        discount_value=None,
+        threshold_amount="0.00",
+        product_id="PRD1",
+    )
+    _login(client, account="finance")
+    edit_page = client.get(f"/promotions/{strategy.strategy_id}/edit")
+    html = edit_page.get_data(as_text=True)
+    assert edit_page.status_code == 200
+    assert 'id="threshold_amount_hint"' in html
+    assert "买赠无需门槛金额" in html
+
+
+def test_reduction_submit_without_threshold_fails(client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+
+    _login(client, account="finance")
+    response = client.post(
+        "/promotions",
+        data={
+            "strategy_id": "PROMO-RED-FAIL",
+            "strategy_name": "Reduction No Threshold",
+            "discount_type": "reduction",
+            "discount_value": "10.00",
+            "start_time": "2026/05/15",
+            "end_time": "2026/06/15",
+            "status": "1",
+        },
+    )
+    html = response.get_data(as_text=True)
+    assert "必须填写门槛金额" in html
+
+
+def test_discount_submit_value_35_creates_strategy(client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_product_graph(db_session)
+
+    _login(client, account="finance")
+    response = client.post(
+        "/promotions",
+        data={
+            "strategy_id": "PROMO-DISC-35-FORM",
+            "strategy_name": "35 Percent Off Form",
+            "discount_type": "discount",
+            "discount_value": "35",
+            "product_id": "PRD1",
+            "start_time": "2026/05/15",
+            "end_time": "2026/06/15",
+            "status": "1",
+        },
+        follow_redirects=True,
+    )
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "优惠 35%" in html

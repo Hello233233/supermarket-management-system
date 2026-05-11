@@ -124,6 +124,7 @@
           <tr>
             <th>策略</th>
             <th>类型</th>
+            <th>优惠力度</th>
             <th>适用范围</th>
             <th>生效时间</th>
             <th>状态</th>
@@ -146,6 +147,17 @@
               买赠
               {% else %}
               {{ strategy.discount_type }}
+              {% endif %}
+            </td>
+            <td>
+              {% if strategy.discount_type == "discount" and strategy.discount_value is not none %}
+              {{ (strategy.discount_value * 100) | round | int }}%
+              {% elif strategy.discount_type == "reduction" and strategy.discount_value is not none %}
+              ￥{{ strategy.discount_value }}
+              {% elif strategy.discount_type == "bogo" %}
+              买一送一
+              {% else %}
+              -
               {% endif %}
             </td>
             <td>
@@ -173,7 +185,7 @@
           </tr>
           {% else %}
           <tr>
-            <td colspan="6" class="text-center text-muted py-4">暂无促销策略。</td>
+            <td colspan="7" class="text-center text-muted py-4">暂无促销策略。</td>
           </tr>
           {% endfor %}
         </tbody>
