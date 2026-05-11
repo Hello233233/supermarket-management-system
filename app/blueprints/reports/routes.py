@@ -103,7 +103,7 @@ def sales_report():
     export_query = {"report": "sales", **filter_query}
     suppliers, _supplier_total = SupplierRepository(session).list_filtered(
         keywords=(),
-        active_only=False,
+        status="all",
         page=1,
         page_size=1000,
     )
@@ -135,7 +135,7 @@ def inventory_report():
     export_query = {"report": "inventory", **filter_query}
     suppliers, _supplier_total = SupplierRepository(session).list_filtered(
         keywords=(),
-        active_only=False,
+        status="all",
         page=1,
         page_size=1000,
     )

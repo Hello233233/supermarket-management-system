@@ -38,6 +38,8 @@ class ProductListFilters:
     keywords: tuple[str, ...] = ()
     page: int = 1
     page_size: int = 20
+    status_key: str = "all"
+    product_status: int | None = None
 
 
 @dataclass(slots=True)
@@ -72,6 +74,7 @@ class ProductService:
             keywords=filters.keywords,
             page=filters.page,
             page_size=filters.page_size,
+            product_status=filters.product_status,
         )
 
         if total and filters.page > max(1, ceil(total / filters.page_size)):
@@ -80,6 +83,7 @@ class ProductService:
                 keywords=filters.keywords,
                 page=filters.page,
                 page_size=filters.page_size,
+                product_status=filters.product_status,
             )
 
         return ProductListResult(items=items, filters=filters, total=total)
@@ -245,10 +249,24 @@ class ProductService:
 
     def _parse_list_filters(self, payload: Mapping[str, object]) -> ProductListFilters:
         query = str(payload.get("q", "") or "").strip()
+        status_raw = str(payload.get("status", "all") or "all").strip()
+        if status_raw == "all":
+            status_key = "all"
+            product_status = None
+        elif status_raw == "active":
+            status_key = "active"
+            product_status = int(ProductStatus.ACTIVE)
+        elif status_raw == "inactive":
+            status_key = "inactive"
+            product_status = int(ProductStatus.INACTIVE)
+        else:
+            raise ValidationError("商品状态筛选条件不正确。")
         return ProductListFilters(
             query=query,
             keywords=tuple(self._split_keywords(query)),
             page=self._parse_positive_int(payload.get("page"), default=1),
+            status_key=status_key,
+            product_status=product_status,
         )
 
     @staticmethod

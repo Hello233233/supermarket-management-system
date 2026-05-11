@@ -51,6 +51,7 @@ def list_members():
         total_pages=result.total_pages,
         has_previous=result.has_previous,
         has_next=result.has_next,
+        member_level_rules=MemberLevelService.rules(),
     )
 
 

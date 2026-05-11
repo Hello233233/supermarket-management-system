@@ -86,12 +86,19 @@
         <input class="form-control" id="promotion-search" name="q" type="search" value="{{ filters.query or '' }}" placeholder="编号、名称、类型、商品编号等">
       </div>
       <div class="col-md-3">
-        <label class="form-label" for="promotion-status">状态</label>
-        <select class="form-select" id="promotion-status" name="status">
-          <option value="all" {% if filters.status == 'all' %}selected{% endif %}>全部状态</option>
-          <option value="active" {% if filters.status == 'active' %}selected{% endif %}>启用</option>
-          <option value="inactive" {% if filters.status == 'inactive' %}selected{% endif %}>停用</option>
-        </select>
+        <label class="form-label">状态</label>
+        <div>
+          <button class="btn {% if filters.status == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="all">
+            全部
+          </button>
+          <button class="btn {% if filters.status == 'active' %}btn-success{% else %}btn-outline-success{% endif %}" type="submit" name="status" value="active">
+            启用
+          </button>
+          <button class="btn {% if filters.status == 'inactive' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="inactive">
+            停用
+          </button>
+          <input type="hidden" name="page" value="1">
+        </div>
       </div>
       <div class="col-md-12">
         <div class="form-check">
@@ -178,14 +185,4 @@
 
 {% block extra_scripts %}
 <script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
-<script>
-  (() => {
-    const statusSelect = document.getElementById("promotion-status");
-    if (statusSelect) {
-      statusSelect.addEventListener("change", () => {
-        statusSelect.form.requestSubmit();
-      });
-    }
-  })();
-</script>
 {% endblock %}

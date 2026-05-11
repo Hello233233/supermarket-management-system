@@ -60,7 +60,7 @@ def test_inventory_pages_pass_product_items_to_templates(app, client, db_session
     shelf_html = shelf.get_data(as_text=True)
     assert 'id="shelf_batch_id"' in shelf_html
     assert 'id="shelf_product_id"' in shelf_html
-    assert 'id="shelf_state"' in shelf_html
+    assert 'name="state"' in shelf_html
     assert "选择批次" in shelf_html
     assert 'href="/shelf/B001/edit' in shelf_html
     assert "selected_batch_id" not in shelf_html

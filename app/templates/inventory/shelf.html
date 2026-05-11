@@ -53,13 +53,20 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-2">
-        <label class="form-label" for="shelf_state">状态</label>
-        <select class="form-select" id="shelf_state" name="state">
-          {% for option in state_options %}
-          <option value="{{ option.value }}" {% if filters.state == option.value %}selected{% endif %}>{{ option.label }}</option>
-          {% endfor %}
-        </select>
+      <div class="col-auto">
+        <label class="form-label">状态</label>
+        <div class="d-flex gap-2 flex-nowrap align-items-center">
+          <button class="btn {% if filters.state == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="state" value="all">
+            全部
+          </button>
+          <button class="btn {% if filters.state == 'sellable' %}btn-success{% else %}btn-outline-success{% endif %}" type="submit" name="state" value="sellable">
+            可售
+          </button>
+          <button class="btn {% if filters.state == 'unsellable' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" type="submit" name="state" value="unsellable">
+            不可售
+          </button>
+          <input type="hidden" name="page" value="1">
+        </div>
       </div>
       <div class="col-12 d-flex gap-2">
         <button class="btn btn-primary" type="submit">筛选</button>

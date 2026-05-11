@@ -25,6 +25,7 @@ class MemberListFilters:
     keywords: tuple[str, ...] = ()
     page: int = 1
     page_size: int = 20
+    level: str | None = None
 
 
 @dataclass(slots=True)
@@ -58,6 +59,7 @@ class MemberService:
             keywords=filters.keywords,
             page=filters.page,
             page_size=filters.page_size,
+            level=filters.level,
         )
 
         if total and filters.page > max(1, ceil(total / filters.page_size)):
@@ -66,6 +68,7 @@ class MemberService:
                 keywords=filters.keywords,
                 page=filters.page,
                 page_size=filters.page_size,
+                level=filters.level,
             )
 
         return MemberListResult(items=items, filters=filters, total=total)
@@ -218,10 +221,17 @@ class MemberService:
 
     def _parse_list_filters(self, payload: Mapping[str, object]) -> MemberListFilters:
         query = str(payload.get("q", "") or "").strip()
+        raw_level = str(payload.get("level", "") or "").strip()
+        level: str | None = None
+        if raw_level:
+            if raw_level not in MemberLevelService.rule_keys():
+                raise ValidationError("会员等级不正确。")
+            level = raw_level
         return MemberListFilters(
             query=query,
             keywords=tuple(self._split_keywords(query)),
             page=self._parse_positive_int(payload.get("page"), default=1),
+            level=level,
         )
 
     @staticmethod

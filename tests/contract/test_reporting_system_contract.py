@@ -54,8 +54,8 @@ def test_inventory_report_page_exposes_filters_pagination_and_export(client, db_
     assert 'id="batch_id" name="batch_id"' in html
     assert 'id="expiring_before"' in html
     assert 'name="expiring_before"' in html
-    assert 'id="state" name="state"' in html
-    assert 'value="sellable" selected' in html
+    assert 'name="state" value="sellable"' in html
+    assert 'btn-success' in html
     assert "data-date-field" in html
     assert 'data-date-input' in html
     assert "PRD1 - Milk" in html
@@ -162,7 +162,8 @@ def test_inventory_state_filter_matches_page_json_and_excel(client, db_session) 
     page = client.get("/reports/inventory", query_string={"state": "unsellable"})
     html = page.get_data(as_text=True)
     assert page.status_code == 200
-    assert 'value="unsellable" selected' in html
+    assert 'value="unsellable"' in html
+    assert 'btn-secondary' in html
     assert "B-EXPIRED" in html
     assert "B-ZERO" in html
     assert "B-SELLABLE" not in html

@@ -2,23 +2,14 @@
 
 {% block extra_head %}
 <style>
-  .member-toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 1rem;
+  .member-search-row {
+    display: flex;
+    gap: 0.75rem;
     align-items: center;
   }
 
-  .member-toolbar__search {
-    min-width: 0;
-  }
-
-  .member-toolbar__search .form-control {
+  .member-search-row .form-control {
     font-size: 1.2rem;
-  }
-
-  .member-toolbar__action {
-    flex-shrink: 0;
   }
 
   .member-pagination {
@@ -37,26 +28,21 @@
   }
 
   @media (max-width: 992px) {
-    .member-toolbar {
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 0.75rem;
-    }
-
-    .member-toolbar__search .form-control {
+    .member-search-row .form-control {
       font-size: 1rem;
     }
   }
 
   @media (max-width: 576px) {
-    .member-toolbar {
-      grid-template-columns: 1fr;
+    .member-search-row {
+      flex-direction: column;
     }
 
-    .member-toolbar__action .btn {
+    .member-search-row .btn {
       width: 100%;
     }
 
-    .member-toolbar__search .form-control {
+    .member-search-row .form-control {
       font-size: 0.95rem;
     }
   }
@@ -75,22 +61,28 @@
 <div class="card shadow-sm border-0 mb-4">
   <div class="card-body">
     <div class="text-muted small mb-3">当前共 {{ total }} 条会员记录，每页 20 条。</div>
-    <form method="get" class="member-toolbar">
-      <div class="member-toolbar__search">
+    <form method="get">
+      <div class="member-search-row mb-2">
         <label class="visually-hidden" for="member-search">搜索会员</label>
         <input
-          class="form-control form-control-lg"
+          class="form-control form-control-lg flex-fill"
           id="member-search"
           name="q"
           type="search"
           value="{{ filters.query }}"
           placeholder="搜索会员编号、姓名或手机号，支持空格分词"
         >
+        <button class="btn btn-primary flex-shrink-0" type="submit">搜索</button>
       </div>
-      <div class="member-toolbar__action">
-        <button class="btn btn-primary" type="submit">搜索</button>
+      <div class="d-flex align-items-center gap-2">
+        <select class="form-select" name="level" style="max-width: 200px;" onchange="this.form.requestSubmit()">
+          <option value="">全部等级</option>
+          {% for rule in member_level_rules %}
+          <option value="{{ rule.level }}" {% if filters.level == rule.level %}selected{% endif %}>{{ rule.display_name }}</option>
+          {% endfor %}
+        </select>
+        <input type="hidden" name="page" value="1">
       </div>
-      <input type="hidden" name="page" value="1">
     </form>
   </div>
 </div>
@@ -134,7 +126,7 @@
   <div>
     <a
       class="btn btn-outline-secondary {% if not has_previous %}disabled{% endif %}"
-      href="{% if has_previous %}{{ url_for('members.list_members', q=filters.query, page=filters.page - 1) }}{% else %}#{% endif %}"
+      href="{% if has_previous %}{{ url_for('members.list_members', q=filters.query, level=filters.level if filters.level else none, page=filters.page - 1) }}{% else %}#{% endif %}"
       {% if not has_previous %}aria-disabled="true"{% endif %}
     >
       上一页
@@ -146,7 +138,7 @@
   <div class="member-pagination__right">
     <a
       class="btn btn-outline-secondary {% if not has_next %}disabled{% endif %}"
-      href="{% if has_next %}{{ url_for('members.list_members', q=filters.query, page=filters.page + 1) }}{% else %}#{% endif %}"
+      href="{% if has_next %}{{ url_for('members.list_members', q=filters.query, level=filters.level if filters.level else none, page=filters.page + 1) }}{% else %}#{% endif %}"
       {% if not has_next %}aria-disabled="true"{% endif %}
     >
       下一页

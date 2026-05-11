@@ -22,6 +22,7 @@ class SupplierListFilters:
     query: str = ""
     keywords: tuple[str, ...] = ()
     active_only: bool = False
+    status: str = "all"
     page: int = 1
     page_size: int = 20
 
@@ -55,7 +56,7 @@ class SupplierService:
         filters = self._parse_list_filters(payload or {})
         items, total = self.suppliers.list_filtered(
             keywords=filters.keywords,
-            active_only=filters.active_only,
+            status=filters.status,
             page=filters.page,
             page_size=filters.page_size,
         )
@@ -64,7 +65,7 @@ class SupplierService:
             filters.page = max(1, ceil(total / filters.page_size))
             items, total = self.suppliers.list_filtered(
                 keywords=filters.keywords,
-                active_only=filters.active_only,
+                status=filters.status,
                 page=filters.page,
                 page_size=filters.page_size,
             )
@@ -167,10 +168,21 @@ class SupplierService:
 
     def _parse_list_filters(self, payload: Mapping[str, object]) -> SupplierListFilters:
         query = str(payload.get("q", "") or "").strip()
+        status = str(payload.get("status", "all") or "all").strip()
+        active_only = self._parse_bool(payload.get("active_only"))
+
+        # Backward compat: old active_only=1 is equivalent to status=enabled
+        if status == "all" and active_only:
+            status = "enabled"
+
+        if status not in {"all", "enabled", "disabled"}:
+            raise ValidationError("供应商状态筛选条件不正确。")
+
         return SupplierListFilters(
             query=query,
             keywords=tuple(self._split_keywords(query)),
-            active_only=self._parse_bool(payload.get("active_only")),
+            active_only=active_only,
+            status=status,
             page=self._parse_positive_int(payload.get("page"), default=1),
         )
 

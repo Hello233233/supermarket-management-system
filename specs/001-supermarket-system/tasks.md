@@ -1338,3 +1338,161 @@ T045 Role-sensitive help delivery
 - `T134` 依赖状态筛选后端参数；`T135` 是保存层兜底，必须覆盖新增和编辑。
 - `T136` 只运行聚焦测试；本阶段不得修改 `sql/`，不得引入 `IsPermanent`、`Permanent` 或等价新列。
 - `T137-T139` 为策略编号自动生成与表单默认值闭环，依次依赖，在 `T136` 验证通过后执行。
+
+---
+
+## Phase 16: 筛选控件类型修正
+
+**Purpose**: 将三态状态筛选统一为按钮组，多选项枚举保留下拉框；供应商 switch 迁移为按钮组并兼容旧参数；会员新增等级下拉框；商品新增状态按钮组。
+
+**Constraint**: 本轮不做全局视觉重构、不抽公共组件/宏/模板、不统一表格/分页/CSS/页面布局。仅做筛选控件类型和必要查询参数的局部修正。
+
+**Reference**: 按钮组写法参照 `app/templates/staff/list.html:42-53`（当前已是标准三态按钮组）。
+
+---
+
+### Phase 16-1: US-F1 — 既有下拉框改为三态按钮组（参数不变，零后端改动） (Priority: P1)
+
+**Goal**: 将促销策略、货架管理、库存报表三个页面的状态下拉框替换为三态按钮组。参数名和值不变，后端零改动。
+
+**Independent Test**: 在每个页面分别点击三个状态按钮，确认筛选结果正确、分页重置为第1页、URL 参数不变。
+
+- [X] T140 [P] [US-F1] 促销策略状态下拉框改为三态按钮组 in `app/templates/promotions/list.html`
+  模块: `US-F1 / 促销策略筛选控件`
+  输入依赖: `T134`（Phase 15 促销状态筛选已完成）
+  涉及文件或模块: `app/templates/promotions/list.html`
+  目标: 移除 `<select id="promotion-status" name="status">` 及其 `<option>` 子元素；替换为三个 `<button type="submit" name="status">` 按钮（全部: btn-primary, 启用: btn-success, 停用: btn-secondary），激活态实色非激活态 outline；保留 `<input type="hidden" name="page" value="1">`；移除 `extra_scripts` 块中监听 `#promotion-status` change 事件的 JS（`promotions/list.html:182-189`）。
+  验收标准: 点击任一状态按钮后表单提交、URL 参数 `status=all|active|inactive` 不变、列表筛选正确、分页回到第1页；无 JS 报错。
+
+- [X] T141 [P] [US-F1] 货架管理状态下拉框改为三态按钮组 in `app/templates/inventory/shelf.html`
+  模块: `US-F1 / 货架管理筛选控件`
+  输入依赖: 无（纯模板变更）
+  涉及文件或模块: `app/templates/inventory/shelf.html`
+  目标: 移除 `<select id="shelf_state" name="state">` 及其 Jinja `for option in state_options` 循环；替换为三个 `<button type="submit" name="state">` 按钮（全部: btn-primary, 可售: btn-success, 不可售: btn-secondary），激活态实色非激活态 outline；放置在原 `<div class="col-md-2">` 内，label 保持"状态"。
+  验收标准: 点击任一状态按钮后表单提交、URL 参数 `state=all|sellable|unsellable` 不变、列表筛选正确；返回链接（`return_query`）仍正确拼接 `state` 参数。
+
+- [X] T142 [P] [US-F1] 库存报表状态下拉框改为三态按钮组 in `app/templates/reports/inventory.html`
+  模块: `US-F1 / 库存报表筛选控件`
+  输入依赖: 无（纯模板变更）
+  涉及文件或模块: `app/templates/reports/inventory.html`
+  目标: 移除 `<select id="state" name="state">` 及其 `<option>` 子元素；替换为三个 `<button type="submit" name="state">` 按钮（全部: btn-primary, 可售: btn-success, 不可售: btn-secondary），激活态实色非激活态 outline；放置在原 `<div class="col-md-2">` 内，label 保持"库存状态"。
+  验收标准: 点击任一状态按钮后表单提交、URL 参数 `state=all|sellable|unsellable` 不变、列表筛选正确；导出 Excel 的 URL 仍拼接正确的 `state` 参数。
+
+---
+
+### Phase 16-2: US-F2 — 新增会员等级下拉框 (Priority: P2)
+
+**Goal**: 会员管理列表新增会员等级下拉框筛选，等级来自 `MemberLevelService.rules()`（6 级 > 3 选项，保留下拉框）。
+
+**Independent Test**: 选择不同等级下拉选项并搜索，列表仅展示对应等级会员，分页正确，分页链接保持 level 参数。
+
+- [X] T143 [P] [US-F2] `MemberListFilters` 新增 `level` 字段 in `app/services/member_service.py`
+  模块: `US-F2 / 会员等级筛选后端`
+  输入依赖: 无
+  涉及文件或模块: `app/services/member_service.py`
+  目标: 在 `MemberListFilters` dataclass 追加 `level: str | None = None`；在 `_parse_list_filters` 中从 `payload.get("level")` 读取并 strip，空值时设为 `None`，非空时校验是否在 `MemberLevelService.rule_keys()` 中，否则 raise `ValidationError("会员等级不正确。")`。
+  验收标准: `MemberListResult.filters` 包含 `level` 字段；`MemberService.list_members` 调用 repository 时传入 `level=filters.level`。
+
+- [X] T144 [P] [US-F2] `MemberRepository.list_filtered` 新增 `level` 参数 in `app/repositories/member_repository.py`
+  模块: `US-F2 / 会员等级筛选仓库`
+  输入依赖: `T143`
+  涉及文件或模块: `app/repositories/member_repository.py`
+  目标: 方法签名新增 `level: str | None = None`；若 `level is not None`，追加 `conditions.append(Member.member_level == level)`。
+  验收标准: 传入 `level="gold"` 时仅返回 `member_level == "gold"` 的会员；不传 level 时行为不变。
+
+- [X] T145 [US-F2] 会员列表模板新增等级下拉框并传入等级规则 in `app/templates/members/list.html` + `app/blueprints/members/routes.py`
+  模块: `US-F2 / 会员等级筛选前端 + 路由`
+  输入依赖: `T143`, `T144`
+  涉及文件或模块: `app/templates/members/list.html`, `app/blueprints/members/routes.py`
+  目标: 路由 `list_members()` 传入 `member_level_rules=MemberLevelService.rules()` 和 `level=filters.level`；模板在搜索表单中新增 `<select class="form-select" name="level">`，`<option value="">全部等级</option>` + 遍历 `member_level_rules` 生成 option；选中态通过 `{% if filters.level == rule.level %}selected{% endif %}` 控制；分页链接追加 `level=filters.level`。
+  验收标准: 页面展示等级下拉框并默认选中"全部等级"；选择等级后搜索仅展示匹配会员；分页切换保持等级筛选；export URL 不受影响（会员无导出功能）。
+
+---
+
+### Phase 16-3: US-F3 — 新增商品状态三态按钮组 (Priority: P2)
+
+**Goal**: 商品与批次列表新增商品状态三态按钮组（全部/启用/停用），只筛选商品主状态，不影响商品与批次的一对多展示结构。
+
+**Independent Test**: 点击不同状态按钮，仅展示对应状态的商品卡片及各自批次，分页正确。
+
+- [X] T146 [P] [US-F3] `ProductListFilters` 新增状态字段 in `app/services/product_service.py`
+  模块: `US-F3 / 商品状态筛选后端`
+  输入依赖: 无
+  涉及文件或模块: `app/services/product_service.py`
+  目标: 在 `ProductListFilters` dataclass 追加 `status_key: str = "all"` 和 `product_status: int | None = None`；在 `_parse_list_filters` 中从 `payload.get("status")` 读取，`"all"` → `None`、`"active"` → `ProductStatus.ACTIVE`、`"inactive"` → `ProductStatus.INACTIVE`，未知值 raise `ValidationError("商品状态筛选条件不正确。")`。
+  验收标准: `ProductListResult.filters` 包含 `status_key` 字段供模板使用；`ProductService.list_products` 调用 repository 时传入 `product_status=filters.product_status`。
+
+- [X] T147 [P] [US-F3] `ProductRepository.list_filtered` 新增 `product_status` 参数 in `app/repositories/product_repository.py`
+  模块: `US-F3 / 商品状态筛选仓库`
+  输入依赖: `T146`
+  涉及文件或模块: `app/repositories/product_repository.py`
+  目标: 方法签名新增 `product_status: int | None = None`；若 `product_status is not None`，追加 `conditions.append(Product.product_status == product_status)`。
+  验收标准: 传入 `product_status=ProductStatus.ACTIVE` 时仅返回启用商品；不传时行为不变。
+
+- [X] T148 [US-F3] 商品与批次列表模板新增状态三态按钮组 in `app/templates/products/list.html`
+  模块: `US-F3 / 商品状态筛选前端`
+  输入依赖: `T146`
+  涉及文件或模块: `app/templates/products/list.html`
+  目标: 在搜索表单中新增三个 `<button type="submit" name="status">` 按钮（全部: btn-primary, 启用: btn-success, 停用: btn-secondary），激活态实色非激活态 outline，参照 `staff/list.html:42-53`；保留 `<input type="hidden" name="page" value="1">`；分页链接追加 `status=filters.status_key`。
+  验收标准: 点击状态按钮仅展示对应 product card 及其嵌套 batch table；不影响"编辑商品/新增批次/编辑批次"入口。
+
+---
+
+### Phase 16-4: US-F4 — 供应商 switch 改为三态按钮组并兼容旧参数 (Priority: P3)
+
+**Goal**: 将供应商管理页面的 switch 替换为三态按钮组，后端兼容旧 `active_only` 参数。
+
+**Independent Test**: `status=enabled` 仅展示启用供应商；`status=disabled` 仅展示停用；旧 `active_only=1` 等价于 `status=enabled`。
+
+- [X] T149 [P] [US-F4] `SupplierListFilters` 新增 `status` 字段并保留 `active_only` in `app/services/supplier_service.py`
+  模块: `US-F4 / 供应商状态筛选 Filter`
+  输入依赖: 无
+  涉及文件或模块: `app/services/supplier_service.py`
+  目标: 在 `SupplierListFilters` 新增 `status: str = "all"`；`_parse_list_filters` 中优先读 `status`，若 `status == "all"` 且旧参数 `active_only` 通过 `_parse_bool` 为真，则 `status = "enabled"`；允许值 `"all"/"enabled"/"disabled"`，否则 raise `ValidationError`。
+  验收标准: 新参数 `status=enabled` 和旧参数 `active_only=1` 都返回 `status="enabled"` 的 filters；不传参数默认为 `"all"`。
+
+- [X] T150 [P] [US-F4] `SupplierRepository.list_filtered` 改为接受 `status` 参数 in `app/repositories/supplier_repository.py`
+  模块: `US-F4 / 供应商状态筛选 Repository`
+  输入依赖: `T149`
+  涉及文件或模块: `app/repositories/supplier_repository.py`
+  目标: 将 `active_only: bool` 参数替换为 `status: str = "all"`；条件改为 `status == "enabled"` → `BusinessStatus.ACTIVE`，`status == "disabled"` → `BusinessStatus.DISABLED`；`SupplierService.list_suppliers` 调用处改为传入 `status=filters.status`。
+  验收标准: `status="enabled"` 时只查询启用供应商；`status="disabled"` 时只查询停用供应商；`status="all"` 时无状态过滤。
+
+- [X] T151 [US-F4] 供应商模板 switch 改为三态按钮组并迁移分页参数 in `app/templates/suppliers/list.html`
+  模块: `US-F4 / 供应商筛选前端`
+  输入依赖: `T149`
+  涉及文件或模块: `app/templates/suppliers/list.html`
+  目标: 移除 `<label class="supplier-toolbar__switch">` 及 switch 控件（`suppliers/list.html:135-150`）；替换为三个 `<button type="submit" name="status">` 按钮（全部: btn-primary, 启用: btn-success, 停用: btn-secondary），参照 `staff/list.html:42-53`；保留 `<input type="hidden" name="page" value="1">`；移除 `extra_scripts` 中的 switch change 监听 JS（`suppliers/list.html:239-260`）；分页链接将 `active_only=1 if filters.active_only else none` 替换为 `status=filters.status if filters.status != 'all' else none`。
+  验收标准: 点击按钮正确筛选；分页保持 status 参数；不再出现 switch 控件或相关 JS 错误。本任务仅修改供应商列表页 `suppliers/list.html` 的查询筛选控件，不涉及供应商新增/编辑表单 `suppliers/form.html`；FR-051 中表单页使用 switch 表达启用/停用的要求保持不变。
+
+---
+
+### Phase 16-5: 验收
+
+- [ ] T152 逐页验收清单
+  模块: `验收`
+  输入依赖: `T140`-`T151`
+  涉及文件或模块: 全部上述模板、服务、仓库文件
+  目标: 启动应用，依次访问 `/staff`（对照参考）、`/promotions`、`/shelf`、`/reports/inventory`、`/members`、`/products`、`/suppliers`、`/sales`（对照多枚举下拉框保持正确）。
+  验收标准: 每个页面的筛选控件类型符合规则；筛选结果正确；分页跳回第1页；URL 参数正确；库存报表导出 Excel 保持正确状态筛选；销售订单下拉框保持不变。
+
+---
+
+### Phase 16 Dependencies & 后续可选优化
+
+**Phase 内依赖**:
+- T140/T141/T142 互不依赖，三个不同模板文件，可完全并行
+- T143 → T144 → T145 链式依赖（Filter → Repository → 模板+路由）
+- T146 → T147 → T148 链式依赖（Filter → Repository → 模板）
+- T149 → T150 → T151 链式依赖（Filter → Repository → 模板）
+- T143/T146/T149 三个 Filter 改动互不依赖，可并行启动
+- US-F1 / US-F2 / US-F3 / US-F4 四个 User Story 互不依赖
+
+**MVP 范围**: 仅 Phase 16-1 (T140-T142)，3 个模板文件，零后端改动，最快交付。
+
+**后续可选优化（本轮不实施）**:
+1. 公共三态按钮组 CSS：当前 `staff/list.html` 的 `staff-status-filters` 样式接近通用写法，未来可抽取到共享 CSS 类
+2. 统一查询栏布局：当前供应商/会员/商品用自定义 `*-toolbar` grid，其余用 Bootstrap `row g-3`，后续可统一
+3. 统一表格样式：当前混用 `table-hover` 和 `table-striped`
+4. 统一分页组件：当前有 grid 分页和 btn-group 分页两种方案
+5. 统一搜索框尺寸：供应商/会员用 `form-control-lg`，其他用默认尺寸

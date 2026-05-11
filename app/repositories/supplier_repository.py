@@ -17,7 +17,7 @@ class SupplierRepository(BaseRepository):
         self,
         *,
         keywords: Sequence[str],
-        active_only: bool,
+        status: str = "all",
         page: int,
         page_size: int,
     ) -> tuple[list[Supplier], int]:
@@ -25,8 +25,10 @@ class SupplierRepository(BaseRepository):
         count_statement = select(func.count()).select_from(Supplier)
 
         conditions = []
-        if active_only:
+        if status == "enabled":
             conditions.append(Supplier.business_status == int(BusinessStatus.ACTIVE))
+        elif status == "disabled":
+            conditions.append(Supplier.business_status == int(BusinessStatus.DISABLED))
 
         for keyword in keywords:
             pattern = f"%{keyword}%"

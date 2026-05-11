@@ -53,7 +53,7 @@ def _supplier_form_options(session, product=None):
     repository = SupplierRepository(session)
     suppliers, _total = repository.list_filtered(
         keywords=(),
-        active_only=True,
+        status="enabled",
         page=1,
         page_size=1000,
     )

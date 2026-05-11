@@ -18,6 +18,7 @@ class MemberRepository(BaseRepository):
         keywords: Sequence[str],
         page: int,
         page_size: int,
+        level: str | None = None,
     ) -> tuple[list[Member], int]:
         statement = select(Member)
         count_statement = select(func.count()).select_from(Member)
@@ -32,6 +33,9 @@ class MemberRepository(BaseRepository):
                     Member.member_phone.ilike(pattern),
                 )
             )
+
+        if level is not None:
+            conditions.append(Member.member_level == level)
 
         if conditions:
             combined = and_(*conditions)

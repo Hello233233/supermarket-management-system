@@ -27,6 +27,7 @@ class ProductRepository(BaseRepository):
         keywords: Sequence[str],
         page: int,
         page_size: int,
+        product_status: int | None = None,
     ) -> tuple[list[Product], int]:
         statement = select(Product).options(
             selectinload(Product.supplier),
@@ -42,6 +43,9 @@ class ProductRepository(BaseRepository):
                 | Product.product_name.ilike(pattern)
                 | Product.category.ilike(pattern)
             )
+
+        if product_status is not None:
+            conditions.append(Product.product_status == product_status)
 
         for condition in conditions:
             statement = statement.where(condition)
