@@ -2,14 +2,28 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, flash, g, jsonify, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    flash,
+    g,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 
 from app.models.enums import ProductStatus, StaffRole
 from app.policies.rbac import roles_required
 from app.repositories.supplier_repository import SupplierRepository
 from app.services.product_batch_service import ProductBatchService
 from app.services.product_service import ProductService
-from app.services.stock_service import SHELF_AREAS, SHELF_LEVELS, SHELF_LOCATION_PATTERN, SHELF_NUMBERS
+from app.services.stock_service import (
+    SHELF_AREAS,
+    SHELF_LEVELS,
+    SHELF_LOCATION_PATTERN,
+    SHELF_NUMBERS,
+)
 from app.utils.db import get_session
 
 products_bp = Blueprint("products", __name__, url_prefix="/products")
@@ -131,7 +145,10 @@ def edit_product(product_id: str):
 @products_bp.post("")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def create_product():
-    product = ProductService(get_session()).create_product(_payload(), actor_id=g.current_staff.staff_id)
+    product = ProductService(get_session()).create_product(
+        _payload(),
+        actor_id=g.current_staff.staff_id,
+    )
     if request.is_json:
         return jsonify({"productId": product.product_id, "status": "created"}), 201
     flash(f"已创建商品 {product.product_id}。", "success")

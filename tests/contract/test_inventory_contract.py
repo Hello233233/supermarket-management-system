@@ -858,6 +858,7 @@ def test_product_update_rejects_batch_stock_changes(client, db_session) -> None:
             "purchase_price": "999.00",
         },
     )
+    assert response.status_code == 200
 
     db_session.expire_all()
 

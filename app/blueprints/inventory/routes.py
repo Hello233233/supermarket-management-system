@@ -60,7 +60,10 @@ def preview_inbound_batch():
         "shelfStock": format_quantity(batch.shelf_stock),
         "shelfLocation": batch.shelf_location or "",
         "expired": batch.expiry_date < today,
-        "nearExpiry": not batch.expiry_date < today and batch.expiry_date <= today + timedelta(days=30),
+        "nearExpiry": (
+            not batch.expiry_date < today
+            and batch.expiry_date <= today + timedelta(days=30)
+        ),
     })
 
 

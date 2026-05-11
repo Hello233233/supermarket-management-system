@@ -1,7 +1,5 @@
 from decimal import Decimal
 
-import pytest
-
 from app.services.common import format_quantity
 
 

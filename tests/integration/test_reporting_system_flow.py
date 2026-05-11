@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from app.models.enums import StaffRole
 from app.utils.maintenance import enter_maintenance_mode, exit_maintenance_mode
 from tests.conftest import seed_batch, seed_member, seed_product_graph, seed_staff
@@ -46,6 +48,9 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
     )
 
     _login(client, "finance")
+    now = datetime.now(UTC).replace(tzinfo=None)
+    active_start = (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
+    active_end = (now + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
     promotion_response = client.post(
         "/promotions",
         json={
@@ -54,15 +59,18 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
             "discount_type": "discount",
             "discount_value": "0.10",
             "product_id": "PRD1",
-            "start_time": "2026-04-01T00:00:00",
-            "end_time": "2026-04-30T23:59:59",
+            "start_time": active_start,
+            "end_time": active_end,
             "status": 1,
         },
     )
     assert promotion_response.status_code == 201
+    created_strategy_id = promotion_response.get_json()["strategyId"]
     active_promotions = client.get("/promotions/active")
     assert active_promotions.status_code == 200
-    assert active_promotions.get_json()["promotions"][0]["strategyId"] == "PROMO-TRACE"
+    assert created_strategy_id in {
+        promotion["strategyId"] for promotion in active_promotions.get_json()["promotions"]
+    }
 
     client.post("/logout")
     _login(client, "warehouse")
@@ -109,7 +117,7 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
     )
     checkout_payload = checkout_response.get_json()
     assert checkout_response.status_code == 201
-    assert checkout_payload["appliedPromotions"][0]["strategyId"] == "PROMO-TRACE"
+    assert checkout_payload["appliedPromotions"][0]["strategyId"] == created_strategy_id
     order_id = checkout_payload["orderId"]
 
     void_request = client.post(

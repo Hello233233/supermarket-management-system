@@ -15,8 +15,6 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 
-import pytest
-
 from app.models.enums import BusinessStatus, ProductStatus, StaffRole
 from app.models.product import Product
 from app.models.product_batch import ProductBatch
@@ -761,6 +759,7 @@ class TestProductUpdateDoesNotCreateOrModifyBatches:
                 "shelf_level": "99",
             },
         )
+        assert response.status_code == 200
 
         db_session.expire_all()
 
@@ -827,6 +826,7 @@ class TestProductUpdateDoesNotCreateOrModifyBatches:
                 "shelf_level": "99",
             },
         )
+        assert response.status_code == 200
 
         db_session.expire_all()
 

@@ -70,7 +70,10 @@ class ProductBatchService:
             raise ValidationError("批次号不允许修改。")
 
         if "manufacture_date" in payload and payload.get("manufacture_date") not in (None, ""):
-            batch.manufacture_date = self._date(payload.get("manufacture_date"), field_name="生产日期")
+            batch.manufacture_date = self._date(
+                payload.get("manufacture_date"),
+                field_name="生产日期",
+            )
         if "expiry_date" in payload and payload.get("expiry_date") not in (None, ""):
             batch.expiry_date = self._date(payload.get("expiry_date"), field_name="到期日期")
         if "purchase_price" in payload and payload.get("purchase_price") not in (None, ""):

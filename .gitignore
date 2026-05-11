@@ -1,6 +1,7 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+pytest-*/
 .ruff_cache/
 .venv/
 venv/
@@ -20,4 +21,3 @@ Thumbs.db
 .claude/
 .agents/
 .specify/
-
