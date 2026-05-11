@@ -166,7 +166,7 @@
 | StrategyName | 策略名称 | 必填 |
 | DiscountType | 折扣类型 | 至少支持 折扣 / 减免 / 买赠 |
 | DiscountValue | 折扣数值 | 对买赠可忽略或按约定解释 |
-| ThresholdAmount | 门槛金额 | 整单满减使用 |
+| ThresholdAmount | 门槛金额 | 整单满减使用；买赠类型下固定归一化为 0，表示金额门槛不适用 |
 | MemberLevelReq | 会员等级要求 | 可为空 |
 | StartTime | 生效开始时间 | 必填 |
 | EndTime | 生效结束时间 | >= StartTime；应用层可用 `9999-12-31 23:59:59` 作为永久生效哨兵值 |

@@ -88,3 +88,24 @@ tests/
 - 不修改 `sql/` schema 和 `PromotionStrategies` 表字段。
 - HTTP 契约只描述 `GET /promotions` 的 `q`/`status` 查询参数，以及 `POST`/`PATCH` 的 `permanent`/`permanent_effect`/`end_time` 语义；T128 不实现代码。
 - 后续实现任务必须先写聚焦测试，再修改 route/service/template，且不得把永久生效误建模为新数据库列。
+
+## Phase 17 Plan Addendum: 促销策略字段语义与百分比输入一致性修正
+
+本段补充 Phase 17 的促销策略字段语义一致性修正计划，不替换前述计划。Phase 17 的目标是解决跨前端表单、后端校验、编辑回显、详情展示、列表展示的 DiscountValue / ThresholdAmount / ProductID 字段语义不一致问题，并统一折扣百分数输入语法。
+
+**Scope**:
+- BOGO / 买赠：ThresholdAmount 可空或 0，后端归一化为 0 入库；DiscountValue 存 NULL；ProductID 必填；不触发"门槛金额必须大于 0"。
+- REDUCTION / 满减：ThresholdAmount 必须填写且 > 0；DiscountValue 必须填写且 > 0。
+- DISCOUNT / 单品折扣（ProductID ≠ NULL）：ThresholdAmount 可为空。
+- DISCOUNT / 会员等级折扣（MemberLevelReq ≠ NULL, ProductID = NULL）：ThresholdAmount 可为空，不得误判为普通全场折扣。
+- DISCOUNT / 普通全场折扣（ProductID = NULL, MemberLevelReq = NULL）：ThresholdAmount 必须 > 0。
+- 折扣百分数输入：用户输入 1-100 的优惠百分数，后端 ÷100 入库；编辑回显时 DB 小数 ×100 展示；用户输入 0.xx 小数时直接拒绝并提示输入 1-100。
+- 前端表单联动：BOGO 下禁用 ThresholdAmount 和 DiscountValue；REDUCTION 下明确提示必填门槛金额；DISCOUNT 下输入框限 min=1 max=100 step=1。
+- 展示层：详情页和列表页按类型格式化优惠值（discount → 优惠 X%、reduction → 减免 ￥X、bogo → 买一送一）。
+
+**Constraints**:
+- 不修改 `sql/` schema 和 `PromotionStrategies` 表字段。
+- 引擎 `_compute_discount` 的 `base_amount * discount_value` 乘法语义保持不变。
+- 种子数据 `ACC-PROMO-BREAD-BOGO`（DV=NULL, TA=0.00, PID≠NULL）和 `ACC-PROMO-BRONZE-97-OFF`（DV=0.03 表示优惠 3%）作为验收参考，不做迁移。
+- 校验重构集中在 `promotion_admin_service.py` 的 `_validate` 和 `_apply_payload`，不扩展新 service 或 repository 方法。
+- 后续实现任务必须先写聚焦测试（单元+契约），再修改 service/template，且不得破坏已有种子数据的语义。

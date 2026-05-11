@@ -66,7 +66,10 @@
       </div>
       <div class="col-md-4">
         <label class="form-label" for="discount_value">优惠值</label>
-        <input class="form-control" id="discount_value" name="discount_value" type="number" min="0" step="0.01" value="{{ discount_value_value }}">
+        <div class="input-group">
+          <input class="form-control" id="discount_value" name="discount_value" type="number" min="0" step="0.01" value="{{ discount_value_value }}">
+          <span class="input-group-text" id="discount_value_unit">%</span>
+        </div>
       </div>
       <div class="col-md-4">
         <label class="form-label" for="threshold_amount">门槛金额</label>
@@ -267,6 +270,34 @@
 
     permanentToggle.addEventListener("change", updateEndTimeState);
     updateEndTimeState();
+  })();
+
+  (() => {
+    const discountType = document.getElementById("discount_type");
+    const discountValue = document.getElementById("discount_value");
+    const discountValueUnit = document.getElementById("discount_value_unit");
+    if (!discountType || !discountValue || !discountValueUnit) return;
+
+    const updateDiscountValueField = () => {
+      const type = discountType.value;
+      if (type === "bogo") {
+        discountValue.value = "";
+        discountValue.disabled = true;
+        discountValue.classList.add("system-readonly-field");
+        discountValueUnit.textContent = "";
+      } else if (type === "reduction") {
+        discountValue.disabled = false;
+        discountValue.classList.remove("system-readonly-field");
+        discountValueUnit.textContent = "￥";
+      } else if (type === "discount") {
+        discountValue.disabled = false;
+        discountValue.classList.remove("system-readonly-field");
+        discountValueUnit.textContent = "%";
+      }
+    };
+
+    discountType.addEventListener("change", updateDiscountValueField);
+    updateDiscountValueField();
   })();
 </script>
 {% endblock %}

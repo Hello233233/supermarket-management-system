@@ -216,7 +216,6 @@ class PromotionAdminService:
         if strategy.discount_type in {
             PromotionType.DISCOUNT.value,
             PromotionType.REDUCTION.value,
-            PromotionType.BOGO.value,
         } and strategy.discount_value in (None, Decimal("0")):
             raise ValidationError("当前优惠类型必须填写优惠值。")
         if (
@@ -226,7 +225,7 @@ class PromotionAdminService:
         ):
             raise ValidationError("折扣值必须在 0 到 1 之间。")
         if (
-            strategy.discount_type in {PromotionType.REDUCTION.value, PromotionType.BOGO.value}
+            strategy.discount_type == PromotionType.REDUCTION.value
             and strategy.discount_value is not None
             and strategy.discount_value <= 0
         ):

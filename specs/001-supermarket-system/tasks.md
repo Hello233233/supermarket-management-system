@@ -1496,3 +1496,287 @@ T045 Role-sensitive help delivery
 3. 统一表格样式：当前混用 `table-hover` 和 `table-striped`
 4. 统一分页组件：当前有 grid 分页和 btn-group 分页两种方案
 5. 统一搜索框尺寸：供应商/会员用 `form-control-lg`，其他用默认尺寸
+
+---
+
+## Phase 17: 促销策略字段语义与百分比输入一致性修正
+
+**Purpose**: 促销策略表单、后端校验、保存逻辑、编辑回显、详情展示、列表展示之间存在字段语义不一致。当前表现为：(1) 买赠类型仍受 ThresholdAmount ≤ 0 校验拦截；(2) 买赠未强制 ProductID 必填；(3) 满减未强制 ThresholdAmount 必填；(4) 折扣类型 DiscountValue 页面前端输入小数比例、后端存小数比例、详情页裸值展示，用户易混淆百分数与小数；(5) 门槛金额校验未按 discount_type 区分 BOGO 允许 0 的场景。本 Phase 按 SQL 种子数据 `ACC-PROMO-BREAD-BOGO`（DiscountValue=NULL, ThresholdAmount=0.00, ProductID≠NULL）和 `ACC-PROMO-BRONZE-97-OFF`（DiscountValue=0.03 表示优惠 3%）的既定语义，统一全链路。
+
+**Status**: 待执行。本阶段只登记任务，不直接修改业务代码。
+
+**Constraints**:
+- 不修改 `sql/` 目录，不做 DDL 变更。
+- 数据库 DiscountValue 列继续保存小数减免比例（0.03 = 优惠 3%，0.35 = 优惠 35%）。
+- 引擎 `_compute_discount` 的对 `discount` 类型的乘法语义（`base_amount * discount_value`）保持不变。
+- 种子数据 `ACC-PROMO-BREAD-BOGO` 和 `ACC-PROMO-BRONZE-97-OFF` 的语义作为验收参考，不做迁移。
+
+---
+
+### Phase 17-1: 后端校验与归一化 (Priority: P1)
+
+**Goal**: 按 discount_type 重构 `_validate` 和 `_apply_payload` 中的字段约束，使 BOGO、REDUCTION、DISCOUNT 三类策略的 DiscountValue / ThresholdAmount / ProductID 规则与需求对齐。
+
+**Independent Test**: 通过单元测试调用 `PromotionAdminService.create_strategy()` 和 `update_strategy()`，验证合法 payload 通过、非法 payload 抛出预期 ValidationError。
+
+- [ ] T153 [P] [US4] BOGO 校验与归一化 in `app/services/promotion_admin_service.py`
+  模块: `US4 / Promotion Backend`
+  输入依赖: 无（当前校验代码为本任务入口）
+  涉及文件或模块: `app/services/promotion_admin_service.py`
+  目标:
+  1. `_validate`：将第 233 行 `threshold_amount <= 0` 校验限定为仅对 `discount` 和 `reduction` 触发，BOGO 允许 `threshold_amount = 0`。
+  2. `_validate`：新增 BOGO 类型下 `product_id is None` 时抛出 `ValidationError("买赠促销必须指定商品。")`。**该校验必须独立于第 206-211 行的通用"至少指定商品、会员等级或整单门槛中的一种"检查。** 原因：步骤 4 将 BOGO 的 `threshold_amount` 归一化为 0（≠None），通用检查会被绕过——BOGO + PID=None 会因为 `threshold_amount=0` 而通过旧检查，因此必须由 BOGO 专属校验拦截。
+  3. `_validate`：BOGO 的 `discount_value` 已在 `T153 之前` 从必须填写校验中移除——确认该逻辑未被覆盖。
+  4. `_apply_payload`：在处理 `threshold_amount` 字段后、调用 `_validate` 前，若 `discount_type == "bogo"` 且 `threshold_amount is None`，则 `strategy.threshold_amount = Decimal("0")`。
+  5. `_apply_payload`：若 `discount_type == "bogo"`，将 `strategy.discount_value = None`（已由前端 disabled 字段不提交自然为 None，本条为兜底）。
+  验收标准:
+  - BOGO 创建时 `threshold_amount` 留空或为 `""` → 入库为 `0.00`，不触发"门槛金额必须大于 0"。
+  - BOGO 创建时 `product_id` 为空 → 抛出 `ValidationError("买赠促销必须指定商品。")`。
+  - BOGO 创建时 `discount_value` 无论提交什么值 → 入库为 `NULL`，不触发"优惠值必须大于 0"。
+  - 编辑 BOGO 策略时同样适用上述规则。
+  - 种子数据 `ACC-PROMO-BREAD-BOGO` 的字段模式（DiscountValue=NULL, ThresholdAmount=0.00, ProductID≠NULL）可通过校验。
+
+- [ ] T154 [P] [US4] REDUCTION 校验强化 in `app/services/promotion_admin_service.py`
+  模块: `US4 / Promotion Backend`
+  输入依赖: `T153`（同一文件，但校验逻辑按类型分支独立，可并行规划）
+  涉及文件或模块: `app/services/promotion_admin_service.py`
+  目标:
+  1. `_validate`：新增 `discount_type == "reduction"` 且 `threshold_amount is None` 时抛出 `ValidationError("满减促销必须填写门槛金额。")`。
+  2. `_validate`：`discount_type == "reduction"` 且 `threshold_amount is not None and threshold_amount <= 0` 时抛出 `ValidationError("门槛金额必须大于 0。")`（替换当前通用的第 233 行，因为 BOGO 已在 T153 豁免）。
+  3. 确认当前第 216-220 行要求 `discount_value` 必须填写、第 227-232 行要求 `discount_value > 0` 对 reduction 依然生效。
+  验收标准:
+  - REDUCTION 创建时 `threshold_amount` 为空 → 抛出 `ValidationError("满减促销必须填写门槛金额。")`。
+  - REDUCTION 创建时 `threshold_amount = "0"` → 抛出 `ValidationError("门槛金额必须大于 0。")`。
+  - REDUCTION 创建时 `threshold_amount = "100"` 且 `discount_value = ""` → 抛出"当前优惠类型必须填写优惠值"。
+  - 种子数据 `ACC-PROMO-ORDER-10`（DiscountValue=10.00, ThresholdAmount=100.00）可通过校验。
+
+- [ ] T155 [P] [US4] DISCOUNT 适用范围校验 in `app/services/promotion_admin_service.py`
+  模块: `US4 / Promotion Backend`
+  输入依赖: `T153`, `T154`（同文件，但校验分支独立）
+  涉及文件或模块: `app/services/promotion_admin_service.py`
+  目标:
+  1. `_validate`：保留第 206-211 行"至少指定商品、会员等级或整单门槛中的一种"。
+  2. `_validate`：新增 `discount_type == "discount"` 且 `product_id is None` 且 `member_level_req is None` 且 `threshold_amount in (None, Decimal("0"))` 时抛出 `ValidationError("普通全场折扣必须填写门槛金额。")`。
+  3. `_validate`：确保 `discount_type == "discount"` 且 (`product_id is not None` 或 `member_level_req is not None`) 时，不要求 `threshold_amount`。
+  4. 保留第 221-226 行 `discount_value` 必须在 `(0, 1]` 区间的校验（在 T156 百分数转换后，该区间针对已转换的存储值）。
+  验收标准:
+  - DISCOUNT + `product_id = "ACC-PRD-MILK"` + `threshold_amount` 为空 → 创建成功（单品折扣）。
+  - DISCOUNT + `member_level_req = "bronze"` + `threshold_amount` 为空 → 创建成功（会员折扣）。
+  - DISCOUNT + `product_id` 为空 + `member_level_req` 为空 + `threshold_amount` 为空 → 抛出"普通全场折扣必须填写门槛金额"。
+  - DISCOUNT + `product_id` 为空 + `member_level_req` 为空 + `threshold_amount = "100"` → 创建成功（全场折扣有门槛）。
+  - 种子数据 `ACC-PROMO-BRONZE-97-OFF`（DiscountValue=0.03, ThresholdAmount=NULL, MemberLevelReq=bronze, ProductID=NULL）可通过校验。
+
+---
+
+### Phase 17-2: 折扣百分数输入语义转换 (Priority: P1)
+
+**Goal**: 页面输入从"小数减免比例"切换为"1-100 的优惠百分数"，后端负责 `/100` 转换入库，编辑回显时 `×100` 展示。杜绝用户输入 `0.35` 被歧义处理。
+
+**Independent Test**: 构造 `discount` 类型 payload，`discount_value = "35"` → 入库 `0.35`；`discount_value = "3"` → 入库 `0.03`。编辑回显时 `strategy.discount_value = 0.03` → 表单显示 `3`。
+
+- [ ] T156 [US4] 后端百分数转换 in `app/services/promotion_admin_service.py`
+  模块: `US4 / Discount Percentage Conversion`
+  输入依赖: `T155`（同文件，依赖 T155 的 DISCOUNT 适用范围校验已就位）
+  涉及文件或模块: `app/services/promotion_admin_service.py`
+  目标:
+  1. 在 `_apply_payload` 的 `discount_value` 赋值逻辑之后、`_validate` 之前，新增仅对 `discount` 类型的百分数转换：
+     - 若 `strategy.discount_value is not None`：
+       - 若 `0 < discount_value < 1`：抛出 `ValidationError("请输入1-100的优惠百分比，而非小数。")`。
+       - 若 `1 <= discount_value <= 100`：`strategy.discount_value = strategy.discount_value / Decimal("100")`。
+       - 若 `discount_value > 100`：抛出 `ValidationError("折扣百分比必须在1-100之间。")`。
+       - 若 `discount_value <= 0`：保留后续 `_validate` 第 216-220 行统一拦截（值 ≤ 0 会在校验层报"当前优惠类型必须填写优惠值"）。
+     - 仅对 `discount` 类型执行此转换；`reduction` 和 `bogo` 不触发。
+  2. 更新 `_validate` 第 221-226 行的错误消息为中文提示，但逻辑不变（因为转换后的值已在 0-1 之间）。
+  验收标准:
+  - `discount_type = "discount"`, `discount_value = "35"` → 入库 `0.35`，`_compute_discount` 对 100 元商品减免 35 元，实付 65 元。
+  - `discount_type = "discount"`, `discount_value = "3"` → 入库 `0.03`，减免 3 元，实付 97 元（对齐 ACC-PROMO-BRONZE-97-OFF 语义）。
+  - `discount_type = "discount"`, `discount_value = "0.35"` → 抛出 `ValidationError("请输入1-100的优惠百分比，而非小数。")`。
+  - `discount_type = "discount"`, `discount_value = "0.03"` → 抛出"请输入1-100的优惠百分比，而非小数"。
+  - `discount_type = "discount"`, `discount_value = "101"` → 抛出"折扣百分比必须在1-100之间"。
+  - `discount_type = "discount"`, `discount_value = "0"` → 抛出"当前优惠类型必须填写优惠值"。
+  - `discount_type = "reduction"`, `discount_value = "35"` → 不触发百分数转换，存入 `35.00`（元）。
+  - 已存在的数据库记录（`DiscountValue=0.03` 等）不受影响——它们不会被回灌到 `_apply_payload`。
+
+- [ ] T157 [US4] 前端百分数输入 in `app/templates/promotions/form.html`
+  模块: `US4 / Discount Percentage Input UI`
+  输入依赖: `T156`（百分数转换后端就位后，前端提交的 1-100 值才可被正确入库）
+  涉及文件或模块: `app/templates/promotions/form.html`
+  目标:
+  1. 扩展现有 `updateDiscountValueField()` JS 函数：
+     - 当 `discount_type == "discount"`：设置 `discountValue.min = 1`, `discountValue.max = 100`, `discountValue.step = 1`；单位文字设为 `%`。**编辑回显与页面初始化时：数据库中的 `discount_value` 一律按小数减免比例处理，直接 `×100` 取整后填入输入框。不得使用 `value < 1` 作为是否转换的判断条件。** 特别要求：`discount_value=1.00`（100% 折扣）必须回显为 `100`，而不是 `1`；用户不改值直接提交后数据库仍保持 `1.00`，不得静默变成 `0.01`。
+     - 当 `discount_type == "reduction"`：设置 `discountValue.min = 0`, `discountValue.step = 0.01`, 移除 max 限制；单位文字设为 `￥`。
+     - 当 `discount_type == "bogo"`：保持 disable + 清空（已实现）。
+     - **类型切换时**：切换 DiscountType 时应当清空 DiscountValue 并设置一个合理的默认值（discount 默认 10，reduction 默认空），避免金额/百分比数值静默互转。如果不清空，至少要在切换时通过 `#discount_value_hint` 给出醒目的单位变化提示。
+  2. 编辑回显处理：页面初始加载时调用 `updateDiscountValueField()`（已实现）。对 discount 类型，从 `{{ discount_value_value }}` 读取数据库小数（如 `0.03`），乘以 100 显示为 `3`。**实现方式**：在页面 HTML 中使用 `data-db-discount-value="{{ discount_value_value }}"` 属性传递原始 DB 值，JS 读取该属性判断是编辑还是新增场景，编辑时直接 `Decimal(attr) × 100` 取整，不依赖 input 的当前 value 做启发式判断。
+  3. 新增 `<div class="form-text" id="discount_value_hint">`，当 discount 类型时显示"输入 1-100 的优惠百分数，如 3 表示优惠 3%"；reduction 时显示"输入减免金额（元）"。
+  验收标准:
+  - 新增折扣策略，选择"折扣"类型，输入框 min=1, max=100, step=1，单位显示 `%`。
+  - 输入 `3` 提交 → 入库 `0.03`，详情页配合 T160 展示"优惠 3%"。
+  - 编辑 `ACC-PROMO-BRONZE-97-OFF`（DiscountValue=0.03）：表单优惠值回显为 `3`。
+  - 编辑 `ACC-PROMO-MILK-90`（DiscountValue=0.10）：表单优惠值回显为 `10`。
+  - 从"折扣"切换为"满减"：优惠值应清空（`""`），单位变为 `￥`，提示用户重新输入金额，而非静默将 `35` 转成 `0.35`。
+  - 从"满减"切换为"折扣"：优惠值应清空并默认填入 `10`，单位变为 `%`，提示用户输入 1-100 的百分数。
+  - 满减类型输入 `0.35` 不会被百分数转换拦截（因为满减不触发转换），按金额处理。
+
+---
+
+### Phase 17-3: 前端表单字段联动 (Priority: P2)
+
+**Goal**: BOGO 类型下禁用无关字段，REDUCTION 类型下给出必要字段提示，避免用户误操作。
+
+**Independent Test**: 在促销表单页切换优惠类型，确认各字段的启用/禁用状态、占位文字、提示文字同时正确变化。
+
+- [ ] T158 [P] [US4] BOGO 类型门槛金额控件联动 in `app/templates/promotions/form.html`
+  模块: `US4 / BOGO Form Linkage`
+  输入依赖: `T153`, `T157`
+  涉及文件或模块: `app/templates/promotions/form.html`
+  目标:
+  1. 扩展 JS 的 `updateDiscountValueField` 或新建 `updateThresholdAmountField` 函数：当 `discount_type == "bogo"` 时，将 `threshold_amount` 输入框设为 `value="0"`, `disabled`, 添加 `system-readonly-field` 样式。
+  2. 在 `threshold_amount` 输入框后追加 `<div class="form-text" id="threshold_amount_hint">`：BOGO 时显示"买赠无需门槛金额"；REDUCTION 时显示"必填，整单满减的门槛金额"。
+  3. 页面加载时执行一次联动。
+  验收标准:
+  - 选择买赠类型：门槛金额显示为 0，灰显不可编辑，提示"买赠无需门槛金额"。
+  - 选择满减类型：门槛金额可编辑，提示"必填，整单满减的门槛金额"。
+  - 选择折扣类型且未选商品、未选会员等级：门槛金额可编辑，提示可为空或显示适当的引导文字。
+  - 编辑已有 BOGO 策略（如 ACC-PROMO-BREAD-BOGO）时，门槛金额灰显为 0。
+  - BOGO 提交时即使前端 disabled 不发送该字段，后端 T153 的归一化兜底仍然确保入库 0。
+
+- [ ] T159 [P] [US4] ProductID 对 BOGO 必填的前端提示 in `app/templates/promotions/form.html`
+  模块: `US4 / BOGO Product Required UI`
+  输入依赖: `T153`
+  涉及文件或模块: `app/templates/promotions/form.html`
+  目标:
+  1. 在 `product_id` 选择框后追加提示区域。JS 中联动：当 `discount_type == "bogo"` 时，`product_id` 的 `<select>` 移除 `<option value="">` 或将其置灰，并显示"买赠必须指定商品"的红色提示文字；当类型切换为非 BOGO 时恢复"所有符合条件的商品"选项。
+  2. **前端仅为辅助提示，后端 T153 的独立校验是最终保障。** `<option disabled>` 在不同浏览器上行为不一致（部分浏览器仍允许提交 disabled 选项），因此不能依赖前端阻止空 ProductID 提交；表单提交后由 T153 的专属校验拦截并返回明确错误消息。
+  验收标准:
+  - 选择买赠类型：商品下拉框默认选项"所有符合条件的商品"变为 disabled，提示"买赠必须指定商品"。
+  - 选择非买赠类型：恢复可选"所有符合条件的商品"。
+
+---
+
+### Phase 17-4: 展示层修正 (Priority: P2)
+
+**Goal**: 详情页和列表页的 DiscountValue 展示按类型格式化，不再裸值输出。
+
+**Independent Test**: 访问促销详情页和列表页，确认各类型展示文案直观正确。
+
+- [ ] T160 [P] [US4] 详情页优惠值格式化 in `app/templates/promotions/detail.html`
+  模块: `US4 / Promotion Detail Display`
+  输入依赖: 无（纯模板变更，不依赖其他 T）
+  涉及文件或模块: `app/templates/promotions/detail.html`
+  目标:
+  1. 第 39 行"优惠值"展示：按 `discount_type` 分支格式化：
+     - `discount`：`优惠 {{ (strategy.discount_value * 100) | round | int }}%`（如 0.03 → "优惠 3%"）。
+     - `reduction`：`减免 ￥{{ strategy.discount_value }}`。
+     - `bogo`：`买一送一`（不展示裸 discount_value）。
+  2. 第 41 行"整单门槛"展示：按 `discount_type` 分支：
+     - `bogo` 且 `threshold_amount == 0`：显示"无"。
+     - 其他：保持当前逻辑（有值显示值，None 显示 "-"）。
+  验收标准:
+  - `ACC-PROMO-BRONZE-97-OFF`（discount, DV=0.03, TA=NULL）：详情页优惠值显示"优惠 3%"，整单门槛显示"-"。
+  - `ACC-PROMO-ORDER-10`（reduction, DV=10.00, TA=100.00）：详情页优惠值显示"减免 ￥10.00"，整单门槛显示"100.00"。
+  - `ACC-PROMO-BREAD-BOGO`（bogo, DV=NULL, TA=0.00）：详情页优惠值显示"买一送一"，整单门槛显示"无"。
+
+- [ ] T161 [US4] 列表页新增优惠力度列 in `app/templates/promotions/list.html`
+  模块: `US4 / Promotion List Display`
+  输入依赖: `T160`（格式化逻辑可参照 T160）
+  涉及文件或模块: `app/templates/promotions/list.html`
+  目标:
+  1. 在列表 `<table>` 的 `<thead>` 和 `<tbody>` 中新增"优惠力度"列，放置在"优惠类型"列之后。
+  2. 格式化规则同 T160：discount → "X%"（DV×100 取整），reduction → "￥X"，bogo → "买一送一"。
+  验收标准:
+  - 列表页每行展示直观的优惠力度，不再需要点进详情页才能看到折扣幅度。
+  - `ACC-PROMO-MILK-90`：优惠力度列显示"10%"。
+  - `ACC-PROMO-ORDER-10`：优惠力度列显示"￥10.00"。
+  - `ACC-PROMO-BREAD-BOGO`：优惠力度列显示"买一送一"。
+
+---
+
+### Phase 17-5: 测试任务 (Priority: P1)
+
+**Goal**: 为本 Phase 的 BOGO 归一化、REDUCTION 强制门槛、DISCOUNT 适用范围、百分数转换、编辑回显等关键路径补齐最小测试。
+
+**Independent Test**: `pytest tests/unit/test_promotion_engine.py tests/contract/test_promotion_pages_contract.py -v` 全部新增和已有测试通过。
+
+- [ ] T162 [P] [US4] BOGO 与 REDUCTION 后端单元测试 in `tests/unit/test_promotion_engine.py`
+  模块: `US4 / Backend Unit Tests`
+  输入依赖: `T153`, `T154`
+  涉及文件或模块: `tests/unit/test_promotion_engine.py`
+  目标:
+  1. `test_bogo_threshold_amount_null_normalized_to_zero`：构造 BOGO payload（`product_id` 有效），`threshold_amount` 留空，断言 `create_strategy` 成功后 `threshold_amount == 0`。
+  2. `test_bogo_threshold_amount_zero_accepted`：构造 BOGO payload，`threshold_amount = "0"`，断言创建成功。
+  3. `test_bogo_rejects_missing_product_id`：构造 BOGO payload，`product_id` 为空，断言 `pytest.raises(ValidationError)` 且消息含"必须指定商品"。
+  4. `test_reduction_rejects_missing_threshold_amount`：构造 REDUCTION payload，`threshold_amount` 为空，断言抛 `ValidationError` 且消息含"必须填写门槛金额"。
+  5. `test_reduction_rejects_zero_threshold_amount`：构造 REDUCTION payload，`threshold_amount = "0"`，断言抛 `ValidationError` 且消息含"门槛金额必须大于 0"。
+  验收标准: 5 个新测试全部通过，不与已有测试冲突。
+
+- [ ] T163 [P] [US4] DISCOUNT 适用范围与百分数转换单元测试 in `tests/unit/test_promotion_engine.py`
+  模块: `US4 / Backend Unit Tests`
+  输入依赖: `T155`, `T156`
+  涉及文件或模块: `tests/unit/test_promotion_engine.py`
+  目标:
+  1. `test_discount_full_field_requires_threshold`：DISCOUNT + `product_id = None` + `member_level_req = None` + `threshold_amount = None` → 抛 `ValidationError`。
+  2. `test_discount_member_level_exempts_threshold`：DISCOUNT + `member_level_req = "bronze"` + `threshold_amount = None` → 创建成功（对齐 ACC-PROMO-BRONZE-97-OFF）。
+  3. `test_discount_product_exempts_threshold`：DISCOUNT + `product_id = "PRD-1"` + `threshold_amount = None` → 创建成功。
+  4. `test_discount_value_35_stored_as_0_35`：DISCOUNT + `discount_value = "35"` → 创建成功，`strategy.discount_value == Decimal("0.35")`。
+  5. `test_discount_value_3_stored_as_0_03`：DISCOUNT + `discount_value = "3"` → 创建成功，`strategy.discount_value == Decimal("0.03")`。
+  6. `test_discount_value_0_35_rejected`：DISCOUNT + `discount_value = "0.35"` → 抛 `ValidationError` 且消息含"1-100"。
+  7. `test_discount_value_101_rejected`：DISCOUNT + `discount_value = "101"` → 抛 `ValidationError` 且消息含"1-100"。
+  8. `test_discount_engine_0_03_means_3_percent_off`：构造 discount 策略 `discount_value = "0.03"`（直接设 model 值，绕过后端百分数转换），调用 `_compute_discount(base_amount=100, quantity=1)` → 返回 `3.00`（优惠 3 元）。
+  验收标准: 8 个新测试全部通过，不与已有测试冲突。
+
+- [ ] T164 [P] [US4] 促销表单百分数回显与切换契约测试 in `tests/contract/test_promotion_pages_contract.py`
+  模块: `US4 / Page Contract Tests`
+  输入依赖: `T157`, `T158`
+  涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`
+  目标:
+  1. `test_discount_form_echo_multiplies_by_100`：创建 discount 策略（DV=0.03），GET 编辑页，断言 `#discount_value` 的 `value` 为 `"3"`。
+  2. `test_discount_form_percent_unit_shown`：GET 新增页，切换为 discount 类型，断言 `#discount_value_unit` 文本为 `%`，`#discount_value` min 为 `1`, max 为 `100`。
+  3. `test_bogo_form_threshold_disabled`：GET 新增页，切换为 bogo 类型，断言 `#threshold_amount` disabled 且 value 为 `"0"`。
+  4. `test_reduction_submit_without_threshold_fails`：POST 创建 reduction 策略但不带 `threshold_amount`，断言响应含"必须填写门槛金额"。
+  5. `test_discount_submit_value_35_creates_strategy`：POST 创建 discount 策略 `discount_value = "35"`, `product_id = "PRD-1"`，跟随重定向到详情页，断言页面含"优惠 35%"。
+  验收标准: 5 个新契约测试全部通过。
+
+---
+
+### Phase 17-6: 验收 (Priority: P1)
+
+- [ ] T165 促销策略全量测试回归
+  模块: `验收`
+  输入依赖: `T153`-`T164`
+  涉及文件或模块: 全部上述文件
+  目标: 运行 `pytest tests/unit/test_promotion_engine.py tests/contract/test_promotion_pages_contract.py -v`，确认所有测试（既有 + 新增）通过，无回归。
+  验收标准:
+  - 所有单元测试和契约测试通过。
+  - 若存在与本 Phase 无关的预存失败，在本任务条目中记录失败测试名称及原因，不混入本 Phase 完成标准。
+  - 人工启动应用，手动验证：创建买赠策略 → 门槛金额灰显为 0；创建满减策略 → 不填门槛金额时报错；创建折扣策略 → 输入 5，详情页显示"优惠 5%"；编辑 ACC-PROMO-BRONZE-97-OFF → 优惠值回显为 3。
+
+---
+
+### Phase 17 Dependencies & Execution Notes
+
+**Phase 内依赖**:
+- T153 / T154 / T155 均修改同一文件 `promotion_admin_service.py`，但校验分支按 `discount_type` 互不重叠，可串行在同一 PR 中完成。
+- T156 依赖 T155（需先有 DISCOUNT 适用范围校验，百分数转换放在 `_apply_payload` 中紧随其后）。
+- T157 依赖 T156（前端改为发送 1-100 百分数，后端必须已就位转换逻辑）。
+- T158 依赖 T153 + T157（BOGO 归一化就位，前端 JS 框架已扩展）。
+- T159 依赖 T153（后端 BOGO ProductID 校验）。可与 T158 并行。
+- T160 / T161 不依赖其他 T，可随时并行。
+- T162 依赖 T153 + T154（后端校验代码已改）。
+- T163 依赖 T155 + T156（DISCOUNT 校验+转换已改）。
+- T164 依赖 T157 + T158（前端联动已实现）。
+- T165 必须在所有 T153-T164 完成后执行。
+
+**建议执行顺序**:
+1. T153 + T154 + T155（后端校验重构，同文件，一个 PR）
+2. T156（百分数转换，依赖步骤 1）
+3. T157 + T158 + T159（前端联动，依赖步骤 2 的后端就位）
+4. T160 + T161（展示层，可与步骤 3 并行）
+5. T162 + T163 + T164（测试，可与步骤 3-4 交叉或紧随其后）
+6. T165（全量回归）
+
+**与种子数据的关系**:
+- `ACC-PROMO-BREAD-BOGO`：DiscountValue=NULL, ThresholdAmount=0.00, ProductID=ACC-PRD-BREAD。T153 的归一化规则对齐此语义。
+- `ACC-PROMO-BRONZE-97-OFF`：DiscountValue=0.03 表示优惠 3%。T156 的转换规则对齐此语义——用户输入 3 → 入库 0.03 → 引擎 `100 * 0.03 = 3` 元减免。
+- `ACC-PROMO-ORDER-10`：DiscountValue=10.00, ThresholdAmount=100.00。T154 校验对齐此语义。
+- 种子数据不做迁移，本 Phase 不修改 `sql/`。
