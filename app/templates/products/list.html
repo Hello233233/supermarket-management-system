@@ -119,8 +119,8 @@
           <tr>
             <td>{{ batch.batch_id }}</td>
             <td>{{ batch.expiry_date }}</td>
-            <td>{{ batch.warehouse_stock }}</td>
-            <td>{{ batch.shelf_stock }}</td>
+            <td>{{ batch.warehouse_stock | int }}</td>
+            <td>{{ batch.shelf_stock | int }}</td>
             <td>{{ batch.shelf_location or "-" }}</td>
             <td class="text-end">
               <a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ url_for('products.edit_batch', product_id=product.product_id, batch_id=batch.batch_id) }}">编辑批次</a>

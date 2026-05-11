@@ -9,6 +9,7 @@ from flask import Blueprint, g, jsonify, render_template, request
 from app.models.enums import StaffRole
 from app.policies.rbac import roles_required
 from app.repositories.product_batch_repository import ProductBatchRepository
+from app.services.common import format_quantity
 from app.services.inbound_service import InboundService
 from app.services.product_service import ProductService
 from app.services.scrap_service import ScrapService
@@ -55,8 +56,8 @@ def preview_inbound_batch():
         "manufactureDate": batch.manufacture_date.isoformat(),
         "expiryDate": batch.expiry_date.isoformat(),
         "purchasePrice": str(batch.purchase_price),
-        "warehouseStock": str(batch.warehouse_stock),
-        "shelfStock": str(batch.shelf_stock),
+        "warehouseStock": format_quantity(batch.warehouse_stock),
+        "shelfStock": format_quantity(batch.shelf_stock),
         "shelfLocation": batch.shelf_location or "",
         "expired": batch.expiry_date < today,
         "nearExpiry": not batch.expiry_date < today and batch.expiry_date <= today + timedelta(days=30),

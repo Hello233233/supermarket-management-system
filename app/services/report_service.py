@@ -16,6 +16,7 @@ from app.models.order import Order
 from app.models.order_detail import OrderDetail
 from app.models.product import Product
 from app.models.product_batch import ProductBatch
+from app.services.common import format_quantity
 from app.services.sales_query_service import SalesQueryService
 from app.utils.errors import ValidationError
 
@@ -154,8 +155,8 @@ class ReportService:
             },
             "summary": {
                 "batchCount": len(batches),
-                "warehouseStock": f"{warehouse_total:.3f}",
-                "shelfStock": f"{shelf_total:.3f}",
+                "warehouseStock": format_quantity(warehouse_total),
+                "shelfStock": format_quantity(shelf_total),
             },
             "total": total,
             "totalPages": total_pages,
@@ -300,7 +301,7 @@ class ReportService:
                     "productName": detail.batch.product.product_name
                     if detail.batch and detail.batch.product
                     else None,
-                    "quantity": f"{detail.quantity:.3f}",
+                    "quantity": format_quantity(detail.quantity),
                     "salesPrice": f"{detail.sales_price:.2f}",
                 }
                 for detail in order.order_details
@@ -318,8 +319,8 @@ class ReportService:
             "supplierName": batch.product.supplier.company_name
             if batch.product and batch.product.supplier
             else None,
-            "warehouseStock": f"{batch.warehouse_stock:.3f}",
-            "shelfStock": f"{batch.shelf_stock:.3f}",
+            "warehouseStock": format_quantity(batch.warehouse_stock),
+            "shelfStock": format_quantity(batch.shelf_stock),
             "expiryDate": batch.expiry_date.isoformat(),
             "shelfLocation": batch.shelf_location,
             "sellableState": sellable_state,

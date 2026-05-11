@@ -204,7 +204,7 @@ def test_pos_batch_scan_endpoint_returns_valid_and_invalid_batch_shapes(
         "unit": "盒",
         "retailPrice": "12.50",
         "expiryDate": valid_payload["expiryDate"],
-        "shelfStock": "3.000",
+        "shelfStock": "3",
         "shelfLocation": "A-01-01",
         "sellable": True,
     }

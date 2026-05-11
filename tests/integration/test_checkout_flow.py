@@ -79,7 +79,7 @@ def test_checkout_flow_applies_promotions_updates_stock_and_points(client, db_se
     assert payload["pointsEarned"] == "17.50"
     assert len(payload["items"]) == 1
     assert payload["items"][0]["batchId"] == "B-MANUAL"
-    assert payload["items"][0]["quantity"] == "2.000"
+    assert payload["items"][0]["quantity"] == "2"
     assert [item["strategyId"] for item in payload["appliedPromotions"]] == [
         "PROMO-PROD",
         "PROMO-ORDER",

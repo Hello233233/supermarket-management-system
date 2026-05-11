@@ -11,6 +11,7 @@ from werkzeug.datastructures import MultiDict
 from werkzeug.urls import urlencode
 
 from app.repositories.product_batch_repository import ProductBatchRepository
+from app.services.common import format_quantity
 from app.services.stock_service import SHELF_AREAS, SHELF_LEVELS, SHELF_NUMBERS, StockService
 from app.services.unit_of_work import UnitOfWork
 from app.utils.errors import NotFoundError, ValidationError
@@ -95,8 +96,8 @@ class ShelfService:
             return {
                 "batchId": batch_id,
                 "location": batch.shelf_location or "",
-                "warehouseStock": f"{batch.warehouse_stock:.3f}",
-                "shelfStock": f"{batch.shelf_stock:.3f}",
+                "warehouseStock": format_quantity(batch.warehouse_stock),
+                "shelfStock": format_quantity(batch.shelf_stock),
             }
 
     def transfer(self, payload: Mapping[str, object], *, actor_id: str) -> dict[str, str]:
@@ -112,7 +113,7 @@ class ShelfService:
             return {
                 "batchId": batch_id,
                 "location": batch.shelf_location or "",
-                "shelfStock": f"{batch.shelf_stock:.3f}",
+                "shelfStock": format_quantity(batch.shelf_stock),
             }
 
     def remove(self, payload: Mapping[str, object], *, actor_id: str) -> dict[str, str]:
@@ -144,8 +145,8 @@ class ShelfService:
                 "batchId": batch_id,
                 "status": target_status,
                 "location": batch.shelf_location or "",
-                "warehouseStock": f"{batch.warehouse_stock:.3f}",
-                "shelfStock": f"{batch.shelf_stock:.3f}",
+                "warehouseStock": format_quantity(batch.warehouse_stock),
+                "shelfStock": format_quantity(batch.shelf_stock),
                 "targetStatus": target_status,
             }
 
@@ -212,8 +213,8 @@ class ShelfService:
             "batchId": batch.batch_id,
             "productId": batch.product_id,
             "productName": batch.product.product_name if batch.product else "",
-            "warehouseStock": f"{batch.warehouse_stock:.3f}",
-            "shelfStock": f"{batch.shelf_stock:.3f}",
+            "warehouseStock": format_quantity(batch.warehouse_stock),
+            "shelfStock": format_quantity(batch.shelf_stock),
             "shelfLocation": batch.shelf_location or "",
             "currentLocation": batch.shelf_location or "未上架",
             "expiryDate": batch.expiry_date.isoformat(),

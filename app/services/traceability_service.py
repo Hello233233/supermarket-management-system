@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.models.order_detail import OrderDetail
 from app.models.product_batch import ProductBatch
 from app.repositories.system_repository import SystemRepository
+from app.services.common import format_quantity
 from app.utils.errors import NotFoundError
 
 LIFECYCLE_LABELS = {
@@ -46,8 +47,8 @@ class TraceabilityService:
             "productId": batch.product_id,
             "productName": batch.product.product_name if batch.product else None,
             "currentStock": {
-                "warehouseStock": f"{batch.warehouse_stock:.3f}",
-                "shelfStock": f"{batch.shelf_stock:.3f}",
+                "warehouseStock": format_quantity(batch.warehouse_stock),
+                "shelfStock": format_quantity(batch.shelf_stock),
                 "shelfLocation": batch.shelf_location,
                 "expiryDate": batch.expiry_date.isoformat(),
             },
@@ -115,7 +116,7 @@ class TraceabilityService:
             {
                 "orderId": detail.order_id,
                 "orderDetailId": detail.order_detail_id,
-                "quantity": f"{detail.quantity:.3f}",
+                "quantity": format_quantity(detail.quantity),
                 "salesPrice": f"{detail.sales_price:.2f}",
                 "transactionTime": detail.order.transaction_time.isoformat()
                 if detail.order

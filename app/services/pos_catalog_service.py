@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.repositories.product_batch_repository import ProductBatchRepository
 from app.repositories.product_repository import ProductRepository
+from app.services.common import format_quantity
 from app.utils.errors import ConflictError, NotFoundError, ValidationError
 
 
@@ -38,7 +39,7 @@ class PosCatalogService:
                 {
                     "batchId": batch.batch_id,
                     "expiryDate": batch.expiry_date.isoformat(),
-                    "shelfStock": f"{batch.shelf_stock:.3f}",
+                    "shelfStock": format_quantity(batch.shelf_stock),
                     "shelfLocation": batch.shelf_location,
                 }
                 for batch in sellable_batches
@@ -62,7 +63,7 @@ class PosCatalogService:
             "unit": batch.product.unit,
             "retailPrice": f"{batch.product.retail_price:.2f}",
             "expiryDate": batch.expiry_date.isoformat(),
-            "shelfStock": f"{batch.shelf_stock:.3f}",
+            "shelfStock": format_quantity(batch.shelf_stock),
             "shelfLocation": batch.shelf_location,
             "sellable": True,
         }

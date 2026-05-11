@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from sqlalchemy.orm import Session
 
 from app.repositories.product_batch_repository import ProductBatchRepository
+from app.services.common import format_quantity
 from app.services.stock_service import StockService
 from app.services.unit_of_work import UnitOfWork
 from app.utils.errors import NotFoundError, ValidationError
@@ -28,8 +29,8 @@ class ScrapService:
             "batchId": batch.batch_id,
             "productId": batch.product_id,
             "productName": batch.product.product_name if batch.product else "",
-            "warehouseStock": f"{batch.warehouse_stock:.3f}",
-            "shelfStock": f"{batch.shelf_stock:.3f}",
+            "warehouseStock": format_quantity(batch.warehouse_stock),
+            "shelfStock": format_quantity(batch.shelf_stock),
             "shelfLocation": batch.shelf_location or "",
             "expiryDate": batch.expiry_date.isoformat(),
         }
@@ -61,6 +62,6 @@ class ScrapService:
             return {
                 "batchId": batch_id,
                 "status": "scrapped",
-                "warehouseStock": f"{batch.warehouse_stock:.3f}",
-                "shelfStock": f"{batch.shelf_stock:.3f}",
+                "warehouseStock": format_quantity(batch.warehouse_stock),
+                "shelfStock": format_quantity(batch.shelf_stock),
             }

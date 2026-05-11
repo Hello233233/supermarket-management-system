@@ -1110,3 +1110,117 @@ T045 Role-sensitive help delivery
 - `T109-T110` 强化入库只选择已有商品/已有批次，并展示完整商品与批次上下文。
 - `T111-T112` 更新契约测试和人工验收文档，移除旧的商品编辑直改批次库存断言。
 - `T113` 只约束本次文档对齐和后续任务执行纪律，不禁止 `T101-T112` 在实现阶段修改其各自列明的测试或业务文件。
+
+---
+
+## Phase 14: Polish - Integer Quantity Display and Serialization
+
+**Purpose**: 修复库存数量在后端 JSON 序列化和前端模板展示中残留的小数尾数问题（如 `5.000` → `5`）。统一增加 `format_quantity()` 辅助函数，替换各 service 分散的 `f"{value:.3f}"` 序列化；前端模板将 `"%.3f"|format` 改为直接整数展示。保留现有整数校验逻辑，不修改 SQL schema。
+**Status**: 已完成。2026-05-11 已实现 T114-T127，118/119 测试通过（1 个预存问题与 Phase 14 无关）。
+
+- [X] T114 [P] Create shared `format_quantity()` helper in `app/services/common.py`
+  模块: `Phase 14 / Shared Formatter`
+  输入依赖: 无（独立新文件）
+  涉及文件或模块: `app/services/common.py`
+  目标: 新建统一数量格式化函数 `format_quantity(value: Decimal) -> str`，返回 `str(int(value))`。
+  验收标准: 函数接受 `Decimal("5.000")` 返回 `"5"`；接受 `Decimal("0")` 返回 `"0"`；接受 `Decimal("123")` 返回 `"123"`；内部使用 `int()` 转换，不依赖 `.3f` 格式化。
+
+- [X] T115 [P] Replace `:.3f` serialization with `format_quantity()` in `app/services/stock_service.py`
+  模块: `Phase 14 / Stock Service Serialization`
+  输入依赖: `T114`
+  涉及文件或模块: `app/services/stock_service.py`
+  目标: 将所有 `f"{value:.3f}"` 格式的库存数量序列化替换为 `format_quantity(value)`。
+  验收标准: `warehouse_stock`、`shelf_stock`、`quantity` 等字段在 JSON 响应中不再出现 `.000` 尾数；整数校验逻辑（`_normalize()`）不变。
+
+- [X] T116 [P] Replace `:.3f` serialization with `format_quantity()` in `app/services/checkout_service.py`
+  模块: `Phase 14 / Checkout Service Serialization`
+  输入依赖: `T114`
+  涉及文件或模块: `app/services/checkout_service.py`
+  目标: 将结账结果中数量字段的 `:.3f` 序列化替换为 `format_quantity()`。
+  验收标准: 结账响应中 `quantity` 字段显示为整数形式；`_qty()` 精度常量可同步调整为 `Decimal("1")` 或保留但输出时用 `format_quantity()`。
+
+- [X] T117 [P] Replace `:.3f` serialization with `format_quantity()` in `app/services/shelf_service.py`
+  模块: `Phase 14 / Shelf Service Serialization`
+  输入依赖: `T114`
+  涉及文件或模块: `app/services/shelf_service.py`
+  目标: 将货架操作响应中 `warehouse_stock`、`shelf_stock` 的 `:.3f` 序列化替换为 `format_quantity()`。
+  验收标准: 上架、下架、转移确认响应中库存数量显示为整数形式。
+
+- [X] T118 [P] Replace `:.3f` serialization with `format_quantity()` in `app/services/inbound_service.py`
+  模块: `Phase 14 / Inbound Service Serialization`
+  输入依赖: `T114`
+  涉及文件或模块: `app/services/inbound_service.py`
+  目标: 将入库确认响应中库存数量的 `:.3f` 序列化替换为 `format_quantity()`。
+  验收标准: 入库确认 JSON 中 `warehouseStock`、`shelfStock` 等字段显示为整数。
+
+- [X] T119 [P] Replace `:.3f` serialization with `format_quantity()` in `app/services/scrap_service.py`
+  模块: `Phase 14 / Scrap Service Serialization`
+  输入依赖: `T114`
+  涉及文件或模块: `app/services/scrap_service.py`
+  目标: 将报废确认响应中库存数量的 `:.3f` 序列化替换为 `format_quantity()`。
+  验收标准: 报废预览和确认响应中库存数量显示为整数形式。
+
+- [X] T120 [P] Replace `:.3f` serialization with `format_quantity()` in `app/services/pos_catalog_service.py`
+  模块: `Phase 14 / POS Catalog Serialization`
+  输入依赖: `T114`
+  涉及文件或模块: `app/services/pos_catalog_service.py`
+  目标: 将 POS 商品/批次查询响应中 `shelfStock` 的 `:.3f` 序列化替换为 `format_quantity()`。
+  验收标准: `/api/pos/products` 和 `/api/pos/batches/{batchId}` 返回的 `shelfStock` 为整数形式。
+
+- [X] T121 [P] Replace `:.3f` serialization with `format_quantity()` in `app/services/traceability_service.py`
+  模块: `Phase 14 / Traceability Service Serialization`
+  输入依赖: `T114`
+  涉及文件或模块: `app/services/traceability_service.py`
+  目标: 将批次追溯响应中库存数量的 `:.3f` 序列化替换为 `format_quantity()`。
+  验收标准: 追溯结果中库存数量显示为整数形式。
+
+- [X] T122 [P] Replace `:.3f` serialization with `format_quantity()` in `app/services/alert_service.py`
+  模块: `Phase 14 / Alert Service Serialization`
+  输入依赖: `T114`
+  涉及文件或模块: `app/services/alert_service.py`
+  目标: 将库存预警响应中 `shelfStock` 的 `:.3f` 序列化替换为 `format_quantity()`；`LOW_STOCK_THRESHOLD` 常量可保留。
+  验收标准: 预警列表中货架库存显示为整数形式。
+
+- [X] T123 [P] Replace `"%.3f"|format` with direct integer display in `app/templates/sales/detail.html`
+  模块: `Phase 14 / Sales Detail Template`
+  输入依赖: `T116`（确保后端传入模板的数据已为整数）
+  涉及文件或模块: `app/templates/sales/detail.html`
+  目标: 将第85行 `{{ "%.3f"|format(detail.quantity) }}` 改为 `{{ detail.quantity }}`。
+  验收标准: 订单详情页中的销售数量不再显示 `.000` 尾数。
+
+- [X] T124 [P] Replace `"%.3f"|format` with direct integer display in `app/templates/pos/checkout_result.html`
+  模块: `Phase 14 / Checkout Result Template`
+  输入依赖: `T116`（确保后端传入模板的数据已为整数）
+  涉及文件或模块: `app/templates/pos/checkout_result.html`
+  目标: 将第57行 `{{ "%.3f"|format(detail.quantity) }}` 改为 `{{ detail.quantity }}`。
+  验收标准: 结账小票页中的数量不再显示 `.000` 尾数。
+
+- [X] T125 [P] Add unit tests for `format_quantity()` in `tests/unit/test_format_quantity.py`
+  模块: `Phase 14 / Unit Tests`
+  输入依赖: `T114`
+  涉及文件或模块: `tests/unit/test_format_quantity.py`
+  目标: 覆盖 `format_quantity()` 的正整数、零、大整数和边界输入。
+  验收标准: 测试断言 `Decimal("5.000")` → `"5"`、`Decimal("0.000")` → `"0"`、`Decimal("123")` → `"123"`、`Decimal("999999.000")` → `"999999"`。
+
+- [X] T126 [P] Add assertions in contract tests that JSON quantities contain no `.000` suffix in `tests/contract/test_inventory_contract.py`, `tests/contract/test_product_pages_contract.py`
+  模块: `Phase 14 / Contract Test Assertions`
+  输入依赖: `T115`, `T117`, `T118`, `T119`
+  涉及文件或模块: `tests/contract/test_inventory_contract.py`, `tests/contract/test_product_pages_contract.py`
+  目标: 在现有入库、报废、上架、下架契约测试中补充断言：JSON 响应中的 `warehouseStock`、`shelfStock`、`quantity` 字段不匹配 `\.000` 模式。
+  验收标准: 测试能捕获任何回归引入的小数尾数。
+
+- [X] T127 [P] Add integer display assertions in integration tests in `tests/integration/test_inventory_flow.py`
+  模块: `Phase 14 / Integration Test Assertions`
+  输入依赖: `T115`, `T116`, `T117`, `T118`, `T119`
+  涉及文件或模块: `tests/integration/test_inventory_flow.py`
+  目标: 在库存流转集成测试中补充断言：入库、上架、下架、报废后的库存确认数据不含 `.000`。
+  验收标准: 集成测试覆盖完整库存动作链路的整数展示。
+
+### Phase 14 Dependencies & Execution Notes
+
+- `T114` 必须先完成，所有 service 替换任务（`T115-T122`）依赖它。
+- `T115-T122` 全部可并行执行，因为各自修改独立文件。
+- `T123-T124` 可与 `T115-T122` 并行，但依赖对应 service 已将模板上下文中的数量转为整数。
+- `T125-T127` 在所有实现任务完成后执行，验证无回归。
+- 所有任务不修改 `sql/` 目录下的文件，不修改 `DECIMAL(18,3)` 字段类型。
+- 保留 `StockService._normalize()` 和 `CheckoutService._aggregate_items()` 中的现有整数校验逻辑。

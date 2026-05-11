@@ -67,6 +67,9 @@ Batch contract notes:
 
 Shelf operation contract notes:
 - 当前版本所有库存动作数量必须为正整数；`/inventory/inbound`、`/inventory/scrap`、`/shelf/putaway`、`/shelf/remove` 不得接受小数、零或负数数量。
+- 所有返回库存数量的 JSON 接口（包括库存预览、入库确认、报废确认、上架/下架确认、POS 商品查询、结账结果、销售详情、库存报表、预警、追溯等）必须将数量序列化为整数形式（如 `"quantity": 5`），不得输出 `5.000`、`"5.000"` 等小数尾数格式。
+- 所有服务端渲染页面中展示的库存数量、货架数量、销售数量、订单明细数量必须为整数形式，不得显示 `.000` 尾数。
+- 后端通过统一的 `format_quantity()` 辅助函数处理所有数量到字符串/JSON 的转换，禁止各 service 分散使用 `:.3f` 等小数格式化。
 - `/inventory/inbound` 页面必须提供商品到已有批次的选择关系；当服务端收到 `product_id` 且该商品只有一个批次时可自动解析批次，存在多个批次时必须要求显式选择。
 - `/inventory/inbound` 不创建批次、不修改批次主数据，也不接收生产日期、到期日期、采购价或货架位置等批次维护字段；页面只允许输入入库数量和备注，成功后只增加目标批次 `WarehouseStock` 并写入 `stock.inbound` 结构化日志。
 - `/inventory/scrap/preview` 必须在最终报废前返回批次、商品、仓库库存、货架库存、货架位置和到期日期；预检不能替代最终 POST 的事务校验。

@@ -8,6 +8,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.models.enums import OrderStatus
+from app.services.common import format_quantity
 from app.services.order_state_machine import ensure_transition
 from app.services.points_service import PointsService
 from app.services.stock_service import StockService
@@ -48,7 +49,7 @@ class VoidApprovalService:
                 restored_batches.append(
                     {
                         "batchId": detail.batch_id,
-                        "quantity": f"{detail.quantity:.3f}",
+                        "quantity": format_quantity(detail.quantity),
                     }
                 )
 

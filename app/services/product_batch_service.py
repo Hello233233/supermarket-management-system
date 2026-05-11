@@ -13,6 +13,7 @@ from app.models.product_batch import ProductBatch
 from app.repositories.product_batch_repository import ProductBatchRepository
 from app.repositories.system_repository import SystemRepository
 from app.services.batch_label_service import BatchLabelService
+from app.services.common import format_quantity
 from app.services.stock_service import StockService
 from app.utils.errors import ConflictError, NotFoundError, ValidationError
 
@@ -106,8 +107,8 @@ class ProductBatchService:
             "manufactureDate": batch.manufacture_date.isoformat(),
             "expiryDate": batch.expiry_date.isoformat(),
             "purchasePrice": str(batch.purchase_price),
-            "warehouseStock": str(batch.warehouse_stock),
-            "shelfStock": str(batch.shelf_stock),
+            "warehouseStock": format_quantity(batch.warehouse_stock),
+            "shelfStock": format_quantity(batch.shelf_stock),
             "shelfLocation": batch.shelf_location or "",
         }
 

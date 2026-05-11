@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.models.product import Product
 from app.models.product_batch import ProductBatch
 from app.repositories.system_repository import SystemRepository
+from app.services.common import format_quantity
 
 CATEGORY_LABELS = {
     "expired": "已过期",
@@ -141,8 +142,8 @@ class AlertService:
             "severityLabel": SEVERITY_LABELS[severity],
             "sellableState": sellable_state,
             "sellableStateLabel": SELLABLE_STATE_LABELS[sellable_state],
-            "warehouseStock": f"{batch.warehouse_stock:.3f}",
-            "shelfStock": f"{batch.shelf_stock:.3f}",
+            "warehouseStock": format_quantity(batch.warehouse_stock),
+            "shelfStock": format_quantity(batch.shelf_stock),
             "expiryDate": batch.expiry_date.isoformat(),
             "daysToExpiry": days_to_expiry,
             "shelfLocation": batch.shelf_location,

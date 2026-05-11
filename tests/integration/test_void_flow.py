@@ -62,7 +62,7 @@ def test_void_approval_rolls_back_stock_points_and_status(client, db_session) ->
     assert approve_response.status_code == 200
     assert approve_payload["status"] == "voided"
     assert approve_payload["pointsRolledBack"] == "25.00"
-    assert approve_payload["restoredBatches"] == [{"batchId": "B-VOID", "quantity": "2.000"}]
+    assert approve_payload["restoredBatches"] == [{"batchId": "B-VOID", "quantity": "2"}]
 
     duplicate_approval = client.post(
         f"/sales/{order_id}/void-approve",

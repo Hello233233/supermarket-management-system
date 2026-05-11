@@ -77,3 +77,17 @@ Excel 导出都属于 Flask + SQL Server 的常规实现范围；作废不处理
 **Alternatives considered**:  
 - 先做 POS 页面：会被库存和促销规则反复打断。  
 - 先做报表：缺少稳定业务真值来源。  
+
+## Decision 9: 数量整数化展示通过统一格式化函数实现
+
+**Decision**: 新建 `app/services/common.py`，暴露 `format_quantity(value: Decimal) -> str`，
+返回 `str(int(value))`。所有 service 的 JSON 序列化和模板上下文构建统一调用此函数，
+替换分散的 `f"{value:.3f}"`。前端模板删除 `"%.3f"|format`，改为直接 `{{ var }}`。
+
+**Rationale**: 业务层已通过 `StockService._normalize()` 和 `CheckoutService._aggregate_items()`
+保证数量为整数，`int()` 转换安全且精确。集中化管理避免未来新增 service 时重复犯错。
+
+**Alternatives considered**:
+- 在 ORM 模型层添加 `@property` 返回 int: 侵入数据模型，且 ORM 延迟加载时行为不一致
+- 修改 `Decimal.__str__` 全局行为: 影响所有 Decimal 字段（价格、积分），不精确
+- 只在模板层处理: 无法解决 JSON API 返回值中的小数尾数问题

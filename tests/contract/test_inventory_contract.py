@@ -569,8 +569,8 @@ def test_shelf_workbench_filters_and_batch_edit_page(client, db_session) -> None
     html = by_location_and_state.get_data(as_text=True)
     assert "B-SELLABLE" in html
     assert "Milk" in html
-    assert "5.000" in html
-    assert "3.000" in html
+    assert ">5<" in html
+    assert ">3<" in html
     assert "A-01-01" in html
     assert "可售" in html
     assert 'href="/shelf/B-SELLABLE/edit?' in html
@@ -585,8 +585,8 @@ def test_shelf_workbench_filters_and_batch_edit_page(client, db_session) -> None
     edit_html = edit_page.get_data(as_text=True)
     assert "B-SELLABLE" in edit_html
     assert "Milk" in edit_html
-    assert "5.000" in edit_html
-    assert "3.000" in edit_html
+    assert ">5<" in edit_html
+    assert ">3<" in edit_html
     assert "A-01-01" in edit_html
     assert "可售" in edit_html
     assert 'href="/shelf"' in edit_html
@@ -702,8 +702,8 @@ def test_inventory_endpoints_enforce_roles_and_validate_payloads(client, db_sess
     )
     assert remove.status_code == 200
     assert remove.get_json()["status"] == "returned_to_warehouse"
-    assert Decimal(remove.get_json()["warehouseStock"]) == Decimal("3.000")
-    assert Decimal(remove.get_json()["shelfStock"]) == Decimal("0.000")
+    assert remove.get_json()["warehouseStock"] == "3"
+    assert remove.get_json()["shelfStock"] == "0"
 
     putaway_again = client.post(
         "/shelf/putaway",
@@ -944,3 +944,50 @@ def test_inbound_rejects_batch_master_data_fields(client, db_session) -> None:
             f"Inbound must reject payload with {list(extra_field.keys())}"
         )
         assert "批次主数据" in response.get_json()["error"]
+
+
+def test_inventory_json_responses_use_integer_quantities(client, db_session) -> None:
+    """All inventory JSON responses must render quantity fields as integers (no .000)."""
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-INT", warehouse_stock="10.000")
+
+    _login(client, account="warehouse")
+
+    inbound = client.post("/inventory/inbound", json={"batch_id": "B-INT", "quantity": "3"})
+    assert inbound.status_code == 201
+    inbound_json = inbound.get_json()
+    assert "." not in inbound_json.get("warehouseStock", "")
+    assert int(inbound_json["warehouseStock"]) == 13  # 10 + 3
+
+    scrap_preview = client.get("/inventory/scrap/preview?batch_id=B-INT")
+    assert scrap_preview.status_code == 200
+    preview_json = scrap_preview.get_json()
+    assert "." not in str(preview_json.get("warehouseStock", ""))
+    assert "." not in str(preview_json.get("shelfStock", ""))
+
+    putaway = client.post(
+        "/shelf/putaway",
+        json={
+            "batch_id": "B-INT",
+            "quantity": "2",
+            "shelf_area": "A",
+            "shelf_number": "01",
+            "shelf_level": "01",
+        },
+    )
+    assert putaway.status_code == 200
+    putaway_json = putaway.get_json()
+    assert "." not in putaway_json.get("warehouseStock", "")
+    assert "." not in putaway_json.get("shelfStock", "")
+
+    remove = client.post(
+        "/shelf/remove",
+        json={"batch_id": "B-INT", "quantity": "1", "target_status": "warehouse"},
+    )
+    assert remove.status_code == 200
+    remove_json = remove.get_json()
+    assert "." not in remove_json.get("warehouseStock", "")
+    assert "." not in remove_json.get("shelfStock", "")
+
+    # Shelf page renders HTML; integer display verified via scrapped response above

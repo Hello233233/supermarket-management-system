@@ -14,6 +14,7 @@ from app.models.order import Order
 from app.models.order_detail import OrderDetail
 from app.models.promotion import PromotionRelation
 from app.repositories.order_repository import OrderRepository
+from app.services.common import format_quantity
 from app.services.points_service import PointsService
 from app.services.promotion_engine import CartLine, PromotionEngine
 from app.services.stock_service import StockService
@@ -142,7 +143,7 @@ class CheckoutService:
                         "batchId": line.batch_id,
                         "productId": line.product_id,
                         "productName": line.product_name,
-                        "quantity": f"{line.quantity:.3f}",
+                        "quantity": format_quantity(line.quantity),
                         "unitPrice": f"{line.unit_price:.2f}",
                         "lineTotal": f"{line.line_total:.2f}",
                     }

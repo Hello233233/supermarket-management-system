@@ -97,6 +97,10 @@
 
     const showBatchContext = async () => {
       if (!contextContainer || !contextContent) return;
+      const selectedOption = batchSelect.selectedOptions[0];
+      if (selectedOption && selectedOption.dataset.productId) {
+        productSelect.value = selectedOption.dataset.productId;
+      }
       const batchId = batchSelect.value;
       if (!batchId) {
         contextContainer.hidden = true;

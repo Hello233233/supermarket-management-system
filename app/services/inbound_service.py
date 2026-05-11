@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.repositories.product_batch_repository import ProductBatchRepository
 from app.repositories.system_repository import SystemRepository
+from app.services.common import format_quantity
 from app.services.stock_service import StockService
 from app.services.unit_of_work import UnitOfWork
 from app.utils.errors import ConflictError, NotFoundError, ValidationError
@@ -73,7 +74,7 @@ class InboundService:
             return {
                 "recordId": record_id,
                 "batchId": batch.batch_id,
-                "warehouseStock": f"{batch.warehouse_stock:.3f}",
+                "warehouseStock": format_quantity(batch.warehouse_stock),
             }
 
     def revert_inbound(self, record_id: str, *, actor_id: str) -> dict[str, str]:
@@ -122,5 +123,5 @@ class InboundService:
             return {
                 "recordId": record_id,
                 "status": "reverted",
-                "warehouseStock": f"{batch.warehouse_stock:.3f}",
+                "warehouseStock": format_quantity(batch.warehouse_stock),
             }

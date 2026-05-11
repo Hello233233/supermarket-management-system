@@ -108,6 +108,22 @@ def test_inventory_flow_updates_stocks_and_logs(client, db_session) -> None:
     assert remove_payload["metadata"]["target_status"] == "returned_to_warehouse"
     assert remove_payload["metadata"]["reason"] == "pause sales"
 
+    # Verify all JSON response quantities are integers (no .000 suffix)
+    inbound_json = inbound.get_json()
+    assert "." not in inbound_json["warehouseStock"]
+
+    putaway_json = putaway.get_json()
+    assert "." not in putaway_json["warehouseStock"]
+    assert "." not in putaway_json["shelfStock"]
+
+    scrap_json = scrap.get_json()
+    assert "." not in scrap_json["warehouseStock"]
+    assert "." not in scrap_json["shelfStock"]
+
+    remove_json = remove.get_json()
+    assert "." not in remove_json["warehouseStock"]
+    assert "." not in remove_json["shelfStock"]
+
 
 def test_putaway_then_transfer_preserves_single_active_shelf_location(client, db_session) -> None:
     seed_staff(db_session, staff_id="W001", account="warehouse", role=2)
@@ -172,8 +188,8 @@ def test_shelf_batch_edit_page_tracks_inventory_actions(client, db_session) -> N
     assert after_putaway.status_code == 200
     after_putaway_html = after_putaway.get_data(as_text=True)
     assert "A-01-01" in after_putaway_html
-    assert "1.000" in after_putaway_html
-    assert "4.000" in after_putaway_html
+    assert ">1<" in after_putaway_html
+    assert ">4<" in after_putaway_html
     assert "可售" in after_putaway_html
 
     transfer = client.post(
@@ -205,8 +221,8 @@ def test_shelf_batch_edit_page_tracks_inventory_actions(client, db_session) -> N
     after_unavailable = client.get("/shelf/B-WORKBENCH/edit")
     assert after_unavailable.status_code == 200
     after_unavailable_html = after_unavailable.get_data(as_text=True)
-    assert "5.000" in after_unavailable_html
-    assert "0.000" in after_unavailable_html
+    assert ">5<" in after_unavailable_html
+    assert ">0<" in after_unavailable_html
     assert "未上架" in after_unavailable_html
     assert "不可售" in after_unavailable_html
 
