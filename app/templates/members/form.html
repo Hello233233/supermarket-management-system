@@ -32,12 +32,14 @@
             <div class="col-md-6">
               <label class="form-label" for="member_id">会员编号</label>
               <input
-                class="form-control {% if not member %}system-readonly-field{% endif %}"
+                class="form-control system-readonly-field"
                 id="member_id"
                 name="member_id"
                 type="text"
                 value="{{ member.member_id if member else next_member_id }}"
-                {% if member %}readonly{% else %}readonly tabindex="-1" aria-readonly="true"{% endif %}
+                readonly
+                tabindex="-1"
+                aria-readonly="true"
               >
             </div>
             <div class="col-md-6">

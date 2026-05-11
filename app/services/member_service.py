@@ -135,21 +135,26 @@ class MemberService:
     ) -> Member:
         member = self.get_member(member_id)
 
-        if "member_name" in payload:
-            member.member_name = str(payload.get("member_name", "")).strip()
-        if "birthday" in payload:
-            member.birthday = self._parse_date(payload.get("birthday"))
-        if "member_phone" in payload:
-            member_phone = str(payload.get("member_phone", "")).strip()
+        # Never allow member_id to be changed via update
+        safe_payload = dict(payload)
+        safe_payload.pop("member_id", None)
+        safe_payload.pop("memberId", None)
+
+        if "member_name" in safe_payload:
+            member.member_name = str(safe_payload.get("member_name", "")).strip()
+        if "birthday" in safe_payload:
+            member.birthday = self._parse_date(safe_payload.get("birthday"))
+        if "member_phone" in safe_payload:
+            member_phone = str(safe_payload.get("member_phone", "")).strip()
             if not member_phone:
                 raise ValidationError("手机号不能为空。")
             if self.members.phone_exists(member_phone, exclude_member_id=member_id):
                 raise ConflictError(f"手机号 {member_phone} 已存在。")
             member.member_phone = member_phone
-        if "points" in payload and payload.get("points") not in (None, ""):
-            member.points = self._parse_points(payload.get("points"))
-        if "member_level" in payload:
-            MemberLevelService.validate_optional_level_key(payload.get("member_level"))
+        if "points" in safe_payload and safe_payload.get("points") not in (None, ""):
+            member.points = self._parse_points(safe_payload.get("points"))
+        if "member_level" in safe_payload:
+            MemberLevelService.validate_optional_level_key(safe_payload.get("member_level"))
         MemberLevelService.apply_to_member(member)
 
         self._validate_member(member)
