@@ -7,8 +7,9 @@ from flask import Blueprint, flash, g, jsonify, redirect, render_template, reque
 from app.models.enums import ProductStatus, StaffRole
 from app.policies.rbac import roles_required
 from app.repositories.supplier_repository import SupplierRepository
+from app.services.product_batch_service import ProductBatchService
 from app.services.product_service import ProductService
-from app.services.stock_service import SHELF_AREAS, SHELF_LEVELS, SHELF_NUMBERS
+from app.services.stock_service import SHELF_AREAS, SHELF_LEVELS, SHELF_LOCATION_PATTERN, SHELF_NUMBERS
 from app.utils.db import get_session
 
 products_bp = Blueprint("products", __name__, url_prefix="/products")
@@ -109,9 +110,6 @@ def new_product():
         product=None,
         suppliers=suppliers,
         current_supplier_disabled=current_supplier_disabled,
-        shelf_areas=SHELF_AREAS,
-        shelf_numbers=SHELF_NUMBERS,
-        shelf_levels=SHELF_LEVELS,
     )
 
 
@@ -127,23 +125,15 @@ def edit_product(product_id: str):
         product=product,
         suppliers=suppliers,
         current_supplier_disabled=current_supplier_disabled,
-        shelf_areas=SHELF_AREAS,
-        shelf_numbers=SHELF_NUMBERS,
-        shelf_levels=SHELF_LEVELS,
     )
 
 
 @products_bp.post("")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def create_product():
-    service = ProductService(get_session())
-    product, batch = service.create_product(_payload(), actor_id=g.current_staff.staff_id)
+    product = ProductService(get_session()).create_product(_payload(), actor_id=g.current_staff.staff_id)
     if request.is_json:
-        response = {"productId": product.product_id, "status": "created"}
-        if batch is not None:
-            response["batchId"] = batch.batch_id
-            response["qrLabel"] = service.build_qr_label(batch.batch_id)
-        return jsonify(response), 201
+        return jsonify({"productId": product.product_id, "status": "created"}), 201
     flash(f"已创建商品 {product.product_id}。", "success")
     return redirect(url_for("products.list_products"))
 
@@ -151,17 +141,97 @@ def create_product():
 @products_bp.route("/<product_id>", methods=["PATCH", "POST"])
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def update_product(product_id: str):
-    service = ProductService(get_session())
-    product, batch = service.update_product(
+    product = ProductService(get_session()).update_product(
         product_id,
         _payload(),
         actor_id=g.current_staff.staff_id,
     )
     if request.is_json or request.method == "PATCH":
-        response = {"productId": product.product_id, "status": "updated"}
-        if batch is not None:
-            response["batchId"] = batch.batch_id
-            response["qrLabel"] = service.build_qr_label(batch.batch_id)
-        return jsonify(response)
+        return jsonify({"productId": product.product_id, "status": "updated"})
     flash(f"已更新商品 {product.product_id}。", "success")
+    return redirect(url_for("products.list_products"))
+
+
+# ── batch master data routes ──
+
+
+@products_bp.get("/<product_id>/batches/new")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def new_batch(product_id: str):
+    session = get_session()
+    product = ProductService(session).get_product(product_id)
+    return render_template(
+        "products/batch_form.html",
+        page_title=f"新增批次 - {product.product_name}",
+        product=product,
+        batch=None,
+        shelf_areas=SHELF_AREAS,
+        shelf_numbers=SHELF_NUMBERS,
+        shelf_levels=SHELF_LEVELS,
+    )
+
+
+@products_bp.post("/<product_id>/batches")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def create_batch(product_id: str):
+    session = get_session()
+    ProductService(session).get_product(product_id)
+    batch, qr_label = ProductBatchService(session).create_batch(
+        product_id, _payload(), actor_id=g.current_staff.staff_id,
+    )
+    if request.is_json:
+        return jsonify({
+            "batchId": batch.batch_id,
+            "productId": product_id,
+            "status": "created",
+            "qrLabel": qr_label,
+        }), 201
+    flash(f"已为商品 {product_id} 新增批次 {batch.batch_id}。", "success")
+    return redirect(url_for("products.list_products"))
+
+
+@products_bp.get("/<product_id>/batches/<batch_id>/edit")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def edit_batch(product_id: str, batch_id: str):
+    session = get_session()
+    ProductService(session).get_product(product_id)
+    batch_ctx = ProductBatchService(session).get_batch_context(product_id, batch_id)
+    current_area = ""
+    current_shelf = ""
+    current_level = ""
+    raw_location = str(batch_ctx.get("shelfLocation") or "").strip()
+    if raw_location:
+        loc_match = SHELF_LOCATION_PATTERN.match(raw_location)
+        if loc_match:
+            current_area = loc_match.group("area")
+            current_shelf = loc_match.group("shelf")
+            current_level = loc_match.group("level")
+    return render_template(
+        "products/batch_form.html",
+        page_title=f"编辑批次 {batch_id}",
+        product=None,
+        batch=batch_ctx,
+        shelf_areas=SHELF_AREAS,
+        shelf_numbers=SHELF_NUMBERS,
+        shelf_levels=SHELF_LEVELS,
+        current_shelf_area=current_area,
+        current_shelf_number=current_shelf,
+        current_shelf_level=current_level,
+    )
+
+
+@products_bp.route("/<product_id>/batches/<batch_id>", methods=["PATCH", "POST"])
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def update_batch(product_id: str, batch_id: str):
+    batch, qr_label = ProductBatchService(get_session()).update_batch(
+        product_id, batch_id, _payload(), actor_id=g.current_staff.staff_id,
+    )
+    if request.is_json or request.method == "PATCH":
+        return jsonify({
+            "batchId": batch.batch_id,
+            "productId": product_id,
+            "status": "updated",
+            "qrLabel": qr_label,
+        })
+    flash(f"已更新批次 {batch_id}。", "success")
     return redirect(url_for("products.list_products"))

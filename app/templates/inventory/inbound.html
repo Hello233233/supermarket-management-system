@@ -4,7 +4,7 @@
 <div class="card shadow-sm">
   <div class="card-body p-4">
     <h1 class="h4 mb-2">入库登记</h1>
-    <p class="text-muted mb-4">选择商品和已有批次登记入库数量，增加仓库库存。</p>
+    <p class="text-muted mb-4">选择商品和已有批次登记入库数量，增加仓库库存。如需新建批次，请先在<a href="{{ url_for('products.list_products') }}">商品与批次</a>页面操作。</p>
     <form method="post" action="{{ url_for('inventory.create_inbound') }}" data-inbound-form>
       <div class="row g-3">
         <div class="col-md-4">
@@ -25,7 +25,6 @@
               <option
                 value="{{ batch.batch_id }}"
                 data-product-id="{{ product.product_id }}"
-                data-warehouse-stock="{{ batch.warehouse_stock }}"
               >
                 {{ batch.batch_id }} / 仓库 {{ batch.warehouse_stock }}
               </option>
@@ -33,17 +32,25 @@
             {% endfor %}
           </select>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-2">
           <label class="form-label" for="quantity">数量</label>
           <input class="form-control" id="quantity" name="quantity" type="number" min="1" step="1" required>
         </div>
-        <div class="col-md-12">
-          <label class="form-label" for="remark">备注</label>
-          <input class="form-control" id="remark" name="remark">
+        <div class="col-md-2">
+          <label class="form-label">&nbsp;</label>
+          <button class="btn btn-primary w-100" type="submit">提交入库</button>
         </div>
       </div>
-      <button class="btn btn-primary mt-4" type="submit">提交入库</button>
+      <div class="mt-3">
+        <label class="form-label" for="remark">备注</label>
+        <input class="form-control" id="remark" name="remark" placeholder="入库备注仅作为日志说明">
+      </div>
     </form>
+
+    <div class="mt-4 border rounded p-3 bg-light" id="batch-context" hidden>
+      <h2 class="h6 mb-3">选中批次信息</h2>
+      <div class="row g-3" data-context-content></div>
+    </div>
   </div>
 </div>
 {% endblock %}
@@ -53,6 +60,9 @@
   (() => {
     const productSelect = document.querySelector("[data-inbound-product]");
     const batchSelect = document.querySelector("[data-inbound-batch]");
+    const contextContainer = document.getElementById("batch-context");
+    const contextContent = contextContainer ? contextContainer.querySelector("[data-context-content]") : null;
+
     if (!productSelect || !batchSelect) {
       return;
     }
@@ -66,7 +76,7 @@
           option.hidden = false;
           return;
         }
-        const visible = option.dataset.productId === productId;
+        const visible = !productId || option.dataset.productId === productId;
         option.hidden = !visible;
         if (!visible && option.selected) {
           option.selected = false;
@@ -77,13 +87,93 @@
         }
       });
       if (visibleCount === 1) {
-        Array.from(batchSelect.options).find((option) => !option.hidden && option.value).selected = true;
+        const first = Array.from(batchSelect.options).find((option) => !option.hidden && option.value);
+        if (first) first.selected = true;
       } else if (!selectedVisible) {
         batchSelect.value = "";
       }
+      showBatchContext();
     };
 
+    const showBatchContext = async () => {
+      if (!contextContainer || !contextContent) return;
+      const batchId = batchSelect.value;
+      if (!batchId) {
+        contextContainer.hidden = true;
+        return;
+      }
+      try {
+        const resp = await fetch(`/inventory/inbound/batch-preview?batch_id=${encodeURIComponent(batchId)}`);
+        if (!resp.ok) {
+          contextContainer.hidden = true;
+          return;
+        }
+        const data = await resp.json();
+        if (data.error) {
+          contextContainer.hidden = true;
+          return;
+        }
+        const expiredTag = data.expired ? '<span class="badge text-bg-danger ms-1">已过期</span>' : '';
+        const nearExpiryTag = data.nearExpiry ? '<span class="badge text-bg-warning ms-1">临期</span>' : '';
+        const statusBadge = data.productStatus === 0
+          ? '<span class="badge text-bg-success">启用</span>'
+          : '<span class="badge text-bg-secondary">停用</span>';
+        contextContent.innerHTML = `
+          <div class="col-md-3">
+            <div class="text-muted small">批次号</div>
+            <div class="fw-semibold">${escapeHtml(data.batchId)}</div>
+          </div>
+          <div class="col-md-3">
+            <div class="text-muted small">商品</div>
+            <div class="fw-semibold">${escapeHtml(data.productName)} (${escapeHtml(data.productId)})</div>
+          </div>
+          <div class="col-md-3">
+            <div class="text-muted small">分类 / 单位</div>
+            <div class="fw-semibold">${escapeHtml(data.category)} / ${escapeHtml(data.unit)}</div>
+          </div>
+          <div class="col-md-3">
+            <div class="text-muted small">状态</div>
+            <div>${statusBadge} ${expiredTag} ${nearExpiryTag}</div>
+          </div>
+          <div class="col-md-2">
+            <div class="text-muted small">生产日期</div>
+            <div class="fw-semibold">${escapeHtml(data.manufactureDate)}</div>
+          </div>
+          <div class="col-md-2">
+            <div class="text-muted small">到期日期</div>
+            <div class="fw-semibold">${escapeHtml(data.expiryDate)}</div>
+          </div>
+          <div class="col-md-2">
+            <div class="text-muted small">采购价</div>
+            <div class="fw-semibold">${escapeHtml(data.purchasePrice)}</div>
+          </div>
+          <div class="col-md-2">
+            <div class="text-muted small">仓库库存</div>
+            <div class="fw-semibold">${escapeHtml(data.warehouseStock)}</div>
+          </div>
+          <div class="col-md-2">
+            <div class="text-muted small">货架库存</div>
+            <div class="fw-semibold">${escapeHtml(data.shelfStock)}</div>
+          </div>
+          <div class="col-md-2">
+            <div class="text-muted small">货架位置</div>
+            <div class="fw-semibold">${escapeHtml(data.shelfLocation || "-")}</div>
+          </div>
+        `;
+        contextContainer.hidden = false;
+      } catch {
+        contextContainer.hidden = true;
+      }
+    };
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
     productSelect.addEventListener("change", syncBatches);
+    batchSelect.addEventListener("change", showBatchContext);
     syncBatches();
   })();
 </script>

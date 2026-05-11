@@ -96,7 +96,10 @@
           {% endif %}
         </div>
       </div>
-      <a class="btn btn-sm btn-outline-primary" href="{{ url_for('products.edit_product', product_id=product.product_id) }}">编辑</a>
+      <div class="d-flex gap-2 flex-shrink-0">
+        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('products.edit_product', product_id=product.product_id) }}">编辑商品</a>
+        <a class="btn btn-sm btn-outline-success" href="{{ url_for('products.new_batch', product_id=product.product_id) }}">新增批次</a>
+      </div>
     </div>
 
     <div class="table-responsive mt-3">
@@ -108,6 +111,7 @@
             <th>仓库库存</th>
             <th>货架库存</th>
             <th>货架位置</th>
+            <th class="text-end text-nowrap">操作</th>
           </tr>
         </thead>
         <tbody>
@@ -118,10 +122,13 @@
             <td>{{ batch.warehouse_stock }}</td>
             <td>{{ batch.shelf_stock }}</td>
             <td>{{ batch.shelf_location or "-" }}</td>
+            <td class="text-end">
+              <a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ url_for('products.edit_batch', product_id=product.product_id, batch_id=batch.batch_id) }}">编辑批次</a>
+            </td>
           </tr>
           {% else %}
           <tr>
-            <td colspan="5" class="text-muted">暂无批次记录。</td>
+            <td colspan="6" class="text-muted">暂无批次记录。</td>
           </tr>
           {% endfor %}
         </tbody>

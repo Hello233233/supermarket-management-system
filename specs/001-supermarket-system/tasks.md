@@ -164,6 +164,7 @@
   输入依赖: `T014`, `T018`, `T019`
   输出产物: 商品与批次维护页面、批次二维码生成服务
   验收标准: 商品状态、批次日期、`BatchID` 唯一性和二维码生成均可维护，下架商品不会再被标记为可售候选。
+  后续修订: 2026-05-11 人工核对确认商品主数据、批次主数据和库存作业职责需要拆分；本任务的“商品与批次维护页面”口径由 Phase 13 / `T100-T113` 接管，不再作为“商品编辑表单底部混合新增/编辑批次”的验收依据。
 
 - [X] T022 [US2] Implement inbound and inbound-revert workflows in `app/blueprints/inventory/routes.py`, `app/services/inbound_service.py`, `app/templates/inventory/inbound.html`
   模块: `US2 / Inbound`
@@ -467,6 +468,7 @@
   输入依赖: `T018`, `T021`, `specs/001-supermarket-system/spec.md`
   输出产物: 商品编辑页与更新提交的验证覆盖
   验收标准: `/products/S00001/edit` 可打开并提交有效修改；无效供应商、停用供应商、非法价格、非法日期、非法库存、重复或跨商品批次等错误输入被服务端拒绝，且不会产生部分更新。
+  后续修订: 2026-05-11 人工核对确认 `/products/{productId}/edit` 只应编辑商品主信息；批次日期、批次号、采购价、库存和货架位置校验应迁移到独立新增/编辑批次任务，普通商品编辑不得再作为库存或批次主数据入口。
 
 - [X] T063 [US2] Complete supplier disable UI workflow in `app/blueprints/suppliers/routes.py`, `app/services/supplier_service.py`, `app/templates/suppliers/list.html`, `app/templates/suppliers/form.html`, `tests/contract/test_inventory_contract.py`
   模块: `US2 / Supplier Disable Closure`
@@ -647,7 +649,7 @@ T045 Role-sensitive help delivery
   输入依赖: `T045`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
   输出产物: 全部已登录可访问页面的 `moduleName` 与 `HelpDoc.ModuleFileName` 覆盖清单，并按 endpoint、template、角色、页面标题记录页面来源
   前端支持: 清单必须按真实前端页面列出，而不是只列模块名；每项至少包含 endpoint、template、可访问角色、页面标题、`moduleName`、是否在导航或工作台可达。
-  验收标准: 覆盖 dashboard、staff/list/form、suppliers/list/form、products/list/form、members/list/form、pos/index/checkout_result、sales/list/detail、inventory/inbound/scrap/shelf/shelf_edit、reports/alerts/traceability_lookup/traceability/sales/inventory、promotions/list/form、system/logs 等全部已登录页面；不允许只覆盖 `dashboard`、`promotions`、`reports`、`system` 等示例页面；登录页可排除但必须说明边界。
+  验收标准: 覆盖 dashboard、staff/list/form、suppliers/list/form、products/list/form/batch_form、members/list/form、pos/index/checkout_result、sales/list/detail、inventory/inbound/scrap/shelf/shelf_edit、reports/alerts/traceability_lookup/traceability/sales/inventory、promotions/list/form、system/logs 等全部已登录页面；不允许只覆盖 `dashboard`、`promotions`、`reports`、`system` 等示例页面；登录页可排除但必须说明边界。
   完成记录: 2026-04-23 已在 `specs/001-supermarket-system/spec.md` 的 `HelpDoc Full-Page Coverage Inventory` 小节和本任务下方固化逐页覆盖清单；登录页为未登录公共页，JSON API、导出下载接口、写接口和错误页不作为独立在线帮助页面验收对象。
 
   | Endpoint / Path | Template | Roles | Page Title | moduleName / ModuleFileName | Navigation / Workbench Reachability |
@@ -659,6 +661,7 @@ T045 Role-sensitive help delivery
   | `GET /suppliers/new`, `GET /suppliers/{supplierId}/edit` (`suppliers.new_supplier`, `suppliers.edit_supplier`) | `suppliers/form.html` | 管理员 | 新增供应商 / 编辑供应商 | `suppliers.form` | 从供应商管理列表的新增和编辑入口可达。 |
   | `GET /products` (`products.list_products`) | `products/list.html` | 管理员、仓库员 | 商品与批次 | `products.list` | 库存作业导航与工作台“商品与批次”入口可达。 |
   | `GET /products/new`, `GET /products/{productId}/edit` (`products.new_product`, `products.edit_product`) | `products/form.html` | 管理员、仓库员 | 新增商品 / 编辑商品 | `products.form` | 从商品与批次列表的新增和编辑入口可达。 |
+  | `GET /products/{productId}/batches/new`, `GET /products/{productId}/batches/{batchId}/edit` (`products.new_batch`, `products.edit_batch`) | `products/batch_form.html` | 管理员、仓库员 | 新增批次 / 编辑批次 | `products.batch.form` | 从商品卡片“新增批次”和批次行“编辑批次”入口可达。 |
   | `GET /members` (`members.list_members`) | `members/list.html` | 管理员、收银员 | 会员管理 | `members.list` | 收银业务导航与工作台“会员管理”入口可达。 |
   | `GET /members/new`, `GET /members/{memberId}/edit` (`members.new_member`, `members.edit_member`) | `members/form.html` | 管理员、收银员 | 新增会员 / 编辑会员 | `members.form` | 从会员管理列表的新增和编辑入口可达。 |
   | `GET /pos` (`pos.pos_page`) | `pos/index.html` | 管理员、收银员 | 收银台 | `pos.index` | 收银业务导航与工作台“收银台”入口可达。 |
@@ -835,6 +838,7 @@ T045 Role-sensitive help delivery
   前端支持: 仓储员执行入库时不应被迫凭空手输批次号；页面应支持选择商品/批次后自动填入可入库批次号，或按规格明确生成新批次号。
   验收标准: 入库 POST 仍保留服务端批次存在性、正整数数量和库存变更校验；页面传入的数据来源明确；契约测试覆盖批次号自动填充/候选数据存在。
   完成记录: 2026-04-29 入库页改为商品/已有批次选择，单批次商品服务端可按 `product_id` 自动解析批次，多批次商品要求显式选择；契约测试覆盖自动解析。
+  后续修订: 2026-05-11 人工核对确认入库登记只允许选择已有商品和已有批次，不再保留“按规格明确生成新批次号”的执行口径；缺少批次时应先走商品与批次页面的独立新增批次入口，再回到入库登记。
 
 - [X] T087 [US2] Add scrap batch existence pre-check in `app/blueprints/inventory/routes.py`, `app/templates/inventory/scrap.html`, `app/services/scrap_service.py`, `tests/contract/test_inventory_contract.py`
   模块: `US2 / Scrap Batch Precheck`
@@ -955,3 +959,154 @@ T045 Role-sensitive help delivery
   输出产物: `/shelf` 批次/货位列表、筛选参数和批次作业入口；`/shelf/{batchId}/edit` 批次上下文、上架/转移/下架表单和库存状态联动。
   前端支持: 用户不应在没有批次上下文的情况下盲目手输三个独立表单；页面应支持先在 `/shelf` 查找批次，再通过入口进入 `/shelf/{batchId}/edit` 执行上架、转移、下架或暂存不可售；`/shelf` 不渲染动作表单，仍保留服务端作为最终校验来源。
   验收标准: 页面能按批次、商品、货位和状态筛选；列表页提供 `/shelf/{batchId}/edit` 入口且不渲染动作表单；批次作业页展示仓库库存、货架库存、当前货位和可售状态；上架、转移、下架/暂存动作仍满足整数数量、货位组件和原因必填规则；测试覆盖列表筛选、入口跳转、上下文展示和三类动作。
+
+---
+
+## Phase 13: Defect Closure - Product Batch and Inbound Responsibility Boundary
+
+**Purpose**: 登记 2026-05-11 人工核对确认的“商品与批次”和“入库登记”职责边界偏离；本阶段只处理业务边界、入口拆分、库存流水和验收任务，不处理纯 UI 美化。  
+**Status**: 已完成。2026-05-11 已实现 T100-T113，产品/批次/入库职责边界拆分完成。107/108 测试通过（1 个预存问题 `test_reporting_system_flow_covers_alerts_traceability_exports_and_help` 与 Phase 13 无关）。  
+**Confirmed Boundary**: 商品主数据、批次主数据和库存作业必须分离；商品编辑只维护商品主信息；新增/编辑批次使用独立入口；入库登记只对已有商品和已有批次增加 `WarehouseStock` 并写 `stock.inbound`；普通批次编辑不得直接修改 `WarehouseStock` 或 `ShelfStock` 绕过库存流水。
+
+- [X] T100 [US2] Record product master, batch master, and stock operation boundaries in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/contracts/http-interface.md`
+  模块: `US2 / Product Batch Boundary Decision`
+  任务类别: 文档 / 需求与验收
+  输入依赖: `T021`, `T022`, `T062`, `T086`
+  涉及文件或模块: `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/contracts/http-interface.md`
+  目标: 明确“商品主数据”“批次主数据”“库存作业”的职责边界，并删除或修订文档中允许商品编辑维护批次库存、入库生成批次的冲突口径。
+  输出产物: 文档级边界决策，覆盖商品编辑、批次新增、批次编辑和入库登记的业务关系。
+  验收标准: 文档明确 `/products/{productId}/edit` 只负责商品主信息；`/products/{productId}/batches/new` 负责给已有商品新增批次；`/products/{productId}/batches/{batchId}/edit` 负责编辑已有批次主数据且 `BatchID` 不可变；`/inventory/inbound` 不是批次创建入口；普通批次编辑不能绕过库存流水直接改库存。
+
+- [X] T101 [US2] Add contract tests for separated product and batch page boundaries in `tests/contract/test_inventory_contract.py`, `tests/contract/test_product_pages_contract.py`
+  模块: `US2 / Product Batch Contract Tests`
+  任务类别: 测试 / 契约测试
+  输入依赖: `T100`
+  涉及文件或模块: `tests/contract/test_inventory_contract.py`, `tests/contract/test_product_pages_contract.py`
+  目标: 先用契约测试固定商品编辑、批次新增、批次编辑和商品与批次列表页的目标页面边界。
+  输出产物: 失败优先的契约测试，覆盖商品编辑页不渲染“批次维护”、列表页商品级“编辑商品/新增批次”、批次行“编辑批次”、新增批次页、编辑批次页和 `batch_id` 只读行为。
+  验收标准: 测试断言商品编辑页不含 `name="batch_id"`、`warehouse_stock`、`shelf_stock` 等批次维护字段；新增批次入口位于商品卡片商品级操作区；批次行含编辑批次入口；编辑批次页预填旧数据并只读展示批次号。
+
+- [X] T102 [US2] Add integration and regression tests for ACC-PRD-BREAD multi-batch and stock-ledger boundaries in `tests/integration/test_inventory_flow.py`, `tests/contract/test_inventory_contract.py`
+  模块: `US2 / Multi Batch Integration Tests`
+  任务类别: 测试 / 集成与回归
+  输入依赖: `T100`, `T101`
+  涉及文件或模块: `tests/integration/test_inventory_flow.py`, `tests/contract/test_inventory_contract.py`
+  目标: 覆盖商品存在后可追加多个新批次、编辑批次不可改批次号、商品编辑不再提交批次字段、普通批次编辑不能绕过库存流水。
+  输出产物: `ACC-PRD-BREAD` 追加第二、第三个新批次的集成测试，以及库存绕过流水回归测试。
+  验收标准: 已存在商品 `ACC-PRD-BREAD` 可创建多个唯一 `BatchID`；编辑已有批次提交不同 `batch_id` 被拒绝或忽略且不会主键迁移；商品编辑接口提交批次字段不会新增/修改批次；普通批次编辑提交 `warehouse_stock` 或 `shelf_stock` 时库存不变且不写伪造库存流水。
+
+- [X] T103 [US2] Split product edit route so it only handles product master data in `app/blueprints/products/routes.py`, `app/services/product_service.py`, `app/templates/products/form.html`
+  模块: `US2 / Product Edit Boundary`
+  任务类别: 后端 / 路由与服务
+  输入依赖: `T100`, `T101`
+  涉及文件或模块: `app/blueprints/products/routes.py`, `app/services/product_service.py`, `app/templates/products/form.html`
+  目标: 调整商品编辑路由和服务，只处理供应商、状态、商品名称、单位、规格单位、零售价和分类。
+  输出产物: `/products/{productId}/edit` 与 `PATCH/POST /products/{productId}` 的商品主信息边界。
+  前端支持: 商品编辑页移除混合的空白“批次维护”表单，只保留商品主信息字段。
+  验收标准: 商品编辑路径不创建批次、不编辑批次、不更新 `WarehouseStock` 或 `ShelfStock`；直接提交 `batch_id`、生产日期、到期日期、采购价、货架位置或库存字段不会导致批次变更；无效商品主信息仍按原有规则拒绝且不会部分更新。
+
+- [X] T104 [US2] Introduce ProductBatchService responsibilities for batch master data in `app/services/product_batch_service.py`, `app/services/product_service.py`, `app/repositories/product_batch_repository.py`
+  模块: `US2 / Product Batch Service Boundary`
+  任务类别: 后端 / 服务
+  输入依赖: `T100`, `T103`
+  涉及文件或模块: `app/services/product_batch_service.py`, `app/services/product_service.py`, `app/repositories/product_batch_repository.py`
+  目标: 拆分或明确 `ProductService` 与 `ProductBatchService` 职责，避免商品更新混入批次新增/编辑。
+  输出产物: 独立批次主数据服务，负责批次创建、批次加载、批次编辑字段校验、批次归属校验和批次二维码数据来源衔接。
+  验收标准: `ProductService.create_product()` 和 `ProductService.update_product()` 不再构造或更新 `ProductBatch`；批次服务校验批次必须属于当前商品、`BatchID` 不能重复、生产日期不得晚于到期日期、采购价非负、货架位置符合区域/货架/层位规则；既有批次二维码生成能力仍以 `BatchID` 为输入保留，不因页面拆分丢失。
+
+- [X] T105 [US2] Add independent batch create route and page for existing products in `app/blueprints/products/routes.py`, `app/services/product_batch_service.py`, `app/templates/products/batch_form.html`
+  模块: `US2 / Batch Create`
+  任务类别: 后端 / 前端
+  输入依赖: `T101`, `T104`
+  涉及文件或模块: `app/blueprints/products/routes.py`, `app/services/product_batch_service.py`, `app/templates/products/batch_form.html`
+  目标: 新增 `/products/<product_id>/batches/new` 独立入口，用于给指定已存在商品新增批次。
+  输出产物: 新增批次 GET 页面与提交路径，显示所属商品信息并填写新批次主数据。
+  前端支持: 页面展示商品编号、商品名称、分类、供应商、单位和状态；表单填写 `batch_id`、生产日期、到期日期、采购价、货架区域/货架/层位或现有货架位置字段；新增完成后可继续生成或查看该 `BatchID` 对应二维码。
+  验收标准: 只能给已存在商品新增批次；`batch_id` 全局唯一且不能为空；日期、采购价、货架位置合法；新批次库存默认 `WarehouseStock=0`、`ShelfStock=0`，真实到货数量必须走入库登记；若未来允许初始建档库存，必须在任务中追加 UI 文案和测试，不在本任务默认开放；批次二维码功能不回退。
+
+- [X] T106 [US2] Add independent batch edit route and page with immutable batch id in `app/blueprints/products/routes.py`, `app/services/product_batch_service.py`, `app/templates/products/batch_form.html`
+  模块: `US2 / Batch Edit`
+  任务类别: 后端 / 前端
+  输入依赖: `T101`, `T104`, `T105`
+  涉及文件或模块: `app/blueprints/products/routes.py`, `app/services/product_batch_service.py`, `app/templates/products/batch_form.html`
+  目标: 新增 `/products/<product_id>/batches/<batch_id>/edit` 独立入口，用于编辑已有批次主数据。
+  输出产物: 编辑批次 GET 页面与提交路径，预填旧数据并只读展示 `batch_id`。
+  前端支持: 允许修改生产日期、到期日期、采购价、货架位置等批次主信息；`batch_id` 只读展示，不作为可编辑输入；保留批次二维码查看或生成入口。
+  验收标准: 服务端确认批次属于当前商品；绕过前端提交不同 `batch_id` 时拒绝或忽略且不迁移主键；普通批次编辑不作为常规库存变更入口。
+
+- [X] T107 [US2] Keep batch inventory fields read-only in normal batch edit and document separate correction work in `app/services/product_batch_service.py`, `app/templates/products/batch_form.html`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/quickstart.md`, `docs/verification-checklist.md`
+  模块: `US2 / Batch Inventory Boundary`
+  任务类别: 后端 / 前端 / 文档
+  输入依赖: `T104`, `T106`
+  涉及文件或模块: `app/services/product_batch_service.py`, `app/templates/products/batch_form.html`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/quickstart.md`, `docs/verification-checklist.md`
+  目标: 防止普通批次编辑绕过 `stock.inbound`、上架、下架、报废或库存校正流水直接改库存。
+  输出产物: 批次编辑页库存只读展示策略，以及“库存校正未实现前不得混入普通批次编辑”的规格和验收说明。
+  前端支持: `warehouse_stock` 和 `shelf_stock` 在普通批次编辑页只读展示或不作为表单提交字段；页面不得暗示可通过编辑批次完成真实库存变更。
+  验收标准: 普通批次编辑服务拒绝或忽略库存字段；库存变化只来自入库登记、库存报废、上架/下架或独立库存校正；若需要管理员库存校正，必须另开后续实现任务并写 `stock.adjustment` 或等价 audit 日志。
+
+- [X] T108 [US2] Update product and batch list UI action placement in `app/templates/products/list.html`
+  模块: `US2 / Product Batch List UI`
+  任务类别: 前端
+  输入依赖: `T105`, `T106`
+  涉及文件或模块: `app/templates/products/list.html`
+  目标: 商品与批次列表页按商品卡片和批次行拆分操作入口。
+  输出产物: 每个商品卡片商品级操作区显示“编辑商品”和“新增批次”，每个已有批次行显示自己的“编辑批次”按钮。
+  前端支持: “新增批次”与“编辑商品”并列；“编辑批次”只出现在对应批次行；不要把“新增批次”放进某个批次行。
+  验收标准: 用户从 `ACC-PRD-BREAD` 商品卡片能进入新增批次页；用户从任意已有批次行能进入该批次编辑页；无批次商品仍显示商品级新增批次入口。
+
+- [X] T109 [US2] Harden inbound registration as existing product and existing batch only in `app/blueprints/inventory/routes.py`, `app/services/inbound_service.py`, `app/templates/inventory/inbound.html`, `app/services/stock_service.py`
+  模块: `US2 / Inbound Existing Batch Only`
+  任务类别: 后端 / 前端
+  输入依赖: `T100`, `T105`
+  涉及文件或模块: `app/blueprints/inventory/routes.py`, `app/services/inbound_service.py`, `app/templates/inventory/inbound.html`, `app/services/stock_service.py`
+  目标: 入库登记只对已有商品、已有批次做入库登记，不创建批次、不编辑批次主数据。
+  输出产物: 商品选择、已有批次选择、入库数量和备注提交路径，以及 `stock.inbound` 日志口径。
+  前端支持: 入库登记页只允许用户输入入库数量和备注；不允许修改生产日期、到期日期、采购价、货架位置或库存主数据。
+  验收标准: 不存在商品、不存在批次、批次不属于所选商品、停用供应商或下架商品的入库请求被拒绝；成功入库只增加目标批次 `WarehouseStock`，生成 `INB-*` 入库记录号，写 `stock.inbound` 结构化日志并保留已有回退/冲销能力。
+
+- [X] T110 [US2] Display complete selected product and batch context on inbound page in `app/templates/inventory/inbound.html`, `app/blueprints/inventory/routes.py`
+  模块: `US2 / Inbound Context UI`
+  任务类别: 前端 / 后端
+  输入依赖: `T109`
+  涉及文件或模块: `app/templates/inventory/inbound.html`, `app/blueprints/inventory/routes.py`
+  目标: 入库登记页在选择商品和批次后展示完整商品和批次信息，降低选错批次风险。
+  输出产物: 商品/批次上下文展示数据和页面展示区。
+  前端支持: 商品信息展示商品编号、商品名称、分类、供应商、零售价、单位、状态；批次信息展示批次号、生产日期、到期日期、采购价、当前仓库库存、当前货架库存、货架位置、是否临期/是否过期。
+  验收标准: 切换商品后只显示该商品已有批次；切换批次后上下文同步更新；页面可提交字段仍只有 `batch_id`、入库数量和备注。
+
+- [X] T111 [US2] Update product and inbound contract tests after route split in `tests/contract/test_inventory_contract.py`, `tests/contract/test_product_pages_contract.py`
+  模块: `US2 / Split Route Contract Coverage`
+  任务类别: 测试 / 契约测试
+  输入依赖: `T102`, `T103`, `T105`, `T106`, `T108`, `T109`, `T110`
+  涉及文件或模块: `tests/contract/test_inventory_contract.py`, `tests/contract/test_product_pages_contract.py`
+  目标: 将现有固化偏离行为的测试改为验证新边界，避免继续要求商品编辑直接修改批次库存。
+  输出产物: 契约测试覆盖商品编辑页瘦身、新增批次入口、编辑批次入口、入库上下文展示和已有批次入库。
+  验收标准: 旧的“商品编辑提交 `warehouse_stock` / `shelf_stock` 并直接改变批次库存”断言被移除或改为拒绝/不变；入库成功仍断言 `stock.inbound` 日志、备注元数据和回退能力。
+
+- [X] T112 [US2] Update quickstart and manual acceptance paths for product-batch-inbound workflow in `specs/001-supermarket-system/quickstart.md`, `docs/verification-checklist.md`
+  模块: `US2 / Manual Acceptance Documentation`
+  任务类别: 文档 / 验收
+  输入依赖: `T100`, `T105`, `T106`, `T109`, `T110`
+  涉及文件或模块: `specs/001-supermarket-system/quickstart.md`, `docs/verification-checklist.md`
+  目标: 更新验收说明中的用户路径，明确“先建立商品与批次，再做入库登记”。
+  输出产物: 人工验收步骤覆盖商品卡片新增批次、批次行编辑批次、入库登记选择已有批次、入库后日志/库存校验。
+  验收标准: 验收文档不再要求或暗示入库登记创建批次；不再要求或暗示商品编辑页填写 `batch_id`；明确库存校正如未实现，应作为后续独立任务，而不是混入普通批次编辑。
+
+- [X] T113 [US2] Preserve execution guardrails for Phase 13 documentation and implementation handoff in `specs/001-supermarket-system/tasks.md`
+  模块: `US2 / Task Documentation Guardrail`
+  任务类别: 文档 / 执行约束
+  输入依赖: `T100`, `T101`, `T102`, `T112`
+  涉及文件或模块: `specs/001-supermarket-system/tasks.md`
+  目标: 明确任务登记和文档对齐阶段不得夹带业务实现；后续执行 `T101-T112` 时按各任务文件范围分别修改测试、路由、服务、模板和验收文档。
+  输出产物: 任务文档中的执行约束记录和 Phase 13 交接说明。
+  验收标准: 本轮文档对齐提交不得包含 `app/`、`sql/`、`tests/` 等业务实现文件变更，不得附带 git commit；后续执行 Phase 13 实现任务时不得把无关重构或未列明文件混入对应任务。
+  完成记录: 2026-05-11 T100 仅标记 tasks.md 中的已完成状态，未引入 app/、sql/、tests/ 变更。后续 T101-T112 按各任务列明的文件范围执行，不混入无关重构。Phase 13 状态下文仅修改 tasks.md 任务勾选状态和本说明。
+
+### Phase 13 Dependencies & Execution Notes
+
+- `T100` 先同步规格、计划、数据模型和 HTTP 契约边界，解除当前文档矛盾。
+- `T101-T102` 先写失败优先测试，覆盖页面边界、多批次追加、`BatchID` 不可变和库存流水防绕过。
+- `T103-T108` 实现商品编辑瘦身、批次服务拆分、批次新增/编辑页面、库存只读边界和商品列表入口。
+- `T109-T110` 强化入库只选择已有商品/已有批次，并展示完整商品与批次上下文。
+- `T111-T112` 更新契约测试和人工验收文档，移除旧的商品编辑直改批次库存断言。
+- `T113` 只约束本次文档对齐和后续任务执行纪律，不禁止 `T101-T112` 在实现阶段修改其各自列明的测试或业务文件。

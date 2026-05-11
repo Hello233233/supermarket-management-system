@@ -24,6 +24,10 @@ HELP_MODULE_BY_ENDPOINT: dict[str, str] = {
     "products.edit_product": "products.form",
     "products.create_product": "products.form",
     "products.update_product": "products.form",
+    "products.new_batch": "products.batch.form",
+    "products.edit_batch": "products.batch.form",
+    "products.create_batch": "products.batch.form",
+    "products.update_batch": "products.batch.form",
     "members.list_members": "members.list",
     "members.new_member": "members.form",
     "members.edit_member": "members.form",
@@ -88,6 +92,14 @@ DEFAULT_HELP: dict[str, dict[str, str]] = {
             "非法商品、会员等级、时间区间或优惠值不会写入策略。"
         ),
     },
+    "products.batch.form": {
+        "title": "批次表单",
+        "content": (
+            "批次表单用于为已有商品新增批次主数据，或编辑已有批次。"
+            "新增批次时库存默认为 0，真实到货数量必须通过入库登记增加。"
+            "编辑批次时批次号只读不可修改，库存字段只读展示。"
+        ),
+    },
     "inventory.shelf": {
         "title": "货架管理",
         "content": (
@@ -118,6 +130,9 @@ ROLE_GUIDANCE: dict[StaffRole, dict[str, str]] = {
         ),
         "promotions": (
             "当财务需要业务支持时，管理员可以创建或调整促销策略。"
+        ),
+        "products.batch.form": (
+            "管理员可以为已有商品新增批次主数据，或编辑批次的生产日期、到期日期、采购价和货架位置。库存变更请通过入库和货架操作完成。"
         ),
         "inventory.shelf": (
             "管理员可以筛选全部批次，并进入批次作业页执行或复核货架动作。"
@@ -158,6 +173,9 @@ ROLE_GUIDANCE: dict[StaffRole, dict[str, str]] = {
         ),
         "promotions": (
             "仓库人员可通过动销和临期分析间接了解当前生效促销。"
+        ),
+        "products.batch.form": (
+            "仓库人员可以为已有商品新增批次主数据，并维护批次的生产日期、到期日期和货架位置。入库数量必须通过入库登记增加。"
         ),
         "inventory.shelf": (
             "仓库人员应先在货架管理列表筛选目标批次，再进入批次作业页处理库存。"

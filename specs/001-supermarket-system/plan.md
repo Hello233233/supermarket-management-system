@@ -111,10 +111,10 @@
 | 模块 | 核心职责 | 主要读取 | 主要写入 |
 |------|----------|----------|----------|
 | Auth & Staff | 登录、登出、员工管理、角色校验、在职状态控制 | Staff | Staff, SystemLogs |
-| Product & Batch | 商品档案、批次信息、批次二维码、商品状态 | Products, ProductBatches | Products, ProductBatches, SystemLogs |
+| Product & Batch | 商品档案、批次主数据、批次二维码、商品状态；不承载真实库存入库数量变更 | Products, ProductBatches | Products, ProductBatches, SystemLogs |
 | Supplier | 供应商展示、修改、停用、受限删除 | Suppliers | Suppliers, SystemLogs |
 | Member & Loyalty | 会员新增、查询、修改、删除限制、积分与等级 | Members | Members, SystemLogs |
-| Inventory Operations | 入库、入库回退、报废、库存位置来源校验 | Products, ProductBatches, Suppliers | ProductBatches, SystemLogs |
+| Inventory Operations | 对已有批次执行入库、入库回退、报废、库存位置来源校验 | Products, ProductBatches, Suppliers | ProductBatches, SystemLogs |
 | Shelf Management | 上架、转移、下架、货架位置维护 | ProductBatches, Products | ProductBatches, SystemLogs |
 | Promotion Engine | 会员等级、商品促销、整单满减、促销判定与折扣计算 | PromotionStrategies, Members, Products | PromotionStrategies, PromotionRelations |
 | POS Checkout | 购物车、商品批次选择、会员绑定、结账 | Products, ProductBatches, Members, PromotionStrategies | Orders, OrderDetails, ProductBatches, Members, PromotionRelations, SystemLogs |
@@ -157,6 +157,9 @@
   规格单位、包装单位等受控字段生成 `500g/瓶`、`30个/箱`、`袋` 等展示值，服务端再次校验。
 - **库存位置模型**：`WarehouseStock` 表示仓库库存，`ShelfStock` 表示货架库存。
   销售只允许扣减 `ShelfStock`，入库只允许增加 `WarehouseStock`。
+- **商品/批次/库存边界**：商品编辑只维护商品主信息；批次新增与编辑只维护批次主数据。
+  普通商品编辑和普通批次编辑不得直接修改 `WarehouseStock` 或 `ShelfStock`；
+  新批次默认库存为 0，真实到货必须通过入库登记写入 `stock.inbound` 日志。
 - **上架机制**：上架本质是同一批次下的仓库库存向货架库存转移，同时更新当前货架位置。
 - **暂存不可售机制**：当前表结构没有独立不可售库存字段，因此暂存不可售按
   `ShelfStock -> WarehouseStock` 迁移保存总库存，并通过 `SystemLogs` 元数据记录
@@ -167,8 +170,8 @@
 - **回滚机制**：仅审批通过的整单作废才触发库存回滚；回滚必须基于原始
   `OrderDetails` 中的 `BatchID` 与数量，将库存回加到同一批次的 `ShelfStock`，
   不重新执行 FEFO。
-- **非销售库存动作**：入库回退、报废、下架、转移等动作统一通过库存服务入口处理，
-  以避免多个模块绕过一致性规则直接写库存字段。
+- **非销售库存动作**：入库、入库回退、报废、下架、转移和后续库存校正等动作统一通过库存服务入口处理，
+  以避免商品或批次主数据模块绕过一致性规则直接写库存字段。
 
 ### 订单状态机实现方式
 

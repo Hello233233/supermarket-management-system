@@ -1,0 +1,313 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/sales-list.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-xl-10">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-4">{{ page_title }}</h1>
+
+        {% if batch %}
+        {# ── edit mode: show product context ── #}
+        <div class="border rounded p-3 mb-4 bg-light">
+          <div class="row g-3">
+            <div class="col-md-3">
+              <div class="text-muted small">商品编号</div>
+              <div class="fw-semibold">{{ batch.productId }}</div>
+            </div>
+            <div class="col-md-3">
+              <div class="text-muted small">商品名称</div>
+              <div class="fw-semibold">{{ batch.productName }}</div>
+            </div>
+            <div class="col-md-3">
+              <div class="text-muted small">分类</div>
+              <div class="fw-semibold">{{ batch.category }}</div>
+            </div>
+            <div class="col-md-3">
+              <div class="text-muted small">单位</div>
+              <div class="fw-semibold">{{ batch.unit }}</div>
+            </div>
+          </div>
+        </div>
+
+        <form method="post" action="{{ url_for('products.update_batch', product_id=batch.productId, batch_id=batch.batchId) }}">
+          <input type="hidden" name="_method" value="PATCH">
+
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label" for="batch_id">批次号</label>
+              <input class="form-control" id="batch_id" value="{{ batch.batchId }}" readonly disabled>
+              <div class="form-text">批次号创建后不可修改。</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="manufacture_date">生产日期</label>
+              <div class="sales-date-field" data-date-field>
+                <input class="form-control sales-date-field__input" id="manufacture_date" name="manufacture_date" type="text" inputmode="numeric" autocomplete="off" value="{{ batch.manufactureDate }}" placeholder="年/月/日" data-date-input data-date-label="生产日期">
+                <button class="sales-date-field__toggle" type="button" aria-label="打开生产日期日历" data-date-toggle>
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M11 1a.75.75 0 0 1 .75.75V2h.5A1.75 1.75 0 0 1 14 3.75v8.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5A1.75 1.75 0 0 1 3.75 2h.5v-.25a.75.75 0 0 1 1.5 0V2h4.5v-.25A.75.75 0 0 1 11 1Zm1.25 4.5h-8.5a.25.25 0 0 0-.25.25v6.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-6.5a.25.25 0 0 0-.25-.25Zm-8.5-2a.25.25 0 0 0-.25.25V4h8.5v-.25a.25.25 0 0 0-.25-.25h-.5v.25a.75.75 0 0 1-1.5 0V3.5h-4.5v.25a.75.75 0 0 1-1.5 0V3.5h-.5Z"/>
+                  </svg>
+                </button>
+                <div class="sales-date-field__panel card shadow border-0" hidden data-date-panel>
+                  <div class="sales-date-field__panel-body">
+                    <div class="sales-date-field__toolbar">
+                      <div class="sales-date-field__nav">
+                        <button class="btn btn-sm btn-light" type="button" data-date-prev-year aria-label="上一年">‹</button>
+                        <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-year>年份</button>
+                        <button class="btn btn-sm btn-light" type="button" data-date-next-year aria-label="下一年">›</button>
+                      </div>
+                      <div class="sales-date-field__nav">
+                        <button class="btn btn-sm btn-light" type="button" data-date-prev-month aria-label="上一月">‹</button>
+                        <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-month>月份</button>
+                        <button class="btn btn-sm btn-light" type="button" data-date-next-month aria-label="下一月">›</button>
+                      </div>
+                    </div>
+                    <div class="sales-date-field__weekdays" aria-hidden="true">
+                      <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+                    </div>
+                    <div class="sales-date-field__days" data-date-days></div>
+                  </div>
+                </div>
+              </div>
+              <div class="invalid-feedback d-block" hidden data-date-error></div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="expiry_date">到期日期</label>
+              <div class="sales-date-field" data-date-field>
+                <input class="form-control sales-date-field__input" id="expiry_date" name="expiry_date" type="text" inputmode="numeric" autocomplete="off" value="{{ batch.expiryDate }}" placeholder="年/月/日" data-date-input data-date-label="到期日期">
+                <button class="sales-date-field__toggle" type="button" aria-label="打开到期日期日历" data-date-toggle>
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M11 1a.75.75 0 0 1 .75.75V2h.5A1.75 1.75 0 0 1 14 3.75v8.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5A1.75 1.75 0 0 1 3.75 2h.5v-.25a.75.75 0 0 1 1.5 0V2h4.5v-.25A.75.75 0 0 1 11 1Zm1.25 4.5h-8.5a.25.25 0 0 0-.25.25v6.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-6.5a.25.25 0 0 0-.25-.25Zm-8.5-2a.25.25 0 0 0-.25.25V4h8.5v-.25a.25.25 0 0 0-.25-.25h-.5v.25a.75.75 0 0 1-1.5 0V3.5h-4.5v.25a.75.75 0 0 1-1.5 0V3.5h-.5Z"/>
+                  </svg>
+                </button>
+                <div class="sales-date-field__panel card shadow border-0" hidden data-date-panel>
+                  <div class="sales-date-field__panel-body">
+                    <div class="sales-date-field__toolbar">
+                      <div class="sales-date-field__nav">
+                        <button class="btn btn-sm btn-light" type="button" data-date-prev-year aria-label="上一年">‹</button>
+                        <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-year>年份</button>
+                        <button class="btn btn-sm btn-light" type="button" data-date-next-year aria-label="下一年">›</button>
+                      </div>
+                      <div class="sales-date-field__nav">
+                        <button class="btn btn-sm btn-light" type="button" data-date-prev-month aria-label="上一月">‹</button>
+                        <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-month>月份</button>
+                        <button class="btn btn-sm btn-light" type="button" data-date-next-month aria-label="下一月">›</button>
+                      </div>
+                    </div>
+                    <div class="sales-date-field__weekdays" aria-hidden="true">
+                      <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+                    </div>
+                    <div class="sales-date-field__days" data-date-days></div>
+                  </div>
+                </div>
+              </div>
+              <div class="invalid-feedback d-block" hidden data-date-error></div>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label" for="purchase_price">采购价</label>
+              <input class="form-control" id="purchase_price" name="purchase_price" type="number" min="0" step="0.01" value="{{ batch.purchasePrice }}">
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label" for="batch_shelf_area">货架区域</label>
+              <select class="form-select" id="batch_shelf_area" name="shelf_area">
+                <option value="">不设置</option>
+                {% for area in shelf_areas %}<option value="{{ area }}" {% if area == current_shelf_area %}selected{% endif %}>{{ area }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="batch_shelf_number">货架</label>
+              <select class="form-select" id="batch_shelf_number" name="shelf_number">
+                <option value="">不设置</option>
+                {% for shelf in shelf_numbers %}<option value="{{ shelf }}" {% if shelf == current_shelf_number %}selected{% endif %}>{{ shelf }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="batch_shelf_level">层位</label>
+              <select class="form-select" id="batch_shelf_level" name="shelf_level">
+                <option value="">不设置</option>
+                {% for level in shelf_levels %}<option value="{{ level }}" {% if level == current_shelf_level %}selected{% endif %}>{{ level }}</option>{% endfor %}
+              </select>
+            </div>
+
+            <div class="col-12">
+              <div class="border rounded p-3 bg-light">
+                <h2 class="h6 mb-3">当前库存（只读，修改库存请通过入库、上架、下架或报废操作）</h2>
+                <div class="row g-3">
+                  <div class="col-md-3">
+                    <div class="text-muted small">仓库库存</div>
+                    <div class="fw-semibold">{{ batch.warehouseStock }}</div>
+                  </div>
+                  <div class="col-md-3">
+                    <div class="text-muted small">货架库存</div>
+                    <div class="fw-semibold">{{ batch.shelfStock }}</div>
+                  </div>
+                  <div class="col-md-3">
+                    <div class="text-muted small">当前货位</div>
+                    <div class="fw-semibold">{{ batch.shelfLocation or "-" }}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-between mt-4">
+            <a class="btn btn-outline-secondary" href="{{ url_for('products.list_products') }}">返回</a>
+            <button class="btn btn-primary" type="submit">保存</button>
+          </div>
+        </form>
+
+        {% else %}
+        {# ── create mode: show product context ── #}
+        <div class="border rounded p-3 mb-4 bg-light">
+          <div class="row g-3">
+            <div class="col-md-3">
+              <div class="text-muted small">商品编号</div>
+              <div class="fw-semibold">{{ product.product_id }}</div>
+            </div>
+            <div class="col-md-3">
+              <div class="text-muted small">商品名称</div>
+              <div class="fw-semibold">{{ product.product_name }}</div>
+            </div>
+            <div class="col-md-3">
+              <div class="text-muted small">分类</div>
+              <div class="fw-semibold">{{ product.category }}</div>
+            </div>
+            <div class="col-md-3">
+              <div class="text-muted small">单位</div>
+              <div class="fw-semibold">{{ product.unit }}</div>
+            </div>
+          </div>
+          <div class="row g-3 mt-1">
+            <div class="col-md-3">
+              <div class="text-muted small">供应商</div>
+              <div class="fw-semibold">{{ product.supplier_id }}</div>
+            </div>
+            <div class="col-md-3">
+              <div class="text-muted small">状态</div>
+              <div class="fw-semibold">{% if product.product_status == 0 %}启用{% else %}停用{% endif %}</div>
+            </div>
+          </div>
+        </div>
+
+        <form method="post" action="{{ url_for('products.create_batch', product_id=product.product_id) }}">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label" for="batch_id">批次号</label>
+              <input class="form-control" id="batch_id" name="batch_id" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="manufacture_date">生产日期</label>
+              <div class="sales-date-field" data-date-field>
+                <input class="form-control sales-date-field__input" id="manufacture_date" name="manufacture_date" type="text" inputmode="numeric" autocomplete="off" value="" placeholder="年/月/日" data-date-input data-date-label="生产日期">
+                <button class="sales-date-field__toggle" type="button" aria-label="打开生产日期日历" data-date-toggle>
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M11 1a.75.75 0 0 1 .75.75V2h.5A1.75 1.75 0 0 1 14 3.75v8.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5A1.75 1.75 0 0 1 3.75 2h.5v-.25a.75.75 0 0 1 1.5 0V2h4.5v-.25A.75.75 0 0 1 11 1Zm1.25 4.5h-8.5a.25.25 0 0 0-.25.25v6.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-6.5a.25.25 0 0 0-.25-.25Zm-8.5-2a.25.25 0 0 0-.25.25V4h8.5v-.25a.25.25 0 0 0-.25-.25h-.5v.25a.75.75 0 0 1-1.5 0V3.5h-4.5v.25a.75.75 0 0 1-1.5 0V3.5h-.5Z"/>
+                  </svg>
+                </button>
+                <div class="sales-date-field__panel card shadow border-0" hidden data-date-panel>
+                  <div class="sales-date-field__panel-body">
+                    <div class="sales-date-field__toolbar">
+                      <div class="sales-date-field__nav">
+                        <button class="btn btn-sm btn-light" type="button" data-date-prev-year aria-label="上一年">‹</button>
+                        <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-year>年份</button>
+                        <button class="btn btn-sm btn-light" type="button" data-date-next-year aria-label="下一年">›</button>
+                      </div>
+                      <div class="sales-date-field__nav">
+                        <button class="btn btn-sm btn-light" type="button" data-date-prev-month aria-label="上一月">‹</button>
+                        <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-month>月份</button>
+                        <button class="btn btn-sm btn-light" type="button" data-date-next-month aria-label="下一月">›</button>
+                      </div>
+                    </div>
+                    <div class="sales-date-field__weekdays" aria-hidden="true">
+                      <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+                    </div>
+                    <div class="sales-date-field__days" data-date-days></div>
+                  </div>
+                </div>
+              </div>
+              <div class="invalid-feedback d-block" hidden data-date-error></div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="expiry_date">到期日期</label>
+              <div class="sales-date-field" data-date-field>
+                <input class="form-control sales-date-field__input" id="expiry_date" name="expiry_date" type="text" inputmode="numeric" autocomplete="off" value="" placeholder="年/月/日" data-date-input data-date-label="到期日期">
+                <button class="sales-date-field__toggle" type="button" aria-label="打开到期日期日历" data-date-toggle>
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M11 1a.75.75 0 0 1 .75.75V2h.5A1.75 1.75 0 0 1 14 3.75v8.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5A1.75 1.75 0 0 1 3.75 2h.5v-.25a.75.75 0 0 1 1.5 0V2h4.5v-.25A.75.75 0 0 1 11 1Zm1.25 4.5h-8.5a.25.25 0 0 0-.25.25v6.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-6.5a.25.25 0 0 0-.25-.25Zm-8.5-2a.25.25 0 0 0-.25.25V4h8.5v-.25a.25.25 0 0 0-.25-.25h-.5v.25a.75.75 0 0 1-1.5 0V3.5h-4.5v.25a.75.75 0 0 1-1.5 0V3.5h-.5Z"/>
+                  </svg>
+                </button>
+                <div class="sales-date-field__panel card shadow border-0" hidden data-date-panel>
+                  <div class="sales-date-field__panel-body">
+                    <div class="sales-date-field__toolbar">
+                      <div class="sales-date-field__nav">
+                        <button class="btn btn-sm btn-light" type="button" data-date-prev-year aria-label="上一年">‹</button>
+                        <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-year>年份</button>
+                        <button class="btn btn-sm btn-light" type="button" data-date-next-year aria-label="下一年">›</button>
+                      </div>
+                      <div class="sales-date-field__nav">
+                        <button class="btn btn-sm btn-light" type="button" data-date-prev-month aria-label="上一月">‹</button>
+                        <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-month>月份</button>
+                        <button class="btn btn-sm btn-light" type="button" data-date-next-month aria-label="下一月">›</button>
+                      </div>
+                    </div>
+                    <div class="sales-date-field__weekdays" aria-hidden="true">
+                      <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+                    </div>
+                    <div class="sales-date-field__days" data-date-days></div>
+                  </div>
+                </div>
+              </div>
+              <div class="invalid-feedback d-block" hidden data-date-error></div>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label" for="purchase_price">采购价</label>
+              <input class="form-control" id="purchase_price" name="purchase_price" type="number" min="0" step="0.01">
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label" for="batch_shelf_area">货架区域</label>
+              <select class="form-select" id="batch_shelf_area" name="shelf_area">
+                <option value="">不设置</option>
+                {% for area in shelf_areas %}<option value="{{ area }}">{{ area }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="batch_shelf_number">货架</label>
+              <select class="form-select" id="batch_shelf_number" name="shelf_number">
+                <option value="">不设置</option>
+                {% for shelf in shelf_numbers %}<option value="{{ shelf }}">{{ shelf }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="batch_shelf_level">层位</label>
+              <select class="form-select" id="batch_shelf_level" name="shelf_level">
+                <option value="">不设置</option>
+                {% for level in shelf_levels %}<option value="{{ level }}">{{ level }}</option>{% endfor %}
+              </select>
+            </div>
+
+            <div class="col-12">
+              <div class="text-muted small">新批次库存默认为 0，真实到货数量请通过入库登记增加。</div>
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-between mt-4">
+            <a class="btn btn-outline-secondary" href="{{ url_for('products.list_products') }}">返回</a>
+            <button class="btn btn-primary" type="submit">保存</button>
+          </div>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
+{% endblock %}

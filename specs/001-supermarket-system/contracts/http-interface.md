@@ -23,8 +23,14 @@
 | Method | Path | Purpose | Roles |
 |--------|------|---------|-------|
 | GET | `/products` | 商品与批次列表页 | 管理员、仓储员 |
-| POST | `/products` | 新增商品与批次 | 管理员、仓储员 |
-| PATCH | `/products/{productId}` | 修改商品资料与状态 | 管理员、仓储员 |
+| GET | `/products/new` | 新增商品主数据页 | 管理员、仓储员 |
+| POST | `/products` | 新增商品主数据 | 管理员、仓储员 |
+| GET | `/products/{productId}/edit` | 编辑商品主数据页 | 管理员、仓储员 |
+| PATCH | `/products/{productId}` | 修改商品主数据与状态 | 管理员、仓储员 |
+| GET | `/products/{productId}/batches/new` | 为已有商品新增批次页 | 管理员、仓储员 |
+| POST | `/products/{productId}/batches` | 为已有商品新增批次主数据 | 管理员、仓储员 |
+| GET | `/products/{productId}/batches/{batchId}/edit` | 编辑批次主数据页 | 管理员、仓储员 |
+| PATCH | `/products/{productId}/batches/{batchId}` | 修改批次主数据 | 管理员、仓储员 |
 | GET | `/suppliers` | 供应商列表页 | 管理员、仓储员、财务 |
 | POST | `/suppliers` | 新增供应商 | 管理员 |
 | PATCH | `/suppliers/{supplierId}` | 修改或停用供应商 | 管理员 |
@@ -37,7 +43,12 @@ Product contract notes:
 - 商品新增/编辑页面不得要求用户自由填写完整 `Unit` 文本；必须通过规格数量、规格单位、包装单位等受控字段生成规范化单位，例如 `500g/瓶`、`30个/箱`、`袋`。
 - 服务端必须校验并规范化商品单位组件后再保存到 `Products.Unit`；应拒绝 `30个每箱`、`30/箱`、`三十个每盒` 等非规范单位表述。
 - 规范化商品单位只描述每个整数销售单位的规格，不改变当前版本 POS 和库存动作数量必须为正整数的约束。
-- 商品批次维护中的 `ShelfLocation` 不得由用户自由输入完整文本；页面应复用区域、货架、层位选择器，服务端可接受组件并规范化为 `A-03-02` 这类文本。
+- 商品编辑只维护供应商、状态、商品名称、规范化单位、零售价和分类等商品主信息；商品编辑页面和 `/products/{productId}` 提交路径不得承载 `batch_id`、生产日期、到期日期、采购价、货架位置、`WarehouseStock` 或 `ShelfStock`。
+
+Batch contract notes:
+- 批次新增和批次编辑必须使用商品下的独立批次入口；新增批次必须绑定已存在商品，`BatchID` 全局唯一，编辑批次时 `BatchID` 只读且不可修改。
+- 批次新增/编辑中的 `ShelfLocation` 不得由用户自由输入完整文本；页面应复用区域、货架、层位选择器，服务端可接受组件并规范化为 `A-03-02` 这类文本。
+- 新增批次默认 `WarehouseStock=0` 且 `ShelfStock=0`；真实到货数量必须通过 `/inventory/inbound` 登记。普通批次编辑中的库存字段只读或不提交，不能绕过 `stock.inbound`、上架、下架、报废或后续库存校正流水。
 
 ## Inventory Operations
 
@@ -57,6 +68,7 @@ Product contract notes:
 Shelf operation contract notes:
 - 当前版本所有库存动作数量必须为正整数；`/inventory/inbound`、`/inventory/scrap`、`/shelf/putaway`、`/shelf/remove` 不得接受小数、零或负数数量。
 - `/inventory/inbound` 页面必须提供商品到已有批次的选择关系；当服务端收到 `product_id` 且该商品只有一个批次时可自动解析批次，存在多个批次时必须要求显式选择。
+- `/inventory/inbound` 不创建批次、不修改批次主数据，也不接收生产日期、到期日期、采购价或货架位置等批次维护字段；页面只允许输入入库数量和备注，成功后只增加目标批次 `WarehouseStock` 并写入 `stock.inbound` 结构化日志。
 - `/inventory/scrap/preview` 必须在最终报废前返回批次、商品、仓库库存、货架库存、货架位置和到期日期；预检不能替代最终 POST 的事务校验。
 - `GET /shelf` 必须作为批次/货位列表与筛选页提供批次、商品、仓库库存、货架库存、当前货位、到期日期、可售状态和进入批次作业页的入口；页面不得渲染上架、转移、下架动作表单，也不得要求用户自由填写完整货架位置文本。
 - `GET /shelf` 必须支持按 `batch_id`、`product_id`、区域/货架/层位组件和 `state` 筛选；`state` 至少支持 `all`、`sellable`、`unsellable`，其中 `sellable` 表示未过期且 `ShelfStock > 0`。

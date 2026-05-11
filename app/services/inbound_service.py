@@ -23,6 +23,18 @@ class InboundService:
         self.batches = ProductBatchRepository(session)
 
     def create_inbound(self, payload: Mapping[str, object], *, actor_id: str) -> dict[str, str]:
+        forbidden = {
+            "manufacture_date", "expiry_date", "purchase_price",
+            "shelf_location", "location", "shelf_area", "area",
+            "shelf_number", "shelf", "shelf_level", "level",
+            "warehouse_stock", "shelf_stock",
+            "manufactureDate", "expiryDate", "purchasePrice",
+            "shelfLocation", "warehouseStock", "shelfStock",
+            "shelfArea", "shelfNumber", "shelfLevel",
+        }
+        if any(key in payload for key in forbidden):
+            raise ValidationError("入库登记不能修改批次主数据，只能输入数量和备注。如需新增或修改批次，请在商品与批次页面操作。")
+
         batch_id = str(payload.get("batch_id", "")).strip()
         product_id = str(payload.get("product_id", "")).strip()
         if not batch_id and product_id:

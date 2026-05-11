@@ -20,7 +20,8 @@
 
 | 场景 | 目标 | 自动化证据 | 人工证据 | 结果 | 备注 |
 | --- | --- | --- | --- | --- | --- |
-| 入库 | 仓库库存增加且写入日志 | `tests/contract/test_inventory_contract.py` | 入库记录号 |  |  |
+| 商品与批次边界 | 商品编辑只维护商品主信息；商品卡片提供“新增批次”；批次行提供“编辑批次”；普通批次编辑不修改库存 | `tests/contract/test_inventory_contract.py`, `tests/contract/test_product_pages_contract.py` | 商品卡片截图、批次行入口截图、商品编辑页无批次字段截图、批次编辑页 `BatchID` 只读截图 |  |  |
+| 入库 | 选择已有商品和已有批次，只填写数量与备注；仓库库存增加且写入 `stock.inbound` 日志 | `tests/contract/test_inventory_contract.py` | 入库记录号、入库日志截图 |  |  |
 | 货架作业台 | 可按批次、商品、货位和可售状态筛选，并从批次行进入专用作业页执行动作 | `tests/contract/test_inventory_contract.py` | `/shelf` 筛选结果截图、批次行“选择批次”入口截图、`/shelf/{batchId}/edit` 批次作业页截图 |  |  |
 | 上架 | `WarehouseStock` 减少、`ShelfStock` 增加 | `tests/integration/test_inventory_flow.py` | 批次号、货架位 |  |  |
 | 转移 | 货架位置可更新且保留日志 | `tests/integration/test_inventory_flow.py` | 转移前后位置 |  |  |
@@ -87,7 +88,8 @@
 | 供应商管理列表 | `suppliers.list` | 管理员、仓库员、财务 |  |  |  |  |  |  |  |  |
 | 供应商新增/编辑表单 | `suppliers.form` | 管理员 |  |  |  |  |  |  |  |  |
 | 商品与批次列表 | `products.list` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
-| 商品新增/编辑表单 | `products.form` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
+| 商品新增/编辑表单 | `products.form` | 管理员、仓库员 | 只维护商品主信息，不包含批次维护字段 |  |  |  |  |  |  |  |
+| 批次新增/编辑表单 | `products.batch.form` | 管理员、仓库员 | 独立维护批次主数据，`BatchID` 编辑时只读，库存字段只读或不提交 |  |  |  |  |  |  |  |
 | 会员管理列表 | `members.list` | 管理员、收银员 |  |  |  |  |  |  |  |  |
 | 会员新增/编辑表单 | `members.form` | 管理员、收银员 |  |  |  |  |  |  |  |  |
 | 收银台 | `pos.index` | 管理员、收银员 |  |  |  |  |  |  |  |  |

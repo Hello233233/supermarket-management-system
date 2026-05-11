@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 from flask import Blueprint, g, jsonify, render_template, request
 
 from app.models.enums import StaffRole
 from app.policies.rbac import roles_required
+from app.repositories.product_batch_repository import ProductBatchRepository
 from app.services.inbound_service import InboundService
 from app.services.product_service import ProductService
 from app.services.scrap_service import ScrapService
@@ -23,8 +26,41 @@ def _payload() -> dict[str, object]:
 @inventory_bp.get("/inventory/inbound")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def inbound_page():
-    products = ProductService(get_session()).list_all_products()
+    session = get_session()
+    products = ProductService(session).list_all_products()
     return render_template("inventory/inbound.html", page_title="入库登记", products=products)
+
+
+@inventory_bp.get("/inventory/inbound/batch-preview")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def preview_inbound_batch():
+    batch_id = str(request.args.get("batch_id", "")).strip()
+    if not batch_id:
+        return jsonify({"error": "批次号不能为空。"}), 400
+    session = get_session()
+    batch = ProductBatchRepository(session).get_by_id(batch_id)
+    if batch is None:
+        return jsonify({"error": f"未找到批次 {batch_id}。"}), 404
+    product = batch.product
+    today = date.today()
+    return jsonify({
+        "batchId": batch.batch_id,
+        "productId": product.product_id if product else "",
+        "productName": product.product_name if product else "",
+        "category": product.category if product else "",
+        "unit": product.unit if product else "",
+        "supplierId": product.supplier_id if product else "",
+        "retailPrice": str(product.retail_price) if product else "0",
+        "productStatus": product.product_status if product else 0,
+        "manufactureDate": batch.manufacture_date.isoformat(),
+        "expiryDate": batch.expiry_date.isoformat(),
+        "purchasePrice": str(batch.purchase_price),
+        "warehouseStock": str(batch.warehouse_stock),
+        "shelfStock": str(batch.shelf_stock),
+        "shelfLocation": batch.shelf_location or "",
+        "expired": batch.expiry_date < today,
+        "nearExpiry": not batch.expiry_date < today and batch.expiry_date <= today + timedelta(days=30),
+    })
 
 
 @inventory_bp.post("/inventory/inbound")

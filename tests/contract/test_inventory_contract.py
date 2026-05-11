@@ -306,17 +306,12 @@ def test_products_endpoint_enforces_roles_and_returns_qr_label(client, db_sessio
             "unit_package_unit": "杯",
             "retail_price": "6.50",
             "category": "Dairy",
-            "batch_id": "B-PROD2",
-            "manufacture_date": "2026-04-01",
-            "expiry_date": "2026-05-01",
-            "purchase_price": "4.20",
         },
     )
     payload = created.get_json()
     assert created.status_code == 201
     assert payload["productId"] == "PRD2"
-    assert payload["batchId"] == "B-PROD2"
-    assert payload["qrLabel"].startswith("data:image/png;base64,")
+    assert payload["status"] == "created"
     created_product = db_session.get(Product, "PRD2")
     assert created_product is not None
     assert created_product.unit == "180g/杯"
@@ -411,19 +406,10 @@ def test_product_edit_validates_master_data_and_batch_inputs(client, db_session)
         "retail_price": "13.00",
         "product_status": str(ProductStatus.ACTIVE.value),
         "category": "Fresh Dairy",
-        "batch_id": "B-S00001",
-        "manufacture_date": today.isoformat(),
-        "expiry_date": (today + timedelta(days=45)).isoformat(),
-        "purchase_price": "8.50",
-        "warehouse_stock": "4.000",
-        "shelf_stock": "2.000",
-        "shelf_area": "A",
-        "shelf_number": "09",
-        "shelf_level": "01",
     }
     updated = client.patch("/products/S00001", json=valid_payload)
     assert updated.status_code == 200
-    assert updated.get_json()["batchId"] == "B-S00001"
+    assert updated.get_json()["status"] == "updated"
 
     db_session.expire_all()
     refreshed_product = db_session.get(Product, "S00001")
@@ -431,29 +417,16 @@ def test_product_edit_validates_master_data_and_batch_inputs(client, db_session)
     assert refreshed_product is not None
     assert refreshed_product.product_name == "Updated Milk"
     assert refreshed_product.category == "Fresh Dairy"
+    # Batch must not be changed by product update
     assert refreshed_batch is not None
-    assert refreshed_batch.warehouse_stock == Decimal("4.000")
-    assert refreshed_batch.shelf_stock == Decimal("2.000")
-    assert refreshed_batch.shelf_location == "A-09-01"
+    assert refreshed_batch.warehouse_stock == Decimal("2.000")
+    assert refreshed_batch.shelf_stock == Decimal("1.000")
 
     invalid_cases = [
         ({**valid_payload, "supplier_id": "NOPE", "product_name": "Should Not Save"}, 404),
         ({**valid_payload, "supplier_id": "SUP-X", "product_name": "Should Not Save"}, 409),
         ({**valid_payload, "retail_price": "-1.00", "product_name": "Should Not Save"}, 400),
         ({**valid_payload, "unit": "30个每箱", "product_name": "Should Not Save"}, 400),
-        ({**valid_payload, "warehouse_stock": "1.500", "product_name": "Should Not Save"}, 400),
-        ({**valid_payload, "shelf_number": "99", "product_name": "Should Not Save"}, 400),
-        (
-            {
-                **valid_payload,
-                "manufacture_date": (today + timedelta(days=10)).isoformat(),
-                "expiry_date": today.isoformat(),
-                "product_name": "Should Not Save",
-            },
-            400,
-        ),
-        ({**valid_payload, "warehouse_stock": "-1.000", "product_name": "Should Not Save"}, 400),
-        ({**valid_payload, "batch_id": "B-OTHER", "product_name": "Should Not Save"}, 409),
     ]
     for payload, expected_status in invalid_cases:
         response = client.patch("/products/S00001", json=payload)
@@ -827,3 +800,147 @@ def test_inbound_revert_rejects_repeated_reversal(client, db_session) -> None:
     batch = db_session.get(ProductBatch, "B010")
     assert batch is not None
     assert batch.warehouse_stock == Decimal("0.000")
+
+
+# ---------------------------------------------------------------------------
+# Phase 13 T101: Product update must not serve as a stock change entry point
+# ---------------------------------------------------------------------------
+
+def test_product_update_rejects_batch_stock_changes(client, db_session) -> None:
+    """PATCH /products/{productId} must not change batch stock or create batches.
+
+    After Phase 13 split, product update is exclusively for product master data.
+    Submitting warehouse_stock, shelf_stock, or other batch fields via the
+    product update endpoint must not alter batch records. Stock changes must
+    go through /inventory/inbound, /shelf/putaway, etc.
+    """
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    supplier = Supplier(
+        supplier_id="SUP-INV-BND",
+        company_name="Inv Boundary Supplier",
+        contact_person="Li",
+        contact_phone="021-80000000",
+        business_status=BusinessStatus.ACTIVE.value,
+        address="Shanghai",
+    )
+    product = Product(
+        product_id="P-INV-BND-001",
+        supplier_id=supplier.supplier_id,
+        product_name="Inventory Boundary Milk",
+        unit="盒",
+        retail_price=Decimal("12.50"),
+        product_status=ProductStatus.ACTIVE.value,
+        category="Dairy",
+    )
+    today = date.today()
+    existing_batch = ProductBatch(
+        batch_id="B-INV-BND-001",
+        product_id=product.product_id,
+        manufacture_date=today - timedelta(days=3),
+        expiry_date=today + timedelta(days=27),
+        purchase_price=Decimal("8.00"),
+        warehouse_stock=Decimal("4.000"),
+        shelf_stock=Decimal("2.000"),
+    )
+    db_session.add_all([supplier, product, existing_batch])
+    db_session.commit()
+
+    _login(client, account="warehouse")
+
+    # Submit batch stock fields via product update
+    response = client.patch(
+        f"/products/{product.product_id}",
+        json={
+            "product_name": "Updated Inv Boundary Milk",
+            "batch_id": "B-INV-BND-001",
+            "warehouse_stock": "999.000",
+            "shelf_stock": "888.000",
+            "purchase_price": "999.00",
+        },
+    )
+
+    db_session.expire_all()
+
+    # Product master data may be updated
+    refreshed_product = db_session.get(Product, "P-INV-BND-001")
+    assert refreshed_product is not None
+    assert refreshed_product.product_name == "Updated Inv Boundary Milk"
+
+    # But batch stock must be unchanged
+    refreshed_batch = db_session.get(ProductBatch, "B-INV-BND-001")
+    assert refreshed_batch is not None
+    assert refreshed_batch.warehouse_stock == Decimal("4.000"), \
+        "Product update must not change warehouse_stock (stock changes go through inbound)"
+    assert refreshed_batch.shelf_stock == Decimal("2.000"), \
+        "Product update must not change shelf_stock (stock changes go through shelf ops)"
+    assert refreshed_batch.purchase_price == Decimal("8.00"), \
+        "Product update must not change purchase_price (batch fields belong to batch edit)"
+
+
+def test_product_create_without_batch_id_does_not_require_batch_payload(
+    client, db_session,
+) -> None:
+    """POST /products with no batch_id must succeed without batch side effects.
+
+    After Phase 13 split, product creation may optionally omit batch fields
+    entirely. Creating a product without a batch should succeed and only
+    create the product record.
+    """
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)  # creates SUP1
+
+    _login(client, account="warehouse")
+    response = client.post(
+        "/products",
+        json={
+            "product_id": "P-NO-BATCH",
+            "supplier_id": "SUP1",
+            "product_name": "No Batch Product",
+            "unit_spec_unit": "g",
+            "unit_spec_quantity": "500",
+            "unit_package_unit": "瓶",
+            "retail_price": "15.00",
+            "category": "Beverages",
+        },
+    )
+    assert response.status_code == 201
+    payload = response.get_json()
+    assert payload["productId"] == "P-NO-BATCH"
+
+    db_session.expire_all()
+    product = db_session.get(Product, "P-NO-BATCH")
+    assert product is not None
+    assert product.product_name == "No Batch Product"
+
+
+def test_inbound_rejects_batch_master_data_fields(client, db_session) -> None:
+    """POST /inventory/inbound must reject batch creation/modification fields."""
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-INB-BOUND")
+    _login(client, account="warehouse")
+
+    batch_master_fields = [
+        {"manufacture_date": "2026-01-01"},
+        {"expiry_date": "2026-12-31"},
+        {"purchase_price": "10.00"},
+        {"shelf_location": "A-01-01"},
+        {"warehouse_stock": "100"},
+        {"shelf_stock": "50"},
+        {"shelf_area": "A", "shelf_number": "01", "shelf_level": "01"},
+        # camelCase variants
+        {"manufactureDate": "2026-01-01"},
+        {"expiryDate": "2026-12-31"},
+        {"purchasePrice": "10.00"},
+        {"shelfLocation": "A-01-01"},
+        {"warehouseStock": "100"},
+        {"shelfStock": "50"},
+    ]
+
+    for extra_field in batch_master_fields:
+        payload = {"batch_id": "B-INB-BOUND", "quantity": "5", **extra_field}
+        response = client.post("/inventory/inbound", json=payload)
+        assert response.status_code == 400, (
+            f"Inbound must reject payload with {list(extra_field.keys())}"
+        )
+        assert "批次主数据" in response.get_json()["error"]
