@@ -1911,7 +1911,7 @@ T045 Role-sensitive help delivery
 
 **Purpose**: 将已有的 `BatchLabelService.build_data_uri()` 生成的二维码 Data URI 通过新 API 暴露给前端，并在编辑批次页提供可折叠懒加载的二维码查看与 PNG 下载能力。
 
-**Status**: 待执行。本阶段只登记任务，不直接修改业务代码。
+**Status**: 已完成。2026-05-12 874f674 实现全部 T173-T176。7/7 测试通过（4 契约 + 3 集成），0 回归。
 
 **Constraints**:
 - 不修改 `sql/` schema，不在 `ProductBatches` 表新增持久化字段。
@@ -1928,7 +1928,7 @@ T045 Role-sensitive help delivery
 
 **Independent Test**: 使用 Flask test client 以仓库员身份调用端点，确认返回 `batchId`、`productId` 和有效的 Base64 PNG Data URI。
 
-- [ ] T173 [US2] QR API 契约测试 in `tests/contract/test_products_contract.py`
+- [X] T173 [US2] QR API 契约测试 in `tests/contract/test_products_contract.py`
   模块: `US2 / QR API Contract`
   输入依赖: 无（新测试，端点在实现前不存在）
   涉及文件或模块: `tests/contract/test_products_contract.py`
@@ -1939,7 +1939,7 @@ T045 Role-sensitive help delivery
   4. 新增 `test_get_batch_qr_batch_not_belong_to_product_returns_409`：seed 两个商品各自一个有批次，用商品 A 的 productId + 商品 B 的 batchId 请求，断言 409。
   验收标准: 4 个新测试在实现前失败；实现后全部通过。
 
-- [ ] T174 [US2] 实现 `GET /products/{productId}/batches/{batchId}/qr` 路由 in `app/blueprints/products/routes.py`
+- [X] T174 [US2] 实现 `GET /products/{productId}/batches/{batchId}/qr` 路由 in `app/blueprints/products/routes.py`
   模块: `US2 / QR API Route`
   输入依赖: `T173`（测试先行）
   涉及文件或模块: `app/blueprints/products/routes.py`
@@ -1960,7 +1960,7 @@ T045 Role-sensitive help delivery
 
 **Independent Test**: 打开编辑批次页，点击"查看批次标签"，确认二维码图片出现、批次号文本正确、下载按钮可用；收起后再展开不重复请求。
 
-- [ ] T175 [US2] 批次编辑页新增可折叠二维码区域 in `app/templates/products/batch_form.html`
+- [X] T175 [US2] 批次编辑页新增可折叠二维码区域 in `app/templates/products/batch_form.html`
   模块: `US2 / QR Frontend`
   输入依赖: `T174`（API 就位后前端才可 fetch）
   涉及文件或模块: `app/templates/products/batch_form.html`
@@ -1978,7 +1978,7 @@ T045 Role-sensitive help delivery
   - 进入其他批次编辑页时重新获取新批次的二维码。
   - 新增批次页（`{% if not batch %}`）不出现二维码按钮。
 
-- [ ] T176 [US2] QR 展示集成测试 in `tests/integration/test_products_flow.py`
+- [X] T176 [US2] QR 展示集成测试 in `tests/integration/test_products_flow.py`
   模块: `US2 / QR Integration`
   输入依赖: `T174`, `T175`
   涉及文件或模块: `tests/integration/test_products_flow.py`
