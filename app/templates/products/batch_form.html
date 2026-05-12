@@ -153,6 +153,77 @@
                 </div>
               </div>
             </div>
+
+            <div class="col-12">
+              <div class="border rounded p-3 bg-white" id="qr-section">
+                <button class="btn btn-sm btn-outline-secondary" type="button" id="qr-toggle" data-expanded="false">
+                  查看批次标签 &#x25B8;
+                </button>
+                <div class="mt-3" id="qr-content" hidden>
+                  <div id="qr-loading" class="text-muted small">加载中...</div>
+                  <img id="qr-image" class="img-thumbnail" alt="批次标签二维码" style="width:150px;height:150px;display:none">
+                  <div id="qr-error" class="text-danger small" style="display:none">二维码加载失败</div>
+                  <div id="qr-info" style="display:none">
+                    <div class="text-muted small mt-2">批次号：{{ batch.batchId }}</div>
+                    <a id="qr-download" class="btn btn-sm btn-outline-primary mt-2" href="#" download="{{ batch.batchId }}.png">下载 PNG</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <script>
+            (function() {
+              var toggleBtn = document.getElementById('qr-toggle');
+              var content   = document.getElementById('qr-content');
+              var loading   = document.getElementById('qr-loading');
+              var image     = document.getElementById('qr-image');
+              var errorMsg  = document.getElementById('qr-error');
+              var info      = document.getElementById('qr-info');
+              var download  = document.getElementById('qr-download');
+              var qrDataUri = null;
+
+              var qrUrl = "{{ url_for('products.get_batch_qr', product_id=batch.productId, batch_id=batch.batchId) }}";
+
+              toggleBtn.addEventListener('click', function() {
+                var expanded = toggleBtn.getAttribute('data-expanded') === 'true';
+
+                if (expanded) {
+                  toggleBtn.innerHTML = '查看批次标签 &#x25B8;';
+                  toggleBtn.setAttribute('data-expanded', 'false');
+                  content.hidden = true;
+                  return;
+                }
+
+                toggleBtn.innerHTML = '收起批次标签 &#x25BE;';
+                toggleBtn.setAttribute('data-expanded', 'true');
+                content.hidden = false;
+
+                if (qrDataUri) {
+                  return;
+                }
+
+                fetch(qrUrl, { headers: { 'Accept': 'application/json' } })
+                  .then(function(resp) {
+                    if (!resp.ok) {
+                      throw new Error('HTTP ' + resp.status);
+                    }
+                    return resp.json();
+                  })
+                  .then(function(data) {
+                    qrDataUri = data.qrLabel;
+                    image.src = qrDataUri;
+                    download.href = qrDataUri;
+                    loading.style.display = 'none';
+                    image.style.display = '';
+                    info.style.display = '';
+                  })
+                  .catch(function() {
+                    loading.style.display = 'none';
+                    errorMsg.style.display = '';
+                  });
+              });
+            })();
+            </script>
           </div>
 
           <div class="d-flex justify-content-between mt-4">

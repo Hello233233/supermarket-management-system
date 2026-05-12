@@ -535,3 +535,59 @@ def test_batch_edit_cannot_modify_stock_directly(client, db_session) -> None:
 
     # Valid master-data fields (e.g. manufacture_date) SHOULD still update
     assert batch_after.manufacture_date != original_mfg
+
+
+# ---------------------------------------------------------------------------
+# Phase 19: Batch QR label display
+# ---------------------------------------------------------------------------
+
+def test_batch_qr_api_returns_valid_data_uri(client, db_session) -> None:
+    import base64
+
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=2)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-QR-FLOW-1", product_id="PRD1")
+
+    _login(client)
+
+    resp = client.get("/products/PRD1/batches/B-QR-FLOW-1/qr")
+    assert resp.status_code == 200
+    payload = resp.get_json()
+    assert payload["batchId"] == "B-QR-FLOW-1"
+    assert payload["productId"] == "PRD1"
+    assert payload["qrLabel"].startswith("data:image/png;base64,")
+
+    # Verify it is a valid PNG by checking the magic bytes
+    b64_part = payload["qrLabel"][len("data:image/png;base64,"):]
+    png_bytes = base64.b64decode(b64_part)
+    assert png_bytes[:8] == b'\x89PNG\r\n\x1a\n'
+
+
+def test_batch_edit_page_shows_qr_collapsible_section(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=2)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-QR-FLOW-2", product_id="PRD1")
+
+    _login(client)
+
+    resp = client.get("/products/PRD1/batches/B-QR-FLOW-2/edit")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert "查看批次标签" in html
+    assert 'id="qr-toggle"' in html
+    assert 'id="qr-image"' in html
+    assert 'id="qr-download"' in html
+    # QR image should initially be hidden
+    assert 'display:none' in html
+
+
+def test_batch_new_page_has_no_qr_section(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=2)
+    seed_product_graph(db_session)
+
+    _login(client)
+
+    resp = client.get("/products/PRD1/batches/new")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert "查看批次标签" not in html

@@ -850,3 +850,172 @@ class TestProductUpdateDoesNotCreateOrModifyBatches:
             "Product update must not change manufacture_date"
         assert refreshed_batch.expiry_date == today + timedelta(days=25), \
             "Product update must not change expiry_date"
+
+
+# ---------------------------------------------------------------------------
+# Phase 19: Batch QR label API
+# ---------------------------------------------------------------------------
+
+class TestBatchQrApi:
+    """GET /products/{productId}/batches/{batchId}/qr returns a base64 PNG Data URI."""
+
+    def test_get_batch_qr_returns_data_uri(self, app, client, db_session):
+        seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+        supplier = Supplier(
+            supplier_id="SUP-QR",
+            company_name="QR Supplier",
+            contact_person="Li",
+            contact_phone="021-70000000",
+            business_status=BusinessStatus.ACTIVE.value,
+            address="Shanghai",
+        )
+        product = Product(
+            product_id="P-QR-001",
+            supplier_id=supplier.supplier_id,
+            product_name="QR Milk",
+            unit="盒",
+            retail_price=Decimal("6.00"),
+            product_status=ProductStatus.ACTIVE.value,
+            category="Dairy",
+        )
+        batch = ProductBatch(
+            batch_id="B-QR-001",
+            product_id=product.product_id,
+            manufacture_date=date.today() - timedelta(days=7),
+            expiry_date=date.today() + timedelta(days=30),
+            purchase_price=Decimal("5.00"),
+            warehouse_stock=Decimal("0"),
+            shelf_stock=Decimal("0"),
+        )
+        db_session.add_all([supplier, product, batch])
+        db_session.commit()
+
+        _login(client, account="warehouse")
+        response = client.get(f"/products/{product.product_id}/batches/{batch.batch_id}/qr")
+        assert response.status_code == 200
+        payload = response.get_json()
+        assert payload["batchId"] == "B-QR-001"
+        assert payload["productId"] == "P-QR-001"
+        assert payload["qrLabel"].startswith("data:image/png;base64,")
+        assert len(payload["qrLabel"]) > len("data:image/png;base64,")
+
+    def test_get_batch_qr_requires_admin_or_warehouse(self, app, client, db_session):
+        seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+        seed_staff(db_session, staff_id="C001", account="cashier", role=StaffRole.CASHIER.value)
+        supplier = Supplier(
+            supplier_id="SUP-QR2",
+            company_name="QR2 Supplier",
+            contact_person="Li",
+            contact_phone="021-70000001",
+            business_status=BusinessStatus.ACTIVE.value,
+            address="Shanghai",
+        )
+        product = Product(
+            product_id="P-QR-002",
+            supplier_id=supplier.supplier_id,
+            product_name="QR Juice",
+            unit="瓶",
+            retail_price=Decimal("8.00"),
+            product_status=ProductStatus.ACTIVE.value,
+            category="Drinks",
+        )
+        batch = ProductBatch(
+            batch_id="B-QR-002",
+            product_id=product.product_id,
+            manufacture_date=date.today() - timedelta(days=7),
+            expiry_date=date.today() + timedelta(days=30),
+            purchase_price=Decimal("6.00"),
+            warehouse_stock=Decimal("0"),
+            shelf_stock=Decimal("0"),
+        )
+        db_session.add_all([supplier, product, batch])
+        db_session.commit()
+
+        # Unauthorized — not logged in
+        unauth = client.get(f"/products/{product.product_id}/batches/{batch.batch_id}/qr")
+        assert unauth.status_code == 302
+
+        # Forbidden — cashier role
+        _login(client, account="cashier")
+        forbidden = client.get(f"/products/{product.product_id}/batches/{batch.batch_id}/qr")
+        assert forbidden.status_code == 403
+
+    def test_get_batch_qr_batch_not_found_returns_404(self, app, client, db_session):
+        seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+        supplier = Supplier(
+            supplier_id="SUP-QR3",
+            company_name="QR3 Supplier",
+            contact_person="Li",
+            contact_phone="021-70000002",
+            business_status=BusinessStatus.ACTIVE.value,
+            address="Shanghai",
+        )
+        product = Product(
+            product_id="P-QR-003",
+            supplier_id=supplier.supplier_id,
+            product_name="QR Bread",
+            unit="袋",
+            retail_price=Decimal("5.00"),
+            product_status=ProductStatus.ACTIVE.value,
+            category="Bakery",
+        )
+        db_session.add_all([supplier, product])
+        db_session.commit()
+
+        _login(client, account="warehouse")
+        response = client.get(f"/products/{product.product_id}/batches/B-NOT-EXIST/qr")
+        assert response.status_code == 404
+
+    def test_get_batch_qr_batch_not_belong_to_product_returns_409(self, app, client, db_session):
+        seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+        supplier = Supplier(
+            supplier_id="SUP-QR4",
+            company_name="QR4 Supplier",
+            contact_person="Li",
+            contact_phone="021-70000003",
+            business_status=BusinessStatus.ACTIVE.value,
+            address="Shanghai",
+        )
+        product_a = Product(
+            product_id="P-QR-A",
+            supplier_id=supplier.supplier_id,
+            product_name="Product A",
+            unit="个",
+            retail_price=Decimal("10.00"),
+            product_status=ProductStatus.ACTIVE.value,
+            category="General",
+        )
+        product_b = Product(
+            product_id="P-QR-B",
+            supplier_id=supplier.supplier_id,
+            product_name="Product B",
+            unit="个",
+            retail_price=Decimal("20.00"),
+            product_status=ProductStatus.ACTIVE.value,
+            category="General",
+        )
+        batch_a = ProductBatch(
+            batch_id="B-QR-A",
+            product_id=product_a.product_id,
+            manufacture_date=date.today() - timedelta(days=7),
+            expiry_date=date.today() + timedelta(days=30),
+            purchase_price=Decimal("8.00"),
+            warehouse_stock=Decimal("0"),
+            shelf_stock=Decimal("0"),
+        )
+        batch_b = ProductBatch(
+            batch_id="B-QR-B",
+            product_id=product_b.product_id,
+            manufacture_date=date.today() - timedelta(days=7),
+            expiry_date=date.today() + timedelta(days=30),
+            purchase_price=Decimal("15.00"),
+            warehouse_stock=Decimal("0"),
+            shelf_stock=Decimal("0"),
+        )
+        db_session.add_all([supplier, product_a, product_b, batch_a, batch_b])
+        db_session.commit()
+
+        _login(client, account="warehouse")
+        # Request B-QR-B under P-QR-A (batch belongs to product_b, not product_a)
+        response = client.get(f"/products/{product_a.product_id}/batches/{batch_b.batch_id}/qr")
+        assert response.status_code == 409

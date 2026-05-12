@@ -252,3 +252,17 @@ def update_batch(product_id: str, batch_id: str):
         })
     flash(f"已更新批次 {batch_id}。", "success")
     return redirect(url_for("products.list_products"))
+
+
+@products_bp.get("/<product_id>/batches/<batch_id>/qr")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def get_batch_qr(product_id: str, batch_id: str):
+    session = get_session()
+    ProductService(session).get_product(product_id)
+    ProductBatchService(session).get_batch_context(product_id, batch_id)
+    qr_label = ProductBatchService(session).build_qr_label(batch_id)
+    return jsonify({
+        "batchId": batch_id,
+        "productId": product_id,
+        "qrLabel": qr_label,
+    })
