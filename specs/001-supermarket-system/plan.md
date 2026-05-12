@@ -126,3 +126,29 @@ tests/
 - 预览接口仍是受保护接口，必须沿用管理员、收银员服务端 RBAC。
 - 购物车草稿继续只保存 `batchId` 和 `quantity`，不得保存会员绑定状态或预览结果。
 - 结账接口仍是唯一会落库订单、库存、积分和 `SystemLogs` 的路径；预览成功不代表最终结账一定成功，最终提交仍必须重新校验库存和促销。
+
+## Phase 19 Plan Addendum: 批次二维码标签展示
+
+本段补充 Phase 19 的批次二维码标签前端展示与 API 获取计划，不替换前述计划。Phase 19 的目标是将已有的 `BatchLabelService.build_data_uri()` 生成的二维码 Data URI 通过新 API 端点暴露给前端，并在编辑批次页提供可折叠懒加载的二维码查看与下载能力。
+
+**Scope**:
+- 新增 `GET /products/{productId}/batches/{batchId}/qr` 端点，复用已有 `ProductBatchService.build_qr_label()` 返回 `{"batchId", "productId", "qrLabel"}`。
+- 编辑批次页（`batch_form.html` 编辑模式）在当前库存只读卡片下方新增可折叠的二维码查看区域。
+- 默认折叠，点击按钮后 fetch API 懒加载二维码图片，首次加载后 JS 变量缓存，收起后再展开不重复请求。
+- 二维码区域包含批次号文字标注和 `<a download>` PNG 下载按钮。
+
+**Constraints**:
+- 不修改 `sql/` schema，不在 `ProductBatches` 表新增持久化二维码字段。
+- 不修改 `BatchLabelService` 或 `ProductBatchService.build_qr_label()`（已有实现直接复用）。
+- 二维码实时生成，不写入 `SystemLogs`（纯读取操作）。
+- RBAC 与编辑批次页一致：ADMIN、WAREHOUSE。
+- 不修改现有 POST/PATCH 批次端点返回的 `qrLabel` 字段。
+
+**File Layout**:
+```text
+app/blueprints/products/routes.py      # +12 行：GET /.../qr 路由
+app/templates/products/batch_form.html  # +40 行：折叠区 HTML + 内联 JS
+
+tests/contract/test_products_contract.py  # +25 行：契约测试
+tests/integration/test_products_flow.py   # +30 行：集成测试
+```

@@ -1904,3 +1904,103 @@ T045 Role-sensitive help delivery
 - 与宪法 Principle IV 不冲突：预览不修改订单、库存或积分；最终结账仍保持事务一致性。
 - 与宪法 Principle V 不冲突：预览不是关键状态变更，不写 `SystemLogs`；结账仍必须写 `checkout.complete`。
 - 与 HTTP contract 的关键写接口规则不冲突：`/api/pos/preview` 使用 POST 承载复杂请求体，但语义是受保护的只读计算接口。
+
+---
+
+## Phase 19: 批次二维码标签展示
+
+**Purpose**: 将已有的 `BatchLabelService.build_data_uri()` 生成的二维码 Data URI 通过新 API 暴露给前端，并在编辑批次页提供可折叠懒加载的二维码查看与 PNG 下载能力。
+
+**Status**: 待执行。本阶段只登记任务，不直接修改业务代码。
+
+**Constraints**:
+- 不修改 `sql/` schema，不在 `ProductBatches` 表新增持久化字段。
+- 不修改 `BatchLabelService` 或 `ProductBatchService.build_qr_label()`（已有实现直接复用）。
+- 二维码实时生成，不写入 `SystemLogs`（纯读取操作）。
+- RBAC 与编辑批次页一致：ADMIN、WAREHOUSE。
+- 不修改现有 POST/PATCH 批次端点返回的 `qrLabel` 字段。
+
+---
+
+### Phase 19-1: QR API 端点 (Priority: P1)
+
+**Goal**: 新增 `GET /products/{productId}/batches/{batchId}/qr`，复用已有 `ProductBatchService.build_qr_label()`。
+
+**Independent Test**: 使用 Flask test client 以仓库员身份调用端点，确认返回 `batchId`、`productId` 和有效的 Base64 PNG Data URI。
+
+- [ ] T173 [US2] QR API 契约测试 in `tests/contract/test_products_contract.py`
+  模块: `US2 / QR API Contract`
+  输入依赖: 无（新测试，端点在实现前不存在）
+  涉及文件或模块: `tests/contract/test_products_contract.py`
+  目标:
+  1. 新增 `test_get_batch_qr_returns_data_uri`：seed 商品和批次，以仓库员登录，GET `/products/{productId}/batches/{batchId}/qr`，断言 200、`batchId` 正确、`productId` 正确、`qrLabel` 以 `data:image/png;base64,` 开头。
+  2. 新增 `test_get_batch_qr_requires_admin_or_warehouse`：收银员和未登录用户调用 QR 端点，断言 403/302。
+  3. 新增 `test_get_batch_qr_batch_not_found_returns_404`：请求不存在的批次，断言 404。
+  4. 新增 `test_get_batch_qr_batch_not_belong_to_product_returns_409`：seed 两个商品各自一个有批次，用商品 A 的 productId + 商品 B 的 batchId 请求，断言 409。
+  验收标准: 4 个新测试在实现前失败；实现后全部通过。
+
+- [ ] T174 [US2] 实现 `GET /products/{productId}/batches/{batchId}/qr` 路由 in `app/blueprints/products/routes.py`
+  模块: `US2 / QR API Route`
+  输入依赖: `T173`（测试先行）
+  涉及文件或模块: `app/blueprints/products/routes.py`
+  目标:
+  1. 新增 `@products_bp.get("/<product_id>/batches/<batch_id>/qr")` 路由。
+  2. RBAC: `@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)`。
+  3. 校验商品存在性：`ProductService(session).get_product(product_id)`。
+  4. 校验批次归属：通过 `ProductBatchService(session).get_batch_context(product_id, batch_id)` 隐式校验（不存在→NotFoundError，不匹配→ConflictError）。
+  5. 调用 `ProductBatchService(session).build_qr_label(batch_id)` 获取 data URI。
+  6. 返回 `jsonify({"batchId": batch_id, "productId": product_id, "qrLabel": qr_label})`。
+  验收标准: T173 全部通过，状态码和响应体字段正确。
+
+---
+
+### Phase 19-2: 前端折叠二维码展示 (Priority: P1)
+
+**Goal**: 编辑批次页库存卡片下方新增可折叠二维码区域，点击按钮懒加载，首次缓存，支持下载。
+
+**Independent Test**: 打开编辑批次页，点击"查看批次标签"，确认二维码图片出现、批次号文本正确、下载按钮可用；收起后再展开不重复请求。
+
+- [ ] T175 [US2] 批次编辑页新增可折叠二维码区域 in `app/templates/products/batch_form.html`
+  模块: `US2 / QR Frontend`
+  输入依赖: `T174`（API 就位后前端才可 fetch）
+  涉及文件或模块: `app/templates/products/batch_form.html`
+  目标:
+  1. 在编辑模式（`{% if batch %}` 块内）的库存只读卡片下方，新增可折叠二维码区域。
+  2. 折叠按钮：默认文案"查看批次标签 ▸"，点击切换为"收起批次标签 ▾"，同时展开/收起二维码容器。
+  3. 容器内含：`<img>` 占位（初始无 `src`），批次号文字（`{{ batch.batchId }}`），`<a download="{{ batch.batchId }}.png">` 下载按钮（初始 `href="#"`）。
+  4. JS 内联：点击展开时，若 `qrDataUri` 变量为空则 fetch `/products/{{ batch.productId }}/batches/{{ batch.batchId }}/qr`，获取 `qrLabel` 后赋给 `<img>.src` 和 `<a>.href`；已缓存则直接使用。
+  5. 使用 `requestAnimationFrame` 或简单 DOM 操作触发过渡——不做动画要求，但需保证 img src 赋值后浏览器正常渲染。
+  6. 响应异常（网络错误或非 200）时在容器内显示"二维码加载失败"红色提示，不破坏页面其他功能。
+  验收标准:
+  - 初始状态二维码区域不可见。
+  - 点击按钮后二维码 150×150px 左右展示，批次号文本在图片下方，下载按钮点击触发 PNG 保存。
+  - 收起再展开不复请求（浏览器 Network 面板确认）。
+  - 进入其他批次编辑页时重新获取新批次的二维码。
+  - 新增批次页（`{% if not batch %}`）不出现二维码按钮。
+
+- [ ] T176 [US2] QR 展示集成测试 in `tests/integration/test_products_flow.py`
+  模块: `US2 / QR Integration`
+  输入依赖: `T174`, `T175`
+  涉及文件或模块: `tests/integration/test_products_flow.py`
+  目标:
+  1. 新增 `test_batch_edit_page_shows_qr_collapsible_section`：seed 商品和批次，以仓库员 GET 编辑批次页，断言页面包含"查看批次标签"按钮文本、初始无可见二维码图片。
+  2. 新增 `test_batch_qr_api_returns_valid_data_uri`：以仓库员调用 QR API，断言响应 200、data URI 可解码出有效 PNG 字节（PNG 魔术字节 `\x89PNG`）。
+  3. 新增 `test_batch_new_page_has_no_qr_section`：GET 新增批次页，断言页面不包含"查看批次标签"文本。
+  验收标准: 3 个集成测试通过。
+
+---
+
+### Phase 19 Dependencies & Execution Notes
+
+**Phase 内依赖**:
+- T173 先写契约测试（失败优先）。
+- T174 实现 API 路由，依赖 T173。
+- T175 实现前端折叠区域，依赖 T174。
+- T176 集成测试，依赖 T174 + T175。
+
+**建议执行顺序**: T173 → T174 → T175 → T176
+
+**与现有约束的冲突处理**:
+- 与 FR-016 不冲突：不修改批次主数据的库存字段，仅在编辑页展示二维码。
+- 与 FR-QR-005 不冲突：QR API 不写 `SystemLogs`。
+- 与宪法 Principle V 不冲突：查看标签不属于关键状态变更操作。
