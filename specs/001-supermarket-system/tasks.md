@@ -1780,3 +1780,127 @@ T045 Role-sensitive help delivery
 - `ACC-PROMO-BRONZE-97-OFF`：DiscountValue=0.03 表示优惠 3%。T156 的转换规则对齐此语义——用户输入 3 → 入库 0.03 → 引擎 `100 * 0.03 = 3` 元减免。
 - `ACC-PROMO-ORDER-10`：DiscountValue=10.00, ThresholdAmount=100.00。T154 校验对齐此语义。
 - 种子数据不做迁移，本 Phase 不修改 `sql/`。
+
+---
+
+## Phase 18: POS 购物车促销预览修复
+
+**Purpose**: 真实浏览器验证发现，收银台购物车页在绑定会员并加入可触发促销的商品后，仍只显示原价“预计金额”，提交前没有优惠金额、应付金额或命中促销明细；但提交结账后后端小票能正确命中会员折扣和整单满减。本 Phase 补齐提交前只读促销预览，并明确空购物车会员绑定边界。
+
+**Status**: 待执行。本阶段只登记任务，不直接修改业务代码。
+
+**Constraints**:
+- 不修改 `sql/` schema，不新增购物车持久化表。
+- 预览接口必须复用后端促销规则，不在 `app/static/js/pos.js` 重写促销算法。
+- 预览接口必须无副作用：不得创建 `Orders`、`OrderDetails`、`PromotionRelations`，不得扣减 `ProductBatches.ShelfStock`，不得增加 `Members.Points`，不得写入结账类 `SystemLogs`。
+- 预览接口必须通过服务端 RBAC，仅管理员和收银员可调用。
+- `sessionStorage` 草稿仍只保存购物车行，不得保存会员绑定状态或预览结果。
+
+### Phase 18-1: 后端只读预览能力 (Priority: P1)
+
+**Goal**: 提供与结账一致但不落库的购物车金额与促销预览，避免前端计算规则漂移。
+
+**Independent Test**: 使用 Flask test client 登录收银员或管理员，构造会员、批次和促销后调用 `/api/pos/preview`，确认返回的总额、优惠、应付和命中促销与 `/api/pos/checkout` 一致，同时数据库订单数、库存和会员积分不变化。
+
+- [ ] T166 [US1] Add POS preview endpoint contract tests in `tests/contract/test_pos_contract.py`
+  模块: `US1 / POS Preview Contract`
+  输入依赖: `T025`, `T028`, `T031`, `FR-008A`
+  涉及文件或模块: `tests/contract/test_pos_contract.py`
+  目标:
+  1. 新增 `test_pos_preview_applies_promotions_without_side_effects`：seed 收银员、商品、可售批次、gold 会员、商品级折扣和整单满减；POST `/api/pos/preview`，payload 使用 `member_id` 和两条同批次或聚合后数量，断言 `totals.totalAmount`、`totals.discountAmount`、`totals.actualAmount`、`appliedPromotions` 与现有结账规则一致。
+  2. 在同一测试中断言调用预览后 `Order` 数量不增加、目标 `ProductBatch.shelf_stock` 不变、目标 `Member.points` 不变、`PromotionRelation` 不新增、无 `checkout.complete` 日志新增。
+  3. 新增非法数量和超库存预览断言：`quantity="1.500"` 返回 400，超过 `ShelfStock` 返回 409，错误消息与结账校验口径一致。
+  4. 新增未授权/角色断言：未登录访问 `/api/pos/preview` 被重定向或拒绝；仓储员访问返回 403。
+  验收标准: 新测试在实现前失败，失败原因是 `/api/pos/preview` 不存在或未返回预期字段；实现后通过。
+
+- [ ] T167 [US1] Extract side-effect-free checkout preview flow in `app/services/checkout_service.py`
+  模块: `US1 / Checkout Preview Service`
+  输入依赖: `T166`
+  涉及文件或模块: `app/services/checkout_service.py`
+  目标:
+  1. 在 `CheckoutService` 中新增 `preview(payload)` 或等价私有共享方法，复用 `_aggregate_items()`、会员解析、批次读取、可售校验、库存上限校验、`CartLine` 构造和 `PromotionEngine.evaluate()`。
+  2. 将 `checkout()` 与 `preview()` 的共同读取/校验/促销计算逻辑抽为一个内部方法，确保结账和预览不会出现规则漂移。
+  3. `preview()` 返回结构至少包含 `memberId`、`totals`、`items`、`appliedPromotions`，字段命名和金额格式与 `checkout()` 保持一致，但不包含 `orderId`、`pointsEarned`。
+  4. `preview()` 不得实例化 `StockService`、`PointsService`，不得调用 `uow.orders.add()`、`uow.promotions.add_relation()`、`uow.audit_logs.record()`，不得提交任何业务写入。
+  验收标准: T166 中无副作用断言通过；现有 `tests/integration/test_checkout_flow.py` 仍证明最终结账会重新落库订单、库存、积分和促销关系。
+
+- [ ] T168 [US1] Add protected POS preview route in `app/blueprints/pos/routes.py`
+  模块: `US1 / POS Preview Route`
+  输入依赖: `T167`
+  涉及文件或模块: `app/blueprints/pos/routes.py`
+  目标:
+  1. 新增 `@pos_bp.post("/api/pos/preview")` route，RBAC 与 `/api/pos/checkout` 一致：`StaffRole.ADMIN`, `StaffRole.CASHIER`。
+  2. 使用 `request.get_json(silent=True) or {}` 读取 payload，调用 `CheckoutService(get_session()).preview(payload)` 并 `jsonify` 返回。
+  3. 保持异常处理走现有 `ValidationError` / `NotFoundError` / `ConflictError` 全局错误格式，不在 route 内吞掉业务错误。
+  验收标准: `/api/pos/preview` 的成功、400、403、409 响应均满足 T166 契约测试。
+
+### Phase 18-2: POS 页面预览展示与空状态 (Priority: P1)
+
+**Goal**: 在收银台提交前展示后端预览结果，并在空购物车绑定会员时保持清晰但不触发折扣。
+
+**Independent Test**: 打开 `/pos`，绑定会员、加入可触发促销的商品后，页面展示原始金额、优惠金额、应付金额和命中促销；空购物车时绑定会员显示会员 chip，但预览区提示添加商品后计算优惠。
+
+- [ ] T169 [US1] Add POS preview display placeholders in `app/templates/pos/index.html` and `app/static/css/pos.css`
+  模块: `US1 / POS Preview UI`
+  输入依赖: `T168`
+  涉及文件或模块: `app/templates/pos/index.html`, `app/static/css/pos.css`
+  目标:
+  1. 在购物车金额区新增预览字段：原始金额、优惠金额、应付金额，分别使用稳定 `data-preview-total`、`data-preview-discount`、`data-preview-actual` 属性。
+  2. 新增命中促销列表容器 `data-preview-promotions` 和空状态文案容器 `data-preview-status`。
+  3. 保留现有 `data-cart-total-large` 原价汇总，不把原价字段静默改成应付金额；应付金额单独展示，避免收银员误读。
+  4. CSS 只做紧凑业务面板样式，不引入新框架，不使用营销式大卡片。
+  验收标准: `/pos` HTML 中存在上述 data 属性；空页面默认展示“添加商品后计算优惠”。
+
+- [ ] T170 [US1] Wire POS preview refresh in `app/static/js/pos.js`
+  模块: `US1 / POS Preview Frontend`
+  输入依赖: `T168`, `T169`
+  涉及文件或模块: `app/static/js/pos.js`
+  目标:
+  1. 在 `pos-config` 中读取 `previewUrl`，并新增 `refreshPreview()`：当 `state.cart` 为空时不发请求，清空优惠金额和促销列表，显示“添加商品后计算优惠”。
+  2. 当购物车非空时，POST `member_id` 和 `items` 到 `/api/pos/preview`，用响应更新原始金额、优惠金额、应付金额和命中促销列表。
+  3. 在 `addBatchToCart()`、移除行、数量增减、手动数量变更、`bindMember()`、草稿恢复完成后调用预览刷新。
+  4. 使用递增 request token 或等价方式忽略过期响应，避免连续扫码/快速改数量时旧预览覆盖新预览。
+  5. 保持 `saveDraftCart()` 只保存 `batchId` 和 `quantity`；不得把 `state.member` 或预览结果写入 `sessionStorage`。
+  验收标准: 购物车行、数量和会员变化后预览刷新；空购物车绑定会员只更新 member chip，不触发预览请求；提交结账成功后预览回到空状态。
+
+- [ ] T171 [US1] Add POS preview page contract coverage in `tests/contract/test_pos_contract.py`
+  模块: `US1 / POS Preview Page Contract`
+  输入依赖: `T169`, `T170`
+  涉及文件或模块: `tests/contract/test_pos_contract.py`
+  目标:
+  1. 扩展 POS 页面契约测试，断言 `pos-config` 包含 `previewUrl`。
+  2. 断言 `app/static/js/pos.js` 包含 `refreshPreview`、`data-preview-actual`、`data-preview-promotions`、`DRAFT_STORAGE_KEY` 的保存逻辑仍不包含 `member`。
+  3. 断言模板中存在预览字段 data 属性和空状态文案。
+  验收标准: 页面契约测试能防止后续回归为“只在结账后展示优惠”。
+
+### Phase 18-3: 回归与人工验收 (Priority: P1)
+
+- [ ] T172 [US1] Run POS preview regression and browser verification in `tests/contract/test_pos_contract.py`, `tests/integration/test_checkout_flow.py`, `tests/unit/test_promotion_engine.py`, `/pos`
+  模块: `验收`
+  输入依赖: `T166`-`T171`
+  涉及文件或模块: `tests/contract/test_pos_contract.py`, `tests/integration/test_checkout_flow.py`, `tests/unit/test_promotion_engine.py`, `/pos`
+  目标:
+  1. 运行 `pytest tests/contract/test_pos_contract.py tests/integration/test_checkout_flow.py tests/unit/test_promotion_engine.py -v`。
+  2. 使用真实浏览器登录 `acc_admin` 或 `acc_cashier`，绑定验收会员并加入可触发会员折扣/整单满减的商品，截图或记录页面显示的原始金额、优惠金额、应付金额和命中促销。
+  3. 人工确认空购物车绑定会员时：会员 chip 可显示；预览区提示添加商品后计算优惠；提交结账仍提示先添加商品。
+  4. 提交一笔真实结账后，确认小票金额和预览金额一致，数据库只在结账时产生订单、库存扣减、积分增加和促销关联。
+  验收标准:
+  - 聚焦测试全部通过。
+  - 浏览器验收能复现提交前促销预览。
+  - 若存在与本 Phase 无关的预存失败，记录失败测试名称及原因，不混入本 Phase 完成标准。
+
+### Phase 18 Dependencies & Conflict Notes
+
+**Phase 内依赖**:
+- T166 必须先写失败测试。
+- T167/T168 是后端最小实现链，T168 依赖 T167。
+- T169 可在 T168 后并行准备模板/CSS，T170 依赖 T168/T169。
+- T171 依赖 T169/T170 的前端契约落地。
+- T172 必须在 T166-T171 完成后执行。
+
+**与现有约束的冲突处理**:
+- 与 `FR-008`/`FR-014` 不冲突：预览只提前展示同一促销结果，最终结账仍在 `/api/pos/checkout` 内重新计算并落库。
+- 与 `FR-050` 不冲突：会员绑定和预览结果不得写入 `sessionStorage`，草稿仍只保存购物车行。
+- 与宪法 Principle IV 不冲突：预览不修改订单、库存或积分；最终结账仍保持事务一致性。
+- 与宪法 Principle V 不冲突：预览不是关键状态变更，不写 `SystemLogs`；结账仍必须写 `checkout.complete`。
+- 与 HTTP contract 的关键写接口规则不冲突：`/api/pos/preview` 使用 POST 承载复杂请求体，但语义是受保护的只读计算接口。

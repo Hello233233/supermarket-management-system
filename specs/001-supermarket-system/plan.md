@@ -109,3 +109,20 @@ tests/
 - 种子数据 `ACC-PROMO-BREAD-BOGO`（DV=NULL, TA=0.00, PID≠NULL）和 `ACC-PROMO-BRONZE-97-OFF`（DV=0.03 表示优惠 3%）作为验收参考，不做迁移。
 - 校验重构集中在 `promotion_admin_service.py` 的 `_validate` 和 `_apply_payload`，不扩展新 service 或 repository 方法。
 - 后续实现任务必须先写聚焦测试（单元+契约），再修改 service/template，且不得破坏已有种子数据的语义。
+
+## Phase 18 Plan Addendum: POS 购物车促销预览修复
+
+本段补充 Phase 18 的 POS 购物车促销预览缺陷收口计划，不替换前述计划。Phase 18 的目标是修复收银台提交前无法看到会员折扣、整单满减和应付金额的问题，同时明确空购物车下的会员绑定边界。
+
+**Scope**:
+- 新增只读预览能力：`POST /api/pos/preview` 接收与 `/api/pos/checkout` 一致的 `member_id` 和 `items` 结构，返回当前购物车的 `items`、`totals` 和 `appliedPromotions`。
+- 预览计算复用现有 `PromotionEngine`、会员查询、批次可售校验、正整数数量校验和库存上限校验，避免前端重新实现促销规则。
+- `/pos` 页面在购物车行变化、数量变化、移除商品、绑定会员后刷新预览，显示原始金额、优惠金额、应付金额和命中促销列表。
+- 空购物车时仍允许绑定会员并显示会员 chip，但预览区显示“添加商品后计算优惠”，提交结账仍被阻止。
+
+**Constraints**:
+- 不修改 `sql/` schema，不新增购物车或预览持久化表。
+- 预览接口必须是无副作用读模型：不得创建订单、订单明细、促销关联、库存扣减、积分变更或结账日志。
+- 预览接口仍是受保护接口，必须沿用管理员、收银员服务端 RBAC。
+- 购物车草稿继续只保存 `batchId` 和 `quantity`，不得保存会员绑定状态或预览结果。
+- 结账接口仍是唯一会落库订单、库存、积分和 `SystemLogs` 的路径；预览成功不代表最终结账一定成功，最终提交仍必须重新校验库存和促销。

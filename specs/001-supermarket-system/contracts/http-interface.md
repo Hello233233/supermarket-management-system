@@ -109,6 +109,7 @@ Promotion contract notes:
 | GET | `/api/pos/products` | 按商品编号查询可售批次候选 | 收银员、管理员 |
 | GET | `/api/pos/batches/{batchId}` | 按批次查询商品信息 | 收银员、管理员 |
 | GET | `/api/members/search` | 按手机号查询会员 | 收银员、管理员 |
+| POST | `/api/pos/preview` | 预览当前购物车优惠与应付金额 | 收银员、管理员 |
 | POST | `/api/pos/checkout` | 提交结账事务 | 收银员、管理员 |
 | GET | `/sales` | 销售流水页 | 收银员、财务、管理员 |
 | GET | `/sales/{orderId}` | 查看订单详情 | 收银员、财务、管理员 |
@@ -135,9 +136,11 @@ Promotion contract notes:
 ## Contract Notes
 
 - `/api/pos/checkout` 必须输出最终使用的 `BatchID` 列表、订单号、金额汇总与已应用促销结果。
+- `/api/pos/preview` 必须复用 `/api/pos/checkout` 的购物车行、会员解析、正整数数量、可售批次、库存上限和促销计算规则，并输出金额汇总与已应用促销结果；该接口为只读预览，不得创建 `Orders`/`OrderDetails`/`PromotionRelations`，不得扣减 `ProductBatches.ShelfStock`，不得增加 `Members.Points`，也不得写入结账类 `SystemLogs`。
 - `/api/pos/products` 与 `/api/pos/batches/{batchId}` 返回的可售批次用于整数数量购物车；当前版本不提供称重/散装小数数量销售能力。
 - `/api/pos/checkout` 的每条商品数量必须为正整数；服务端必须拒绝小数、零或负数数量，不能只依赖前端输入控件。
-- `/pos` 前端购物车草稿只能使用 `sessionStorage` 保存当前标签页的未结算购物车行；结账成功必须清空，且不得跨标签页、浏览器重启或保存会员绑定状态。
+- `/api/pos/preview` 仅用于非空购物车；空购物车状态由 `/pos` 前端显示“添加商品后计算优惠”并继续允许会员绑定显示，提交结账仍必须被阻止。
+- `/pos` 前端购物车草稿只能使用 `sessionStorage` 保存当前标签页的未结算购物车行；结账成功必须清空，且不得跨标签页、浏览器重启或保存会员绑定状态；促销预览不得把会员绑定状态写入草稿。
 - `/sales` 必须支持姓名关键词筛选，默认匹配收银员工姓名和会员姓名；分页和详情返回路径必须保留该筛选口径。
 - 作废审批接口必须只允许管理员访问，并严格校验订单当前状态。
 - 所有删除接口都必须先执行“是否存在历史业务记录”的服务端校验。
