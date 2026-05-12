@@ -31,6 +31,7 @@
 | POST | `/products/{productId}/batches` | 为已有商品新增批次主数据 | 管理员、仓储员 |
 | GET | `/products/{productId}/batches/{batchId}/edit` | 编辑批次主数据页 | 管理员、仓储员 |
 | PATCH | `/products/{productId}/batches/{batchId}` | 修改批次主数据 | 管理员、仓储员 |
+| GET | `/products/{productId}/batches/{batchId}/qr` | 获取批次二维码 Data URI | 管理员、仓储员 |
 | GET | `/suppliers` | 供应商列表页 | 管理员、仓储员、财务 |
 | POST | `/suppliers` | 新增供应商 | 管理员 |
 | PATCH | `/suppliers/{supplierId}` | 修改或停用供应商 | 管理员 |
@@ -49,6 +50,12 @@ Batch contract notes:
 - 批次新增和批次编辑必须使用商品下的独立批次入口；新增批次必须绑定已存在商品，`BatchID` 全局唯一，编辑批次时 `BatchID` 只读且不可修改。
 - 批次新增/编辑中的 `ShelfLocation` 不得由用户自由输入完整文本；页面应复用区域、货架、层位选择器，服务端可接受组件并规范化为 `A-03-02` 这类文本。
 - 新增批次默认 `WarehouseStock=0` 且 `ShelfStock=0`；真实到货数量必须通过 `/inventory/inbound` 登记。普通批次编辑中的库存字段只读或不提交，不能绕过 `stock.inbound`、上架、下架、报废或后续库存校正流水。
+
+QR contract notes:
+- `GET /products/{productId}/batches/{batchId}/qr` 返回 `batchId`、`productId` 和 `qrLabel`（Base64 PNG Data URI）。二维码内容为批次号本身，不包含 URL、价格或有效期。
+- 二维码由 `BatchLabelService.build_data_uri()` 实时生成，不依赖数据库存储字段，也不在 `ProductBatches` 表新增持久化列。
+- 端点不写入 `SystemLogs`（纯读取操作）。
+- 批次不属于指定商品时返回 409；批次或商品不存在时返回 404。
 
 ## Inventory Operations
 

@@ -803,13 +803,13 @@ def test_promotion_page_edit_entry_options_and_form_error_feedback(client, db_se
 
     invalid_update = client.post(
         "/promotions/PROMO-EDIT",
-        data={"_method": "PATCH", "discount_value": "1.50"},
+        data={"_method": "PATCH", "discount_value": "101"},
     )
     invalid_update_html = invalid_update.get_data(as_text=True)
     assert invalid_update.status_code == 400
-    assert "折扣值必须在 0 到 1 之间。" in invalid_update_html
+    assert "折扣百分比必须在1-100之间" in invalid_update_html
     assert 'data-promotion-form-error' in invalid_update_html
-    assert 'value="1.50"' in invalid_update_html
+    assert 'value="101"' in invalid_update_html
     assert "Editable Milk Discount" in invalid_update_html
 
     db_session.expire_all()
@@ -823,7 +823,7 @@ def test_promotion_page_edit_entry_options_and_form_error_feedback(client, db_se
             "strategy_id": "PROMO-BAD",
             "strategy_name": "Missing Product",
             "discount_type": "discount",
-            "discount_value": "0.10",
+            "discount_value": "10",
             "product_id": "PRD-NOPE",
             "member_level_req": "gold",
             "start_time": "2026/04/01",
@@ -885,7 +885,7 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
         json={
             "strategy_name": "Milk Discount",
             "discount_type": "discount",
-            "discount_value": "0.15",
+            "discount_value": "15",
             "product_id": "PRD1",
             "start_time": active_start,
             "end_time": active_end,
@@ -902,7 +902,7 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
         f"/promotions/{created_id}",
         json={
             "strategy_name": "Milk Discount Updated",
-            "discount_value": "0.20",
+            "discount_value": "20",
         },
     )
     update_payload = update_response.get_json()
@@ -1047,7 +1047,7 @@ def test_promotion_json_api_rejects_start_time_exceeding_one_year(client, db_ses
             "strategy_id": "PROMO-FAR-API",
             "strategy_name": "Far Future API",
             "discount_type": "discount",
-            "discount_value": "0.10",
+            "discount_value": "10",
             "start_time": far_future,
             "end_time": far_future,
             "status": 1,
@@ -1070,7 +1070,7 @@ def test_promotion_json_api_creates_with_permanent_flag(client, db_session) -> N
         json={
             "strategy_name": "Permanent API",
             "discount_type": "discount",
-            "discount_value": "0.10",
+            "discount_value": "10",
             "threshold_amount": "100.00",
             "start_time": tomorrow,
             "end_time": tomorrow,
@@ -1101,7 +1101,7 @@ def test_promotion_json_api_permanent_does_not_relax_start_time(client, db_sessi
             "strategy_id": "PROMO-PERM-FAR-API",
             "strategy_name": "Permanent Far API",
             "discount_type": "discount",
-            "discount_value": "0.10",
+            "discount_value": "10",
             "start_time": far_future,
             "end_time": far_future,
             "permanent": True,

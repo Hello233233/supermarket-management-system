@@ -482,3 +482,31 @@
 - **Export Scope**: 导出必须覆盖当前筛选条件下的全部预警结果，不得只导出页面当前分页。
 - **Page Ownership**: 未来按钮归属 `/alerts` 页面筛选区或筛选区右侧操作位；按钮只在管理员和仓储员视图中可见。
 - **Follow-up Work**: 后续实现应拆分为 route/service/template 实现、契约测试、集成测试和人工验收说明四项，不与本轮 T65-T68 的日志/库存报表验收混合。
+
+## Targeted Addendum: Batch QR Label Display
+
+本小节补充批次二维码标签的前端展示与获取能力，不替换既有用户故事、FR、业务流程或任务拆分。
+
+### QR Label API
+
+- **FR-QR-001**: 系统 MUST 提供 `GET /products/{productId}/batches/{batchId}/qr` 端点，返回批次二维码的 Base64 PNG Data URI；响应体包含 `batchId`、`productId` 和 `qrLabel` 字段。
+- **FR-QR-002**: QR 端点 MUST 仅允许 ADMIN 和 WAREHOUSE 角色访问，与批次编辑页权限一致。
+- **FR-QR-003**: QR 端点 MUST 校验商品存在性和批次归属关系；批次不存在时返回 404，批次不属于指定商品时返回 409。
+- **FR-QR-004**: QR 端点 MUST 复用已有 `BatchLabelService.build_data_uri()` 实时生成二维码，不将二维码持久化到数据库，也不在 `ProductBatches` 表新增字段。
+- **FR-QR-005**: QR 端点 MUST NOT 写入 `SystemLogs`（纯读取操作，不改变任何业务状态）。
+
+### QR Label Frontend Display
+
+- **FR-QR-006**: 编辑批次页（`batch_form.html` 编辑模式）MUST 在当前库存只读卡片下方提供可折叠的二维码查看区域。
+- **FR-QR-007**: 二维码 MUST 默认不展示（折叠状态）；用户点击展开按钮后通过 `GET /.../qr` 懒加载二维码图片。
+- **FR-QR-008**: 展开按钮文案 MUST 在折叠态显示"查看批次标签 ▸"，展开态显示"收起批次标签 ▾"。
+- **FR-QR-009**: 首次加载后，data URI MUST 在 JS 变量中缓存；用户收起后再次展开不得重复请求 API。
+- **FR-QR-010**: 二维码区域 MUST 包含批次号文字标注和 PNG 下载按钮；下载按钮使用 `<a download="{BatchID}.png">` 触发浏览器保存。
+
+### Acceptance Scenarios
+
+1. **Given** 仓储员已进入某批次编辑页且库存卡片可见，**When** 点击"查看批次标签"，**Then** 系统展开区域、通过 API 获取二维码、展示该批次的二维码图片、批次号文字和下载按钮。
+2. **Given** 二维码已展开且缓存，**When** 用户收起后再展开，**Then** 系统直接显示已缓存的二维码图片，不重复发起 API 请求。
+3. **Given** 仓储员已展开二维码，**When** 点击下载按钮，**Then** 浏览器触发 PNG 文件下载，文件名为 `{BatchID}.png`。
+4. **Given** 收银员（非 ADMIN/WAREHOUSE）尝试调用 `GET /.../qr` API，**Then** 系统返回 403，且不返回二维码数据。
+5. **Given** 请求的批次不属于指定商品，**When** 调用 QR API，**Then** 系统返回 409，提示批次与商品不匹配。

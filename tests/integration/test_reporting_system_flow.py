@@ -57,7 +57,7 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
             "strategy_id": "PROMO-TRACE",
             "strategy_name": "Traceable Discount",
             "discount_type": "discount",
-            "discount_value": "0.10",
+            "discount_value": "10",
             "product_id": "PRD1",
             "start_time": active_start,
             "end_time": active_end,
