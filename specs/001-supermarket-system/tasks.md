@@ -2172,7 +2172,7 @@ T045 Role-sensitive help delivery
 
 **Independent Test**: 查询 `sys.check_constraints` 和 `sys.default_constraints`，确认 PromotionStrategies 不存在 `EndTime >= StartTime`、`EndTime IS NOT NULL` 等与 IsPermanent 冲突的约束；确认 ProductBatches 无 `BatchStatus` 残留列。
 
-- [ ] T191 审计 PromotionStrategies 和 ProductBatches 现有约束 in `sql/002_constraints_and_reference_data.sql` 及数据库
+- [X] T191 审计 PromotionStrategies 和 ProductBatches 现有约束 in `sql/002_constraints_and_reference_data.sql` 及数据库
   模块: `Schema / Pre-Audit`
   输入依赖: 无
   涉及文件或模块: `sql/002_constraints_and_reference_data.sql`，及目标数据库的 `sys.check_constraints`、`sys.default_constraints`、`sys.columns`
@@ -2183,6 +2183,7 @@ T045 Role-sensitive help delivery
   4. 若有冲突约束，本任务中记录并补充到迁移脚本的 DROP/ALTER 步骤；若无冲突，确认可安全进入 T192。
   5. 确认 `CK_ProductBatches_Stocks`（`WarehouseStock >= 0 AND ShelfStock >= 0`）和 `CK_OrderDetails_QuantityAndPrice`（`Quantity > 0`）在类型迁移后语义不变。
   验收标准: 审计结论明确，不存在未预见的约束冲突；若有，已在迁移设计中覆盖。
+  执行记录（2026-05-13）: `sql/002_constraints_and_reference_data.sql` 与目标数据库元数据均仅存在 PromotionStrategies 的状态/类型 CHECK，无 EndTime 默认值，无 BatchStatus 残留列；`CK_ProductBatches_Stocks` 与 `CK_OrderDetails_QuantityAndPrice` 语义兼容 INT，但 SQL Server ALTER COLUMN 需要先 DROP 后重建，已纳入 T214 迁移脚本。
 
 ---
 
@@ -2194,7 +2195,7 @@ T045 Role-sensitive help delivery
 
 #### Schema 迁移
 
-- [ ] T192 编写 BatchStatus 幂等 SQL 迁移 in `sql/001_core_schema.sql`
+- [X] T192 编写 BatchStatus 幂等 SQL 迁移 in `sql/001_core_schema.sql`
   模块: `Schema / BatchStatus Migration`
   输入依赖: `T191`（确认 ProductBatches 无冲突列）
   涉及文件或模块: `sql/001_core_schema.sql`, `sql/002_constraints_and_reference_data.sql`
@@ -2435,7 +2436,7 @@ T045 Role-sensitive help delivery
 
 #### Schema 迁移
 
-- [ ] T206 编写 IsPermanent 幂等 SQL 迁移 in `sql/001_core_schema.sql`
+- [X] T206 编写 IsPermanent 幂等 SQL 迁移 in `sql/001_core_schema.sql`
   模块: `Schema / IsPermanent Migration`
   输入依赖: `T191`（确认无冲突约束）
   涉及文件或模块: `sql/001_core_schema.sql`
@@ -2664,7 +2665,7 @@ T045 Role-sensitive help delivery
 
 #### Schema 迁移
 
-- [ ] T214 编写 Quantity 整数化幂等 SQL 迁移：强制预检 + ALTER COLUMN in `sql/001_core_schema.sql`
+- [X] T214 编写 Quantity 整数化幂等 SQL 迁移：强制预检 + ALTER COLUMN in `sql/001_core_schema.sql`
   模块: `Schema / Quantity Integer Migration`
   输入依赖: `T191`（确认 CHECK 语义兼容）
   涉及文件或模块: `sql/001_core_schema.sql`
