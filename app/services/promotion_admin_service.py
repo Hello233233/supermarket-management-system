@@ -214,7 +214,7 @@ class PromotionAdminService:
             explicit_end = payload.get("end_time") or payload.get("endTime")
             if not explicit_end:
                 strategy.end_time = datetime.combine(
-                    date.today() + timedelta(days=30), time.max
+                    date.today() + timedelta(days=30), time(23, 59, 59)
                 )
 
     @staticmethod
@@ -320,7 +320,7 @@ class PromotionAdminService:
             parsed_date = date.fromisoformat(PromotionAdminService._normalize_date_text(text))
         except ValueError as exc:
             raise ValidationError(f"{field_name}格式不正确。") from exc
-        return datetime.combine(parsed_date, time.max if is_end else time.min)
+        return datetime.combine(parsed_date, time(23, 59, 59) if is_end else time.min)
 
     @staticmethod
     def _status(raw: object) -> int:

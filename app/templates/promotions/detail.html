@@ -70,10 +70,10 @@
       </dd>
 
       <dt class="col-sm-3">开始时间</dt>
-      <dd class="col-sm-9">{{ strategy.start_time }}</dd>
+      <dd class="col-sm-9">{{ strategy.start_time.strftime("%Y-%m-%d %H:%M:%S") }}</dd>
 
       <dt class="col-sm-3">结束时间</dt>
-      <dd class="col-sm-9">{% if strategy.is_permanent %}永久生效{% else %}{{ strategy.end_time }}{% endif %}</dd>
+      <dd class="col-sm-9">{% if strategy.is_permanent %}永久生效{% else %}{{ strategy.end_time.strftime("%Y-%m-%d %H:%M:%S") }}{% endif %}</dd>
 
       <dt class="col-sm-3">状态</dt>
       <dd class="col-sm-9">

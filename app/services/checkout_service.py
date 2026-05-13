@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import datetime
+
+from app.utils.formatting import truncate_to_seconds
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import uuid4
 
@@ -67,7 +69,7 @@ class CheckoutService:
                 member_id=member.member_id if member is not None else None,
                 total_amount=evaluation.total_amount,
                 actual_amount=evaluation.actual_amount,
-                transaction_time=datetime.utcnow(),
+                transaction_time=truncate_to_seconds(datetime.utcnow()),
                 order_status=0,
             )
             uow.orders.add(order)

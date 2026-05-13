@@ -56,7 +56,7 @@ class OrderRepository(BaseRepository):
     def list_by_period(self, start: datetime, end: datetime) -> list[Order]:
         statement = (
             select(Order)
-            .where(Order.transaction_time >= start, Order.transaction_time <= end)
+            .where(Order.transaction_time >= start, Order.transaction_time < end)
             .order_by(Order.transaction_time.desc())
         )
         return list(self.session.scalars(statement))
@@ -92,8 +92,8 @@ class OrderRepository(BaseRepository):
             statement = statement.where(Order.transaction_time >= start)
             count_statement = count_statement.where(Order.transaction_time >= start)
         if end is not None:
-            statement = statement.where(Order.transaction_time <= end)
-            count_statement = count_statement.where(Order.transaction_time <= end)
+            statement = statement.where(Order.transaction_time < end)
+            count_statement = count_statement.where(Order.transaction_time < end)
         statement = statement.order_by(Order.transaction_time.desc(), Order.order_id.desc())
         if page_size is not None:
             statement = statement.offset((page - 1) * page_size).limit(page_size)

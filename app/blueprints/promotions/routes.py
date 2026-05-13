@@ -13,6 +13,7 @@ from app.services.promotion_admin_service import PromotionAdminService
 from app.services.promotion_engine import PromotionEngine
 from app.utils.db import get_session
 from app.utils.errors import AppError, NotFoundError
+from app.utils.formatting import format_display
 
 promotions_bp = Blueprint("promotions", __name__, url_prefix="/promotions")
 
@@ -40,8 +41,8 @@ def _serialize_strategy(item) -> dict[str, object]:
         else None,
         "memberLevelReq": item.member_level_req,
         "productId": item.product_id,
-        "startTime": item.start_time.isoformat(),
-        "endTime": item.end_time.isoformat(),
+        "startTime": format_display(item.start_time),
+        "endTime": format_display(item.end_time),
         "status": item.status,
     }
 

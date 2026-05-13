@@ -12,6 +12,7 @@ from app.models.product_batch import ProductBatch
 from app.repositories.system_repository import SystemRepository
 from app.services.common import format_quantity
 from app.utils.errors import NotFoundError
+from app.utils.formatting import format_audit_display, format_display
 
 LIFECYCLE_LABELS = {
     "inbound": "入库",
@@ -88,7 +89,7 @@ class TraceabilityService:
 
             activities.append(
                 {
-                    "timestamp": log.operation_time.isoformat(),
+                    "timestamp": format_audit_display(log.operation_time),
                     "operationType": log.operation_type,
                     "lifecycleAction": lifecycle_action,
                     "lifecycleLabel": LIFECYCLE_LABELS[lifecycle_action],
@@ -118,7 +119,7 @@ class TraceabilityService:
                 "orderDetailId": detail.order_detail_id,
                 "quantity": format_quantity(detail.quantity),
                 "salesPrice": f"{detail.sales_price:.2f}",
-                "transactionTime": detail.order.transaction_time.isoformat()
+                "transactionTime": format_display(detail.order.transaction_time)
                 if detail.order
                 else None,
                 "orderStatus": detail.order.order_status if detail.order else None,

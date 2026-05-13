@@ -368,6 +368,9 @@ def test_system_log_page_filters_and_export_contract(client, db_session) -> None
     assert "operation_type=system.restore" in html
     assert "已登记恢复演练。" in html
     assert "登记入库。" not in html
+    assert "2026-04-23T10:30:00.00" in html, (
+        "log page must display operation time with 2-decimal precision"
+    )
     assert 'data-backup-form' not in html
     assert 'data-restore-form' not in html
     assert "SQL Server .bak 备份" not in html
@@ -384,6 +387,9 @@ def test_system_log_page_filters_and_export_contract(client, db_session) -> None
     workbook = load_workbook(BytesIO(export_response.data), data_only=True)
     rows = list(workbook.active.iter_rows(values_only=True))
     assert rows[0] == ("操作时间", "操作人", "操作类型", "操作类型名称", "内容", "结构化元数据")
+    assert rows[1][0] == "2026-04-23T10:30:00.00000", (
+        "log export must show operation time with 5-decimal precision"
+    )
     assert rows[1][1] == "F001"
     assert rows[1][2] == "system.restore"
     assert rows[1][4] == "已登记恢复演练。"
@@ -914,6 +920,13 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
     active_payload = active_response.get_json()
     assert active_response.status_code == 200
     assert active_payload["promotions"][0]["strategyId"] == created_id
+    promo = active_payload["promotions"][0]
+    assert ".000" not in promo.get("startTime", ""), (
+        "promotion JSON startTime must not leak microsecond precision"
+    )
+    assert ".000" not in promo.get("endTime", ""), (
+        "promotion JSON endTime must not leak microsecond precision"
+    )
 
     sales_report = client.get("/reports/sales", headers={"Accept": "application/json"})
     sales_payload = sales_report.get_json()
@@ -930,6 +943,12 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
     logs_payload = logs_response.get_json()
     assert logs_response.status_code == 200
     assert "logs" in logs_payload
+    for log_entry in logs_payload["logs"]:
+        ot = log_entry.get("operationTime", "")
+        # page display uses format_audit_display: 2 decimal places
+        assert len(ot.split(".")[-1]) == 2 if "." in ot else False, (
+            f"log operationTime must have 2-decimal precision, got: {ot}"
+        )
 
     help_response = client.get("/api/help/reports")
     help_payload = help_response.get_json()

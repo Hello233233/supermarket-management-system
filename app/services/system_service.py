@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from io import BytesIO
 from math import ceil
 from pathlib import Path
@@ -21,6 +21,7 @@ from app.repositories.system_repository import SystemRepository
 from app.services.sales_query_service import SalesQueryService
 from app.services.unit_of_work import UnitOfWork
 from app.utils.errors import ConflictError, DatabaseOperationError, ValidationError
+from app.utils.formatting import format_audit_display, format_audit_export
 from app.utils.maintenance import (
     acquire_restore_lock,
     enter_maintenance_mode,
@@ -154,7 +155,7 @@ class SystemService:
         sheet.title = "系统日志"
         sheet.append(["操作时间", "操作人", "操作类型", "操作类型名称", "内容", "结构化元数据"])
         for log in logs:
-            serialized = self._serialize_log(log)
+            serialized = self._serialize_log(log, export=True)
             sheet.append(
                 [
                     serialized["operationTime"],
@@ -202,7 +203,7 @@ class SystemService:
                 "status": "failed",
                 "backupPath": str(backup_path),
                 "backupFileName": backup_file_name,
-                "generatedAt": generated_at.isoformat(),
+                "generatedAt": format_audit_display(generated_at),
                 "database": configured_database,
                 "reason": reason,
                 "message": friendly_message,
@@ -218,7 +219,7 @@ class SystemService:
             "status": "created",
             "backupPath": str(backup_path),
             "backupFileName": backup_file_name,
-            "generatedAt": generated_at.isoformat(),
+            "generatedAt": format_audit_display(generated_at),
             "database": database_name,
             "reason": reason,
             "message": "已完成 SQL Server .bak 备份，并通过 RESTORE HEADERONLY / VERIFYONLY 校验。",
@@ -319,7 +320,7 @@ class SystemService:
                     actor_id=actor_id,
                     reason=reason,
                 )
-                completed_at = datetime.utcnow().isoformat()
+                completed_at = format_audit_display(datetime.utcnow())
 
                 result = {
                     "status": "restored",
@@ -809,7 +810,7 @@ ORDER BY file_id
         actor_id: str,
         reason: str | None,
     ) -> dict[str, object]:
-        checked_at = datetime.utcnow().isoformat()
+        checked_at = format_audit_display(datetime.utcnow())
         result: dict[str, object]
         try:
             engine = current_app.extensions.get("db_engine")
@@ -1060,8 +1061,9 @@ ORDER BY file_id
                 break
 
     @staticmethod
-    def _serialize_log(log: SystemLog) -> dict[str, object]:
+    def _serialize_log(log: SystemLog, *, export: bool = False) -> dict[str, object]:
         parsed = SystemService._parse_log(log.operation_description)
+        time_formatter = format_audit_export if export else format_audit_display
         return {
             "logId": log.log_id,
             "staffId": log.staff_id,
@@ -1069,7 +1071,7 @@ ORDER BY file_id
             "operationTypeLabel": OPERATION_TYPE_LABELS.get(log.operation_type, log.operation_type),
             "message": parsed.get("message") or log.operation_description,
             "metadata": parsed.get("metadata", {}),
-            "operationTime": log.operation_time.isoformat(),
+            "operationTime": time_formatter(log.operation_time),
         }
 
     @staticmethod
@@ -1121,8 +1123,13 @@ ORDER BY file_id
     def _format_datetime_query_value(value: datetime | None, *, is_end: bool) -> str | None:
         if value is None:
             return None
-        if (not is_end and value.time() == time.min) or (is_end and value.time() == time.max):
+        if not is_end and value.time() == time.min:
             return value.date().isoformat()
+        if is_end:
+            if value.time() == time.max:
+                return value.date().isoformat()
+            if value.time() == time.min:
+                return (value - timedelta(days=1)).date().isoformat()
         return value.isoformat(timespec="seconds")
 
     @staticmethod

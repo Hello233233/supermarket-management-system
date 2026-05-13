@@ -9,6 +9,8 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+
+from app.utils.formatting import format_audit_display
 from pathlib import Path
 from typing import Any
 
@@ -80,7 +82,7 @@ def enter_maintenance_mode(
     stage: str,
     message: str,
 ) -> dict[str, Any]:
-    now = datetime.utcnow().isoformat()
+    now_str = format_audit_display(datetime.utcnow())
     state = get_maintenance_state()
     state.update(
         {
@@ -89,7 +91,7 @@ def enter_maintenance_mode(
             "actorId": actor_id,
             "stage": stage,
             "message": message,
-            "startedAt": state.get("startedAt") or now,
+            "startedAt": state.get("startedAt") or now_str,
             "endedAt": None,
             "owner": _owner_payload(),
         }
@@ -112,7 +114,7 @@ def exit_maintenance_mode(*, stage: str, message: str) -> dict[str, Any]:
             "enabled": False,
             "stage": stage,
             "message": message,
-            "endedAt": datetime.utcnow().isoformat(),
+            "endedAt": format_audit_display(datetime.utcnow()),
         }
     )
     _write_json_file(_state_path(), state)
@@ -127,7 +129,7 @@ def acquire_restore_lock(*, actor_id: str, reason: str | None) -> Iterator[dict[
         "token": token,
         "actorId": actor_id,
         "reason": reason,
-        "createdAt": datetime.utcnow().isoformat(),
+        "createdAt": format_audit_display(datetime.utcnow()),
         "owner": _owner_payload(),
     }
     _remove_stale_lock(path)

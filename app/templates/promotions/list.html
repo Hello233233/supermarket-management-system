@@ -171,7 +171,7 @@
               全局
               {% endif %}
             </td>
-            <td>{{ strategy.start_time }} {% if strategy.is_permanent %}起 永久生效{% else %}至 {{ strategy.end_time }}{% endif %}</td>
+            <td>{{ strategy.start_time.strftime("%Y-%m-%d %H:%M:%S") }} {% if strategy.is_permanent %}起 永久生效{% else %}至 {{ strategy.end_time.strftime("%Y-%m-%d %H:%M:%S") }}{% endif %}</td>
             <td>
               {% if strategy.status == 1 %}
               <span class="badge text-bg-success">启用</span>

@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from math import ceil
 
 from sqlalchemy.orm import Session
@@ -62,13 +62,17 @@ class SalesQueryService:
         )
 
     def list_orders(self, payload: Mapping[str, object]) -> SalesListResult:
-        filters = self.parse_filters(payload)
-        if filters.start and filters.end and filters.start > filters.end:
+        # Validate raw user dates before computing half-open datetime bounds
+        user_start = self._extract_date(payload.get("start"))
+        user_end = self._extract_date(payload.get("end"))
+        if user_start and user_end and user_start > user_end:
             raise ValidationError("开始时间必须早于结束时间。")
-        if filters.start and filters.start.date() > date.today():
+        if user_start and user_start > date.today():
             raise ValidationError("开始时间不能晚于今天。")
-        if filters.end and filters.end.date() > date.today():
+        if user_end and user_end > date.today():
             raise ValidationError("结束时间不能晚于今天。")
+
+        filters = self.parse_filters(payload)
 
         orders, total = self.orders.list_filtered(
             status=filters.status,
@@ -159,8 +163,9 @@ class SalesQueryService:
             label = "开始时间" if field_name == "start" else "结束时间"
             raise ValidationError(f"{label}格式不正确。") from exc
 
-        boundary = time.max if is_end else time.min
-        return datetime.combine(parsed_date, boundary)
+        if is_end:
+            return datetime.combine(parsed_date + timedelta(days=1), time.min)
+        return datetime.combine(parsed_date, time.min)
 
     @staticmethod
     def parse_date_filter(raw_value: object, *, field_label: str) -> date | None:
@@ -171,6 +176,18 @@ class SalesQueryService:
             return date.fromisoformat(SalesQueryService._normalize_date_text(text))
         except ValueError as exc:
             raise ValidationError(f"{field_label}格式不正确。") from exc
+
+    @staticmethod
+    def _extract_date(raw_value: object) -> date | None:
+        if raw_value in (None, ""):
+            return None
+        text = str(raw_value).strip()
+        try:
+            if "T" in text or " " in text:
+                return datetime.fromisoformat(text).date()
+            return date.fromisoformat(SalesQueryService._normalize_date_text(text))
+        except ValueError:
+            return None
 
     @staticmethod
     def _normalize_date_text(text: str) -> str:

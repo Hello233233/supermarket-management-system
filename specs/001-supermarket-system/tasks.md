@@ -2017,7 +2017,7 @@ T045 Role-sensitive help delivery
 
 **Independent Test**: 构造带小数秒的历史订单和日志记录，确认销售日期筛选仍能命中历史数据；促销新增/编辑写入秒级 `EndTime`；页面、JSON 和 Excel 按模块规定展示时间精度。
 
-- [ ] T177 [US4] Record datetime precision rules in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/contracts/http-interface.md`
+- [x] T177 [US4] Record datetime precision rules in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/contracts/http-interface.md`
   模块: `US4 / Datetime Precision Specification`
   输入依赖: 用户最终时间精度规则
   涉及文件或模块: `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/contracts/http-interface.md`
@@ -2028,7 +2028,7 @@ T045 Role-sensitive help delivery
   4. 记录日志/审计/追溯页面展示到小数点后 2 位、导出展示到小数点后 5 位。
   验收标准: 四个文档均含规则；未要求 schema migration；未要求清理历史日志或历史订单小数秒。
 
-- [ ] T178 [P] [US4] Add datetime formatting unit tests in `tests/unit/test_datetime_formatting.py`
+- [x] T178 [P] [US4] Add datetime formatting unit tests in `tests/unit/test_datetime_formatting.py`
   模块: `US4 / Datetime Formatting Tests`
   输入依赖: `T177`
   涉及文件或模块: `tests/unit/test_datetime_formatting.py`
@@ -2039,7 +2039,7 @@ T045 Role-sensitive help delivery
   4. 新增半开日期区间测试：结束日期 `2026/05/13` 生成 `< 2026-05-14 00:00:00` 的上界。
   验收标准: helper 实现前测试失败；实现后全部通过。
 
-- [ ] T179 [US4] Implement shared datetime helper in `app/utils/formatting.py`
+- [x] T179 [US4] Implement shared datetime helper in `app/utils/formatting.py`
   模块: `US4 / Datetime Formatting Helper`
   输入依赖: `T178`
   涉及文件或模块: `app/utils/formatting.py`
@@ -2051,7 +2051,7 @@ T045 Role-sensitive help delivery
   5. 新增日期筛选半开区间 helper，返回开始闭区间和结束开区间边界。
   验收标准: T178 通过；helper 不修改传入 `datetime` 对象；无裸 `datetime.isoformat()` 作为用户可见输出策略。
 
-- [ ] T180 [US4] Normalize promotion datetime writes and outputs in `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/blueprints/promotions/routes.py`, `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`, `app/templates/promotions/form.html`
+- [x] T180 [US4] Normalize promotion datetime writes and outputs in `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/blueprints/promotions/routes.py`, `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`, `app/templates/promotions/form.html`
   模块: `US4 / Promotion Datetime Precision`
   输入依赖: `T179`
   涉及文件或模块: `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/blueprints/promotions/routes.py`, `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`, `app/templates/promotions/form.html`
@@ -2062,7 +2062,7 @@ T045 Role-sensitive help delivery
   4. 促销列表、详情、编辑页和 JSON API 不展示小数秒。
   验收标准: `time.max` 不再用于促销 EndTime；促销 API 返回秒级字符串；既有永久生效语义不变。
 
-- [ ] T181 [US3] Normalize sales business time filtering and outputs in `app/services/sales_query_service.py`, `app/services/checkout_service.py`, `app/blueprints/sales/routes.py`, `app/services/report_service.py`, `app/services/export_service.py`
+- [x] T181 [US3] Normalize sales business time filtering and outputs in `app/services/sales_query_service.py`, `app/services/checkout_service.py`, `app/blueprints/sales/routes.py`, `app/services/report_service.py`, `app/services/export_service.py`
   模块: `US3 / Sales Datetime Precision`
   输入依赖: `T179`
   涉及文件或模块: `app/services/sales_query_service.py`, `app/services/checkout_service.py`, `app/blueprints/sales/routes.py`, `app/services/report_service.py`, `app/services/export_service.py`
@@ -2073,7 +2073,7 @@ T045 Role-sensitive help delivery
   4. 历史已有小数秒订单仍能被结束日期筛选命中。
   验收标准: 不再使用 `23:59:59.999999` 作为销售结束日期边界；销售用户可见输出不含小数秒。
 
-- [ ] T182 [US4] Normalize log, audit, and traceability datetime outputs in `app/services/system_service.py`, `app/services/traceability_service.py`, `app/templates/system/logs.html`, `app/templates/reports/traceability.html`
+- [x] T182 [US4] Normalize log, audit, and traceability datetime outputs in `app/services/system_service.py`, `app/services/traceability_service.py`, `app/templates/system/logs.html`, `app/templates/reports/traceability.html`
   模块: `US4 / Audit Datetime Precision`
   输入依赖: `T179`
   涉及文件或模块: `app/services/system_service.py`, `app/services/traceability_service.py`, `app/templates/system/logs.html`, `app/templates/reports/traceability.html`
@@ -2084,7 +2084,7 @@ T045 Role-sensitive help delivery
   4. 历史已有小数秒日志保留且正常展示。
   验收标准: 页面显示固定 2 位小数秒；导出显示固定 5 位小数秒；不批量清理历史日志。
 
-- [ ] T183 [P] [US3] [US4] Add datetime precision contract and integration coverage in `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_sales_contract.py`, `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`
+- [x] T183 [P] [US3] [US4] Add datetime precision contract and integration coverage in `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_sales_contract.py`, `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`
   模块: `US3/US4 / Datetime Regression Coverage`
   输入依赖: `T180`, `T181`, `T182`
   涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_sales_contract.py`, `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`
@@ -2095,7 +2095,7 @@ T045 Role-sensitive help delivery
   4. 系统日志页面断言显示 2 位小数秒，日志导出断言显示 5 位小数秒。
   验收标准: 所有新增断言通过；页面、JSON、Excel 三类输出均覆盖。
 
-- [ ] T184 [US4] Run datetime precision regression and inspect remaining raw datetime output
+- [x] T184 [US4] Run datetime precision regression and inspect remaining raw datetime output
   模块: `US4 / Datetime Regression`
   输入依赖: `T178-T183`
   涉及文件或模块: `tests/unit/test_datetime_formatting.py`, `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_sales_contract.py`, `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`

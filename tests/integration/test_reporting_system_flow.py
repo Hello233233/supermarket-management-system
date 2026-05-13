@@ -68,9 +68,14 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
     created_strategy_id = promotion_response.get_json()["strategyId"]
     active_promotions = client.get("/promotions/active")
     assert active_promotions.status_code == 200
+    active_list = active_promotions.get_json()["promotions"]
     assert created_strategy_id in {
-        promotion["strategyId"] for promotion in active_promotions.get_json()["promotions"]
+        promotion["strategyId"] for promotion in active_list
     }
+    # Verify promotion JSON datetime has seconds precision (no microseconds)
+    promo = next(p for p in active_list if p["strategyId"] == created_strategy_id)
+    assert ".000" not in promo["startTime"], "promotion startTime must not leak microseconds"
+    assert ".000" not in promo["endTime"], "promotion endTime must not leak microseconds"
 
     client.post("/logout")
     _login(client, "warehouse")
@@ -240,6 +245,19 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
         if item["lifecycleAction"] == "shelf_remove_hold_unavailable"
     )
     assert held_activity["targetStatus"] == "held_unavailable"
+
+    # Verify traceability timestamps use audit display (2dp) or display (seconds) precision
+    for item in traceability_payload["activities"]:
+        assert item["timestamp"] is not None, "each activity must have a timestamp"
+        # timestamp uses format_audit_display (2dp) — must not contain 6dp
+        assert ".000000" not in item["timestamp"], (
+            "activity timestamp must not leak full microsecond precision"
+        )
+    for detail in traceability_payload["orders"]:
+        if detail["transactionTime"] is not None:
+            assert ".000" not in detail["transactionTime"], (
+                "order transactionTime must not leak microsecond precision"
+            )
 
     traceability_page = client.get("/traceability/B-TRACE")
     traceability_html = traceability_page.get_data(as_text=True)

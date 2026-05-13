@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from math import ceil
 
@@ -19,6 +19,7 @@ from app.models.product_batch import ProductBatch
 from app.services.common import format_quantity
 from app.services.sales_query_service import SalesQueryService
 from app.utils.errors import ValidationError
+from app.utils.formatting import format_display
 
 
 @dataclass(slots=True)
@@ -92,8 +93,8 @@ class ReportService:
                 "productId": filters.product_id,
                 "supplierId": filters.supplier_id,
                 "batchId": filters.batch_id,
-                "start": filters.start.isoformat() if filters.start else None,
-                "end": filters.end.isoformat() if filters.end else None,
+                "start": format_display(filters.start) if filters.start else None,
+                "end": format_display(filters.end) if filters.end else None,
                 "page": filters.page,
                 "pageSize": filters.page_size,
             },
@@ -189,6 +190,16 @@ class ReportService:
         return list(self.session.scalars(statement))
 
     def _parse_sales_filters(self, payload: Mapping[str, object]) -> SalesReportFilters:
+        # Validate raw user dates before computing half-open datetime bounds
+        user_start = SalesQueryService._extract_date(payload.get("start"))
+        user_end = SalesQueryService._extract_date(payload.get("end"))
+        if user_start and user_end and user_start > user_end:
+            raise ValidationError("开始时间必须早于结束时间。")
+        if user_start and user_start > date.today():
+            raise ValidationError("开始时间不能晚于今天。")
+        if user_end and user_end > date.today():
+            raise ValidationError("结束时间不能晚于今天。")
+
         filters = SalesReportFilters(
             status=SalesQueryService._parse_status(payload.get("status")),
             staff_id=str(payload.get("staff_id") or payload.get("staffId") or "").strip() or None,
@@ -201,12 +212,6 @@ class ReportService:
             end=self._parse_datetime(payload.get("end"), field_name="end", is_end=True),
             page=self._parse_positive_int(payload.get("page"), default=1),
         )
-        if filters.start and filters.end and filters.start > filters.end:
-            raise ValidationError("开始时间必须早于结束时间。")
-        if filters.start and filters.start.date() > date.today():
-            raise ValidationError("开始时间不能晚于今天。")
-        if filters.end and filters.end.date() > date.today():
-            raise ValidationError("结束时间不能晚于今天。")
         return filters
 
     def _parse_inventory_filters(self, payload: Mapping[str, object]) -> InventoryReportFilters:
@@ -281,7 +286,7 @@ class ReportService:
     def _serialize_order(order: Order) -> dict[str, object]:
         return {
             "orderId": order.order_id,
-            "transactionTime": order.transaction_time.isoformat(),
+            "transactionTime": format_display(order.transaction_time),
             "staffId": order.staff_id,
             "staffName": order.staff.staff_name if order.staff else None,
             "memberId": order.member_id,

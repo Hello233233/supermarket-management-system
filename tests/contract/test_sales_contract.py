@@ -122,6 +122,12 @@ def test_sales_endpoints_enforce_roles_and_return_contract_shapes(client, db_ses
     assert list_payload["orders"][0]["orderId"] == order_id
     assert list_payload["orders"][0]["orderStatus"]["key"] == "completed"
     assert list_payload["orders"][0]["canRequestVoid"] is True
+    assert ".000" not in list_payload["orders"][0]["transactionTime"], (
+        "transactionTime must not leak microsecond precision"
+    )
+    assert "T" in list_payload["orders"][0]["transactionTime"], (
+        "transactionTime must be in ISO format with seconds precision"
+    )
 
     detail_response = client.get(f"/sales/{order_id}", headers={"Accept": "application/json"})
     detail_payload = detail_response.get_json()
@@ -129,6 +135,9 @@ def test_sales_endpoints_enforce_roles_and_return_contract_shapes(client, db_ses
     assert detail_payload["orderId"] == order_id
     assert detail_payload["items"][0]["batchId"] == "B-SALES"
     assert detail_payload["voidActions"]["canRequest"] is True
+    assert ".000" not in detail_payload["transactionTime"], (
+        "sales detail transactionTime must not leak microsecond precision"
+    )
 
     request_response = client.post(
         f"/sales/{order_id}/void-request",

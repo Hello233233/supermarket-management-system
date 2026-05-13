@@ -11,6 +11,7 @@ from app.services.void_approval_service import VoidApprovalService
 from app.services.void_rejection_service import VoidRejectionService
 from app.services.void_request_service import VoidRequestService
 from app.utils.db import get_session
+from app.utils.formatting import format_display
 
 sales_bp = Blueprint("sales", __name__, url_prefix="/sales")
 
@@ -35,7 +36,7 @@ def _serialize_status(status_code: int) -> dict[str, object]:
 def _serialize_order_summary(order) -> dict[str, object]:
     return {
         "orderId": order.order_id,
-        "transactionTime": order.transaction_time.isoformat(),
+        "transactionTime": format_display(order.transaction_time),
         "staffId": order.staff_id,
         "staffName": order.staff.staff_name if order.staff else None,
         "memberId": order.member_id,
@@ -93,8 +94,8 @@ def list_sales():
                     "status": result.filters.status,
                     "staffId": result.filters.staff_id,
                     "name": result.filters.name,
-                    "start": result.filters.start.isoformat() if result.filters.start else None,
-                    "end": result.filters.end.isoformat() if result.filters.end else None,
+                    "start": format_display(result.filters.start) if result.filters.start else None,
+                    "end": format_display(result.filters.end) if result.filters.end else None,
                     "page": result.filters.page,
                     "pageSize": result.filters.page_size,
                 },
