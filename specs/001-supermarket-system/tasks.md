@@ -2004,3 +2004,119 @@ T045 Role-sensitive help delivery
 - 与 FR-016 不冲突：不修改批次主数据的库存字段，仅在编辑页展示二维码。
 - 与 FR-QR-005 不冲突：QR API 不写 `SystemLogs`。
 - 与宪法 Principle V 不冲突：查看标签不属于关键状态变更操作。
+
+## Phase 20: 时间精度与展示口径统一
+
+**Purpose**: 在不修改 SQL schema 的前提下，统一促销配置时间、销售业务时间、系统日志/审计/追溯时间的写入、查询、页面展示、JSON 输出与 Excel 导出口径，避免 `DATETIME2(7)` 的存储精度直接泄露到业务界面。
+
+**Confirmed Boundary**:
+- 不修改 `sql/` schema，不修改 `DATETIME2` 列定义。
+- 不批量清理历史订单、系统日志、审计日志或追溯来源记录中的小数秒。
+- 促销配置时间写入秒级；销售业务时间未来写入秒级；审计日志保留小数秒写库能力。
+- 所有用户可见 `datetime` 输出不得裸用 `datetime.isoformat()`。
+
+**Independent Test**: 构造带小数秒的历史订单和日志记录，确认销售日期筛选仍能命中历史数据；促销新增/编辑写入秒级 `EndTime`；页面、JSON 和 Excel 按模块规定展示时间精度。
+
+- [ ] T177 [US4] Record datetime precision rules in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/contracts/http-interface.md`
+  模块: `US4 / Datetime Precision Specification`
+  输入依赖: 用户最终时间精度规则
+  涉及文件或模块: `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/contracts/http-interface.md`
+  目标:
+  1. 记录本阶段不修改 SQL schema，`DATETIME2` 保留小数秒存储能力，历史小数秒不批量清理。
+  2. 记录促销配置时间写入秒级，日期型 `EndTime` 为 `23:59:59`，永久生效为 `9999-12-31 23:59:59`，不得再用 `time.max`。
+  3. 记录销售日期筛选半开区间：`>= 当天 00:00:00` 且 `< 次日 00:00:00`。
+  4. 记录日志/审计/追溯页面展示到小数点后 2 位、导出展示到小数点后 5 位。
+  验收标准: 四个文档均含规则；未要求 schema migration；未要求清理历史日志或历史订单小数秒。
+
+- [ ] T178 [P] [US4] Add datetime formatting unit tests in `tests/unit/test_datetime_formatting.py`
+  模块: `US4 / Datetime Formatting Tests`
+  输入依赖: `T177`
+  涉及文件或模块: `tests/unit/test_datetime_formatting.py`
+  目标:
+  1. 新增秒级业务时间测试：`datetime(2026, 5, 13, 8, 9, 10, 987654)` 格式化为 `2026-05-13T08:09:10` 或页面同等秒级格式。
+  2. 新增审计页面时间测试：同一时间格式化为小数点后 2 位，例如 `2026-05-13T08:09:10.98`。
+  3. 新增审计导出时间测试：同一时间格式化为小数点后 5 位，例如 `2026-05-13T08:09:10.98765`。
+  4. 新增半开日期区间测试：结束日期 `2026/05/13` 生成 `< 2026-05-14 00:00:00` 的上界。
+  验收标准: helper 实现前测试失败；实现后全部通过。
+
+- [ ] T179 [US4] Implement shared datetime helper in `app/utils/formatting.py`
+  模块: `US4 / Datetime Formatting Helper`
+  输入依赖: `T178`
+  涉及文件或模块: `app/utils/formatting.py`
+  目标:
+  1. 新增 `truncate_datetime_to_seconds(value)` 或等价 helper，用于促销和销售业务时间写入秒级。
+  2. 新增业务时间展示 helper，输出秒级字符串，不包含小数秒。
+  3. 新增审计页面展示 helper，输出小数点后 2 位。
+  4. 新增审计导出展示 helper，输出小数点后 5 位。
+  5. 新增日期筛选半开区间 helper，返回开始闭区间和结束开区间边界。
+  验收标准: T178 通过；helper 不修改传入 `datetime` 对象；无裸 `datetime.isoformat()` 作为用户可见输出策略。
+
+- [ ] T180 [US4] Normalize promotion datetime writes and outputs in `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/blueprints/promotions/routes.py`, `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`, `app/templates/promotions/form.html`
+  模块: `US4 / Promotion Datetime Precision`
+  输入依赖: `T179`
+  涉及文件或模块: `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/blueprints/promotions/routes.py`, `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`, `app/templates/promotions/form.html`
+  目标:
+  1. 日期型促销 `EndTime` 写入当天 `23:59:59`，不再写 `23:59:59.999999`。
+  2. 永久生效继续写 `9999-12-31 23:59:59`。
+  3. 取消永久生效默认结束时间写今天后 30 天的 `23:59:59`。
+  4. 促销列表、详情、编辑页和 JSON API 不展示小数秒。
+  验收标准: `time.max` 不再用于促销 EndTime；促销 API 返回秒级字符串；既有永久生效语义不变。
+
+- [ ] T181 [US3] Normalize sales business time filtering and outputs in `app/services/sales_query_service.py`, `app/services/checkout_service.py`, `app/blueprints/sales/routes.py`, `app/services/report_service.py`, `app/services/export_service.py`
+  模块: `US3 / Sales Datetime Precision`
+  输入依赖: `T179`
+  涉及文件或模块: `app/services/sales_query_service.py`, `app/services/checkout_service.py`, `app/blueprints/sales/routes.py`, `app/services/report_service.py`, `app/services/export_service.py`
+  目标:
+  1. 销售日期筛选改为半开区间，结束日期使用 `< 次日 00:00:00`。
+  2. 新生成订单 `TransactionTime` 写入秒级精度。
+  3. 销售列表、详情、JSON、销售报表和销售 Excel 导出显示到秒。
+  4. 历史已有小数秒订单仍能被结束日期筛选命中。
+  验收标准: 不再使用 `23:59:59.999999` 作为销售结束日期边界；销售用户可见输出不含小数秒。
+
+- [ ] T182 [US4] Normalize log, audit, and traceability datetime outputs in `app/services/system_service.py`, `app/services/traceability_service.py`, `app/templates/system/logs.html`, `app/templates/reports/traceability.html`
+  模块: `US4 / Audit Datetime Precision`
+  输入依赖: `T179`
+  涉及文件或模块: `app/services/system_service.py`, `app/services/traceability_service.py`, `app/templates/system/logs.html`, `app/templates/reports/traceability.html`
+  目标:
+  1. 系统日志写库不强制截断小数秒。
+  2. 系统日志页、追溯页和审计类页面展示小数点后 2 位。
+  3. 系统日志导出展示小数点后 5 位。
+  4. 历史已有小数秒日志保留且正常展示。
+  验收标准: 页面显示固定 2 位小数秒；导出显示固定 5 位小数秒；不批量清理历史日志。
+
+- [ ] T183 [P] [US3] [US4] Add datetime precision contract and integration coverage in `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_sales_contract.py`, `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`
+  模块: `US3/US4 / Datetime Regression Coverage`
+  输入依赖: `T180`, `T181`, `T182`
+  涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_sales_contract.py`, `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`
+  目标:
+  1. 促销创建和编辑日期型 `EndTime` 后，断言保存值为 `23:59:59` 且无微秒。
+  2. 销售日期筛选构造历史小数秒订单，断言结束日期当天仍命中。
+  3. 销售 JSON 和报表 HTML/Excel 断言交易时间不含小数秒。
+  4. 系统日志页面断言显示 2 位小数秒，日志导出断言显示 5 位小数秒。
+  验收标准: 所有新增断言通过；页面、JSON、Excel 三类输出均覆盖。
+
+- [ ] T184 [US4] Run datetime precision regression and inspect remaining raw datetime output
+  模块: `US4 / Datetime Regression`
+  输入依赖: `T178-T183`
+  涉及文件或模块: `tests/unit/test_datetime_formatting.py`, `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_sales_contract.py`, `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`
+  目标:
+  1. 运行 `pytest tests/unit/test_datetime_formatting.py tests/contract/test_promotion_pages_contract.py tests/contract/test_sales_contract.py tests/contract/test_reporting_system_contract.py tests/integration/test_reporting_system_flow.py -v`。
+  2. 运行 `rg "datetime\\.isoformat\\(|\\.isoformat\\(|time\\.max" app -S`，人工核对剩余命中是否为日期字段、文件名时间戳、维护内部时间或明确豁免项。
+  3. 手动打开促销列表、促销详情、销售报表、系统日志和批次追溯页面，确认时间展示符合规则。
+  验收标准: 回归测试通过；无用户可见 `datetime` 裸输出；剩余 `isoformat()` 命中有明确非 datetime 或内部用途说明。
+
+### Phase 20 Dependencies & Execution Notes
+
+**Phase 内依赖**:
+- T177 先更新文档。
+- T178 与 T179 为 helper 测试和实现，T178 先失败再实现 T179。
+- T180、T181、T182 均依赖 T179，但写入文件集合不同，可分支并行后合并。
+- T183 依赖 T180-T182 的行为落地。
+- T184 为最终回归和人工检查。
+
+**建议执行顺序**: T177 → T178 → T179 → T180/T181/T182 → T183 → T184
+
+**与现有约束的冲突处理**:
+- 与 SQL schema 约束不冲突：不修改 `DATETIME2` 列定义。
+- 与历史审计要求不冲突：不清理历史日志小数秒，审计输出按展示层格式化。
+- 与销售日期查询不冲突：半开区间覆盖历史小数秒数据，比 `23:59:59` 闭区间更安全。

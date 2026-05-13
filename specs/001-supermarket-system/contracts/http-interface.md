@@ -107,6 +107,7 @@ Promotion contract notes:
 - 当 `permanent` 或 `permanent_effect` 为真时，服务端必须忽略普通 `end_time` 输入并保存 `EndTime=9999-12-31 23:59:59`；`StartTime` 仍保存真实开始时间，永久生效不得读取、改写或放宽 `StartTime`。
 - 当 `permanent` 或 `permanent_effect` 为假，或用户在编辑页取消永久生效时，服务端不得恢复旧 `EndTime`；结束时间默认今天后 30 天，且用户可通过 `end_time` 重新提交自定义结束时间。
 - `POST /promotions` 与 `PATCH /promotions/{strategyId}` 必须同时校验 `StartTime <= EndTime` 和 `StartTime` 不超过今天后推 1 年；永久生效的远期 `EndTime` 不放宽开始时间上限。
+- 促销策略时间属于业务配置时间。服务端保存日期型 `end_time` 时必须写入当天 `23:59:59`，不得使用 `time.max` 或保存为 `23:59:59.999999`；促销列表、详情、编辑页和 JSON API 的 `startTime`/`endTime` 不得展示小数秒。
 
 ## POS & Sales
 
@@ -149,10 +150,14 @@ Promotion contract notes:
 - `/api/pos/preview` 仅用于非空购物车；空购物车状态由 `/pos` 前端显示“添加商品后计算优惠”并继续允许会员绑定显示，提交结账仍必须被阻止。
 - `/pos` 前端购物车草稿只能使用 `sessionStorage` 保存当前标签页的未结算购物车行；结账成功必须清空，且不得跨标签页、浏览器重启或保存会员绑定状态；促销预览不得把会员绑定状态写入草稿。
 - `/sales` 必须支持姓名关键词筛选，默认匹配收银员工姓名和会员姓名；分页和详情返回路径必须保留该筛选口径。
+- `/sales`、`/reports/sales` 和 `/reports/export?report=sales` 的用户可见交易时间统一显示到秒；未来新生成的销售业务时间写入秒级精度。
+- 销售按日期筛选时必须使用半开区间：开始日期为 `>= 当天 00:00:00`，结束日期为 `< 次日 00:00:00`；不得使用 `23:59:59.999999` 作为结束边界，且必须覆盖历史已有小数秒的 `TransactionTime` 记录。
 - 作废审批接口必须只允许管理员访问，并严格校验订单当前状态。
 - 所有删除接口都必须先执行“是否存在历史业务记录”的服务端校验。
 - `/reports/export?report=inventory` 必须使用与 `/reports/inventory` 一致的筛选参数和结果口径。
 - `/reports/inventory` 和 `/reports/export?report=inventory` 必须支持一致的状态筛选口径：`all`、`sellable`、`unsellable`；`sellable` 表示未过期且 `ShelfStock > 0`，`unsellable` 表示已过期或 `ShelfStock = 0`。
+- `/system/logs`、批次追溯页面和其他审计类页面展示系统日志/审计/追溯时间时，必须保留历史小数秒语义但显示到小数点后 2 位；`/system/logs/export` 和未来审计/追溯导出必须显示到小数点后 5 位。
+- 页面、JSON、Excel、报表、追溯和日志中的 `datetime` 输出必须调用统一格式化 helper；不得裸输出 `datetime.isoformat()`。
 - 预警商品报表导出本轮不进入实现，当前 `/alerts` 页面不显示导出按钮。规格决策为后续采用独立 `GET /alerts/export`，不扩展 `/reports/export`；未来仅管理员、仓储员可见/可调用，筛选参数与 `/alerts` 一致，至少包含预警类型/分类、商品编号、供应商编号、批次号、货架位置、到期日前、低库存阈值和是否包含过期批次；Excel 字段至少包含预警类型、紧急程度、批次号、商品编号、商品名称、供应商、仓库库存、货架库存、货架位置、到期日期、剩余天数、触发阈值和处理建议；导出范围为当前筛选条件下全部结果，而非当前分页。
 
 ### Online Help Contract Notes

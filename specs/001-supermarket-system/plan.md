@@ -152,3 +152,45 @@ app/templates/products/batch_form.html  # +40 行：折叠区 HTML + 内联 JS
 tests/contract/test_products_contract.py  # +25 行：契约测试
 tests/integration/test_products_flow.py   # +30 行：集成测试
 ```
+
+## Phase 20 Plan Addendum: 时间精度与展示口径统一
+
+本段补充 Phase 20 的时间精度收口计划，不替换前述计划。Phase 20 的目标是在不修改 SQL schema 的前提下，将促销配置时间、销售业务时间、系统日志/审计/追溯时间的写入、查询、页面展示、JSON 输出和 Excel 导出口径统一起来，避免 `DATETIME2(7)` 的存储精度直接泄露到业务界面。
+
+**Scope**:
+- 不修改 `sql/` schema，不修改 `DATETIME2` 列定义；数据库层继续具备小数秒存储能力，历史已生成的小数秒内容不批量清理。
+- 促销策略属于业务配置时间：后端写入统一到秒；日期型 `EndTime` 写入当天 `23:59:59`；永久生效写入 `9999-12-31 23:59:59`；不再使用 `time.max` 或 `23:59:59.999999`；列表、详情、编辑页和 API 不展示小数秒。
+- 销售业务时间：用户可见层统一显示到秒；按日期筛选销售记录时使用半开区间 `>= 当天 00:00:00` 且 `< 次日 00:00:00`，覆盖历史已有小数秒记录；未来新生成的销售业务时间写入秒级精度。
+- 系统日志、审计日志和追溯记录：原始存储继续保留 `DATETIME2` 小数秒能力，不强制截断写库时间；页面显示到小数点后 2 位；导出显示到小数点后 5 位；历史已有小数秒数据不清理。
+- 全局用户可见输出：页面、JSON、Excel、报表、追溯和日志不得裸输出 `datetime.isoformat()`，必须使用统一时间格式化 helper。
+
+**Constraints**:
+- 不做 schema migration，不新增数据库列，不修改既有 `DATETIME2` 精度。
+- 不批量改写历史订单、系统日志、审计日志或追溯来源记录；查询逻辑必须兼容历史小数秒。
+- 销售日期筛选改为半开区间后，分页、导出和页面统计必须保持同一筛选口径。
+- 日志页面与日志导出允许不同展示精度：页面 2 位小数秒，导出 5 位小数秒。
+- 后续实现必须先写格式化 helper 和聚焦测试，再替换促销、销售、报表、日志和追溯中的裸 `datetime.isoformat()` 与 `time.max` 用法。
+
+**File Layout**:
+```text
+app/utils/formatting.py                     # + datetime 格式化与半开日期区间 helper
+app/services/promotion_admin_service.py      # 秒级促销 EndTime 写入
+app/repositories/promotion_repository.py      # 促销日期筛选边界
+app/blueprints/promotions/routes.py          # 促销 JSON 时间输出
+app/templates/promotions/list.html           # 促销列表时间展示
+app/templates/promotions/detail.html         # 促销详情时间展示
+app/templates/promotions/form.html           # 编辑页日期显示保持日期型
+app/services/sales_query_service.py          # 销售日期筛选半开区间
+app/services/checkout_service.py             # 新销售业务时间秒级写入
+app/blueprints/sales/routes.py               # 销售 JSON 时间输出
+app/services/report_service.py               # 销售报表时间输出与筛选
+app/services/export_service.py               # 销售报表 Excel 时间输出
+app/services/system_service.py               # 日志页面/导出时间输出
+app/services/traceability_service.py          # 追溯活动时间输出
+
+tests/unit/test_datetime_formatting.py
+tests/contract/test_promotion_pages_contract.py
+tests/contract/test_sales_contract.py
+tests/contract/test_reporting_system_contract.py
+tests/integration/test_reporting_system_flow.py
+```
