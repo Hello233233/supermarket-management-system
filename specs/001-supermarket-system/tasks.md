@@ -1229,9 +1229,9 @@ T045 Role-sensitive help delivery
 
 ## Phase 15: Defect Closure - Promotion Strategy Status Search and Permanent Effect
 
-**Purpose**: 追加促销策略列表与表单体验收口：列表参考供应商管理页支持状态筛选并用颜色标识状态；新增/编辑促销策略支持“不改 SQL schema”的永久生效开关；开始时间新增“不能超过今天后推 1 年”的前后端约束。
+**Purpose**: 追加促销策略列表与表单体验收口：列表参考供应商管理页支持状态筛选并用颜色标识状态；新增/编辑促销策略支持“不改 SQL schema”的永久生效开关；开始时间新增“不能超过今天后推 1 年”的前后端约束。2026-05-13 后续修订要求状态筛选从数据库启停字段扩展为业务展示状态，覆盖启用、停用、已过期、未生效，并要求“仅看永久生效”列表筛选点击即生效。
 **Status**: 待执行。本阶段只登记任务，不直接修改业务代码。
-**Confirmed Boundary**: 不新增 `PromotionStrategies` 字段，不修改 `sql/`；永久生效以固定远期 `EndTime=9999-12-31 23:59:59` 表达。取消永久生效不恢复旧结束时间，结束时间默认重置为今天后 30 天，且该逻辑与开始时间无关。
+**Confirmed Boundary**: 不新增 `PromotionStrategies` 字段，不修改 `sql/` schema；永久生效以固定远期 `EndTime=9999-12-31 23:59:59` 表达。取消永久生效不恢复旧结束时间，结束时间默认重置为今天后 30 天，且该逻辑与开始时间无关。列表状态由 `Status`、`StartTime`、`EndTime` 派生，不再把所有 `Status=1` 策略直接展示为“启用”。
 
 - [X] T128 [US4] Record promotion permanent-effect and date-limit requirements in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `docs/verification-checklist.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`
   模块: `US4 / Promotion Requirement Delta`
@@ -1239,7 +1239,7 @@ T045 Role-sensitive help delivery
   输入依赖: `T073`, `T096`, `T097`
   涉及文件或模块: `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `docs/verification-checklist.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`
   目标: 固化本阶段促销管理行为边界，明确不改 SQL schema、固定远期结束时间、取消永久后默认 30 天、开始时间最多后推 1 年、状态筛选和状态颜色标识，并补齐 plan 与 data-model 的 Phase 15 一致性说明。
-  验收标准: 文档明确 `StartTime` 仍为真实开始时间；永久生效只影响 `EndTime`；取消永久后 `EndTime` 不恢复旧值而默认写入今天后 30 天；新增和编辑都执行开始时间上限校验；列表状态筛选至少支持全部、启用、停用；`Status=1` 页面显示启用、`Status=0` 页面显示停用/失效且状态栏带颜色标识；HTTP 契约说明 `GET /promotions` 的 `q`/`status` 查询参数和 POST/PATCH 的 `permanent`/`permanent_effect`/`end_time` 语义；plan.md 包含 Phase 15 计划/约束；data-model.md 在 `PromotionStrategies` 表说明中记录 `9999-12-31 23:59:59` 应用层哨兵值；不得要求新增 `IsPermanent`、`Permanent` 或等价 SQL 字段。
+  验收标准: 文档明确 `StartTime` 仍为真实开始时间；永久生效只影响 `EndTime`；取消永久后 `EndTime` 不恢复旧值而默认写入今天后 30 天；新增和编辑都执行开始时间上限校验；列表状态筛选至少支持全部、启用、停用；`Status=1` 页面显示启用、`Status=0` 页面显示停用/失效且状态栏带颜色标识；HTTP 契约说明 `GET /promotions` 的 `q`/`status` 查询参数和 POST/PATCH 的 `permanent`/`permanent_effect`/`end_time` 语义；plan.md 包含 Phase 15 计划/约束；data-model.md 在 `PromotionStrategies` 表说明中记录 `9999-12-31 23:59:59` 应用层哨兵值；不得要求新增 `IsPermanent`、`Permanent` 或等价 SQL 字段。2026-05-13 的已过期/未生效和即时永久筛选扩展见 Phase 21。
   完成记录: 2026-05-11 T128 仅修改规格、HTTP 契约、数据模型、计划、人工验收清单和本任务条目；未修改 `app/`、`tests/`、`sql/` 业务或测试文件；未勾选 `T129+`。
 
 - [X] T129 [P] [US4] Add promotion page regression tests in `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_reporting_system_contract.py`
@@ -1248,7 +1248,7 @@ T045 Role-sensitive help delivery
   输入依赖: `T128`
   涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_reporting_system_contract.py`
   目标: 先写失败优先测试，覆盖促销列表状态筛选、状态 badge、新增/编辑表单永久生效开关、结束时间只读状态、提示文案和错误回显。
-  验收标准: 测试断言 `/promotions?status=active` 只展示启用策略、`/promotions?status=inactive` 只展示停用策略、状态列包含 `text-bg-success` / `text-bg-secondary`；新增和编辑表单包含“永久生效”控件及“取消了永久生效就要重新写你要的结束时间，默认给30天”提示；错误回显时永久生效状态、远期结束时间或用户输入值不丢失。
+  验收标准: 测试断言 `/promotions?status=active` 只展示启用策略、`/promotions?status=inactive` 只展示停用策略、状态列包含 `text-bg-success` / `text-bg-secondary`；新增和编辑表单包含“永久生效”控件及“取消了永久生效就要重新写你要的结束时间，默认给30天”提示；错误回显时永久生效状态、远期结束时间或用户输入值不丢失。2026-05-13 的已过期/未生效和即时永久筛选扩展测试见 Phase 21。
 
 - [X] T130 [P] [US4] Add promotion admin validation tests in `tests/unit/test_promotion_engine.py`, `tests/contract/test_reporting_system_contract.py`
   模块: `US4 / Promotion Validation Tests`
@@ -1264,7 +1264,7 @@ T045 Role-sensitive help delivery
   输入依赖: `T129`
   涉及文件或模块: `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/blueprints/promotions/routes.py`
   目标: 参考供应商管理的 `active_only` 查询分层，但促销列表采用更明确的三态筛选口径：全部、启用、停用。
-  验收标准: 服务层解析 `status=all|active|inactive`，非法值回退或拒绝方式与现有列表参数风格一致；仓储层在关键词筛选之外追加 `PromotionStrategies.Status` 条件；HTML 和 JSON 列表响应保留当前查询状态；不改变 `/promotions/active` 的既有语义。
+  验收标准: 服务层解析 `status=all|active|inactive`，非法值回退或拒绝方式与现有列表参数风格一致；仓储层在关键词筛选之外追加 `PromotionStrategies.Status` 条件；HTML 和 JSON 列表响应保留当前查询状态；不改变 `/promotions/active` 的既有语义。2026-05-13 的业务状态派生筛选扩展见 Phase 21。
 
 - [X] T132 [US4] Extend reusable date-field max-date behavior from sales order sample in `app/static/js/sales-date-field.js`, `app/templates/promotions/form.html`
   模块: `US4 / Date Field Frontend Constraint`
@@ -1288,7 +1288,7 @@ T045 Role-sensitive help delivery
   输入依赖: `T131`
   涉及文件或模块: `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`
   目标: 促销列表参考供应商管理页的搜索和状态展示，状态栏使用颜色 badge，并在筛选区提供状态筛选控件。
-  验收标准: 启用显示绿色 `text-bg-success` badge，停用显示灰色 `text-bg-secondary` badge；筛选控件提交后保留 `q` 和 `status` 参数；重置恢复全部状态；详情页状态展示同步使用颜色标识；列表的策略数量提示与当前筛选结果一致。
+  验收标准: 启用显示绿色 `text-bg-success` badge，停用显示灰色 `text-bg-secondary` badge；筛选控件提交后保留 `q` 和 `status` 参数；重置恢复全部状态；详情页状态展示同步使用颜色标识；列表的策略数量提示与当前筛选结果一致。2026-05-13 的已过期/未生效 badge 与永久生效即时筛选 UI 扩展见 Phase 21。
 
 - [X] T135 [US4] Add backend permanent-end and start-date validation in `app/services/promotion_admin_service.py`, `app/models/promotion.py`
   模块: `US4 / Promotion Backend Guardrails`
@@ -2120,3 +2120,68 @@ T045 Role-sensitive help delivery
 - 与 SQL schema 约束不冲突：不修改 `DATETIME2` 列定义。
 - 与历史审计要求不冲突：不清理历史日志小数秒，审计输出按展示层格式化。
 - 与销售日期查询不冲突：半开区间覆盖历史小数秒数据，比 `23:59:59` 闭区间更安全。
+
+## Phase 21: 促销业务状态筛选与永久生效即时筛选
+
+**Purpose**: 修正促销策略列表把“启用/停用”直接等同于 `PromotionStrategies.Status` 的旧口径，补齐已过期、未生效两个业务状态筛选，并把“仅看永久生效”从随查询按钮提交改为点击复选框后立即应用。
+
+**Confirmed Boundary**:
+- 不修改 `PromotionStrategies` 表结构，不新增状态字段。
+- `Status` 仍只表示启停配置；列表业务状态由 `Status`、`StartTime`、`EndTime` 派生。
+- `/promotions/active` 继续表示结账可用的当前生效促销，不因列表筛选扩展而改变语义。
+- 本阶段不读取或修订 `docs/功能需求.docx`，该文件仅作为早期原始需求记录。
+
+**Independent Test**: 构造停用、已过期、未生效、当前启用和永久生效促销策略，确认列表页面、JSON 响应和筛选控件使用同一状态口径；点击“仅看永久生效”复选框后 URL 和列表结果立即变化且保留其它查询条件。
+
+- [x] T185 [US4] Record promotion business-status and immediate permanent-filter requirements in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/tasks.md`, `docs/verification-checklist.md`
+  模块: `US4 / Promotion Status Requirement Delta`
+  输入依赖: 用户确认不再读取 `docs/功能需求.docx`，并要求“仅看永久生效”点击即筛选
+  涉及文件或模块: `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/tasks.md`, `docs/verification-checklist.md`
+  目标: 文档明确状态筛选支持全部、启用、停用、已过期、未生效；状态栏按 `Status`、`StartTime`、`EndTime` 派生展示；“仅看永久生效”复选框点击后立即应用或取消筛选，并保留当前查询条件。
+  验收标准: 规格、契约、数据模型、计划、任务和人工验收清单均包含新口径；未要求 SQL schema 变更；未要求读取或更新 `docs/功能需求.docx`。
+
+- [ ] T186 [P] [US4] Add promotion business-status contract tests in `tests/contract/test_promotion_pages_contract.py`
+  模块: `US4 / Promotion Status Contract Tests`
+  输入依赖: `T185`
+  涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`
+  目标: 增加失败优先测试，覆盖 `/promotions?status=expired`、`/promotions?status=not_started`、`/promotions?status=active`、`/promotions?status=inactive` 四类互斥筛选。
+  验收标准: 测试数据包含 `Status=0` 停用、`Status=1` 且 `EndTime < now` 已过期、`Status=1` 且 `StartTime > now` 未生效、`Status=1` 且当前处于生效窗口内的启用策略；HTML 只展示目标状态策略，状态 badge 文案分别为启用、停用、已过期、未生效。
+
+- [ ] T187 [P] [US4] Add immediate permanent-filter page contract tests in `tests/contract/test_promotion_pages_contract.py`
+  模块: `US4 / Promotion Permanent Filter Tests`
+  输入依赖: `T185`
+  涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`
+  目标: 覆盖列表页“仅看永久生效”复选框的即时筛选行为。
+  验收标准: HTML 中复选框具备可被脚本绑定的稳定属性；勾选后目标 URL 包含 `permanent=1` 并保留已有 `q`、`status`、`start`、`end` 参数；取消后目标 URL 移除 `permanent` 且保留其它参数；该行为不依赖用户再次点击“筛选”按钮。
+
+- [ ] T188 [US4] Implement derived promotion list status filters in `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/blueprints/promotions/routes.py`, `app/models/promotion.py`
+  模块: `US4 / Promotion Derived Status Filtering`
+  输入依赖: `T186`
+  涉及文件或模块: `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/blueprints/promotions/routes.py`, `app/models/promotion.py`
+  目标: 在服务和仓储层统一解析并应用 `all|active|inactive|expired|not_started` 状态筛选，使用同一 helper 生成列表、详情和 JSON 的业务展示状态。
+  验收标准: `inactive` 匹配 `Status=0`；`expired` 匹配 `Status=1 AND EndTime < now`；`not_started` 匹配 `Status=1 AND StartTime > now`；`active` 匹配 `Status=1 AND StartTime <= now AND EndTime >= now`；非法状态按现有列表参数风格回退；`/promotions/active` 语义保持不变。
+
+- [ ] T189 [US4] Update promotion list and detail status UI plus immediate permanent filter in `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`
+  模块: `US4 / Promotion Status UI`
+  输入依赖: `T187`, `T188`
+  涉及文件或模块: `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`
+  目标: 列表筛选区新增“已过期”“未生效”状态入口；列表和详情状态栏使用派生业务状态；“仅看永久生效”复选框点击即提交筛选。
+  验收标准: 状态按钮包含全部、启用、停用、已过期、未生效；状态 badge 清晰区分启用、停用、已过期、未生效；永久生效复选框变化时立即跳转到保留当前条件的新查询 URL；普通“筛选”按钮仍可用于关键词和日期条件。
+
+- [ ] T190 [US4] Run focused promotion status regression and document manual evidence
+  模块: `US4 / Promotion Status Verification`
+  输入依赖: `T186-T189`
+  涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`, `docs/verification-checklist.md`
+  目标: 验证促销业务状态筛选、状态展示和永久生效即时筛选符合文档口径。
+  验收标准: 聚焦 contract 测试通过；人工截图覆盖 `/promotions?status=expired`、`/promotions?status=not_started` 和勾选/取消 `permanent=1`；确认未修改 SQL schema。
+
+### Phase 21 Dependencies & Execution Notes
+
+**Phase 内依赖**:
+- T185 先更新文档。
+- T186 和 T187 是失败优先契约测试，可并行。
+- T188 依赖状态筛选测试 T186。
+- T189 依赖即时筛选测试 T187 和后端派生状态 T188。
+- T190 为最终回归和人工证据记录。
+
+**建议执行顺序**: T185 → T186/T187 → T188 → T189 → T190

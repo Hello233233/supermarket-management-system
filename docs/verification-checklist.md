@@ -67,7 +67,8 @@
 | 场景 | 目标 | 自动化证据 | 人工证据 | 结果 | 备注 |
 | --- | --- | --- | --- | --- | --- |
 | 促销管理 | 生效期内促销可维护和查询 | `tests/contract/test_reporting_system_contract.py` | 促销页面截图 |  |  |
-| 促销状态筛选 | 促销列表支持全部、启用、停用状态筛选；`Status=1` 显示启用，`Status=0` 显示停用/失效，状态栏带颜色标识 | `tests/contract/test_promotion_pages_contract.py` | `/promotions?status=all`、`/promotions?status=active`、`/promotions?status=inactive` 截图，状态颜色截图 |  |  |
+| 促销状态筛选 | 促销列表支持全部、启用、停用、已过期、未生效状态筛选；状态栏按 `Status`、`StartTime`、`EndTime` 派生展示启用/停用/已过期/未生效并带颜色标识 | `tests/contract/test_promotion_pages_contract.py` | `/promotions?status=all`、`/promotions?status=active`、`/promotions?status=inactive`、`/promotions?status=expired`、`/promotions?status=not_started` 截图，状态颜色截图 |  |  |
+| 促销永久生效筛选 | 促销列表“仅看永久生效”复选框点击后立即应用或取消筛选，并保留当前关键词、状态和日期条件 | `tests/contract/test_promotion_pages_contract.py` | 勾选和取消“仅看永久生效”后的 URL 与列表结果截图 |  |  |
 | 促销永久生效 | 新增和编辑促销策略可选择永久生效；不修改 SQL schema，不新增 `IsPermanent`/`Permanent` 字段；保存后 `EndTime=9999-12-31 23:59:59`，`StartTime` 仍为真实开始时间 | `tests/contract/test_promotion_pages_contract.py`, `tests/unit/test_promotion_engine.py` | 新增/编辑表单截图、数据库中 `PromotionStrategies.EndTime` 查询截图 |  |  |
 | 取消永久生效 | 编辑页取消永久生效后不恢复旧 `EndTime`，结束时间默认今天后 30 天，且用户可重新编辑保存 | `tests/contract/test_promotion_pages_contract.py` | 取消开关后的默认结束时间截图、重新编辑后的详情页截图 |  |  |
 | 促销开始时间上限 | 新增和编辑促销策略时，`StartTime` 不能超过今天后推 1 年；永久生效的远期 `EndTime` 不放宽该限制 | `tests/contract/test_reporting_system_contract.py`, `tests/unit/test_promotion_engine.py` | 超过一年后的错误提示截图、一年内开始时间保存成功截图 |  |  |
