@@ -43,6 +43,14 @@ def checkout():
     return jsonify(result), 201
 
 
+@pos_bp.post("/api/pos/preview")
+@roles_required(StaffRole.ADMIN, StaffRole.CASHIER)
+def preview():
+    payload = request.get_json(silent=True) or {}
+    result = CheckoutService(get_session()).preview(payload)
+    return jsonify(result)
+
+
 @pos_bp.get("/pos/checkout-result/<order_id>")
 @roles_required(StaffRole.ADMIN, StaffRole.CASHIER)
 def checkout_result(order_id: str):

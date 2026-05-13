@@ -1802,7 +1802,7 @@ T045 Role-sensitive help delivery
 
 **Independent Test**: 使用 Flask test client 登录收银员或管理员，构造会员、批次和促销后调用 `/api/pos/preview`，确认返回的总额、优惠、应付和命中促销与 `/api/pos/checkout` 一致，同时数据库订单数、库存和会员积分不变化。
 
-- [ ] T166 [US1] Add POS preview endpoint contract tests in `tests/contract/test_pos_contract.py`
+- [X] T166 [US1] Add POS preview endpoint contract tests in `tests/contract/test_pos_contract.py`
   模块: `US1 / POS Preview Contract`
   输入依赖: `T025`, `T028`, `T031`, `FR-008A`
   涉及文件或模块: `tests/contract/test_pos_contract.py`
@@ -1813,7 +1813,7 @@ T045 Role-sensitive help delivery
   4. 新增未授权/角色断言：未登录访问 `/api/pos/preview` 被重定向或拒绝；仓储员访问返回 403。
   验收标准: 新测试在实现前失败，失败原因是 `/api/pos/preview` 不存在或未返回预期字段；实现后通过。
 
-- [ ] T167 [US1] Extract side-effect-free checkout preview flow in `app/services/checkout_service.py`
+- [X] T167 [US1] Extract side-effect-free checkout preview flow in `app/services/checkout_service.py`
   模块: `US1 / Checkout Preview Service`
   输入依赖: `T166`
   涉及文件或模块: `app/services/checkout_service.py`
@@ -1824,7 +1824,7 @@ T045 Role-sensitive help delivery
   4. `preview()` 不得实例化 `StockService`、`PointsService`，不得调用 `uow.orders.add()`、`uow.promotions.add_relation()`、`uow.audit_logs.record()`，不得提交任何业务写入。
   验收标准: T166 中无副作用断言通过；现有 `tests/integration/test_checkout_flow.py` 仍证明最终结账会重新落库订单、库存、积分和促销关系。
 
-- [ ] T168 [US1] Add protected POS preview route in `app/blueprints/pos/routes.py`
+- [X] T168 [US1] Add protected POS preview route in `app/blueprints/pos/routes.py`
   模块: `US1 / POS Preview Route`
   输入依赖: `T167`
   涉及文件或模块: `app/blueprints/pos/routes.py`
@@ -1840,7 +1840,7 @@ T045 Role-sensitive help delivery
 
 **Independent Test**: 打开 `/pos`，绑定会员、加入可触发促销的商品后，页面展示原始金额、优惠金额、应付金额和命中促销；空购物车时绑定会员显示会员 chip，但预览区提示添加商品后计算优惠。
 
-- [ ] T169 [US1] Add POS preview display placeholders in `app/templates/pos/index.html` and `app/static/css/pos.css`
+- [X] T169 [US1] Add POS preview display placeholders in `app/templates/pos/index.html` and `app/static/css/pos.css`
   模块: `US1 / POS Preview UI`
   输入依赖: `T168`
   涉及文件或模块: `app/templates/pos/index.html`, `app/static/css/pos.css`
@@ -1851,7 +1851,7 @@ T045 Role-sensitive help delivery
   4. CSS 只做紧凑业务面板样式，不引入新框架，不使用营销式大卡片。
   验收标准: `/pos` HTML 中存在上述 data 属性；空页面默认展示“添加商品后计算优惠”。
 
-- [ ] T170 [US1] Wire POS preview refresh in `app/static/js/pos.js`
+- [X] T170 [US1] Wire POS preview refresh in `app/static/js/pos.js`
   模块: `US1 / POS Preview Frontend`
   输入依赖: `T168`, `T169`
   涉及文件或模块: `app/static/js/pos.js`
@@ -1863,7 +1863,7 @@ T045 Role-sensitive help delivery
   5. 保持 `saveDraftCart()` 只保存 `batchId` 和 `quantity`；不得把 `state.member` 或预览结果写入 `sessionStorage`。
   验收标准: 购物车行、数量和会员变化后预览刷新；空购物车绑定会员只更新 member chip，不触发预览请求；提交结账成功后预览回到空状态。
 
-- [ ] T171 [US1] Add POS preview page contract coverage in `tests/contract/test_pos_contract.py`
+- [X] T171 [US1] Add POS preview page contract coverage in `tests/contract/test_pos_contract.py`
   模块: `US1 / POS Preview Page Contract`
   输入依赖: `T169`, `T170`
   涉及文件或模块: `tests/contract/test_pos_contract.py`
@@ -1875,7 +1875,7 @@ T045 Role-sensitive help delivery
 
 ### Phase 18-3: 回归与人工验收 (Priority: P1)
 
-- [ ] T172 [US1] Run POS preview regression and browser verification in `tests/contract/test_pos_contract.py`, `tests/integration/test_checkout_flow.py`, `tests/unit/test_promotion_engine.py`, `/pos`
+- [X] T172 [US1] Run POS preview regression and browser verification in `tests/contract/test_pos_contract.py`, `tests/integration/test_checkout_flow.py`, `tests/unit/test_promotion_engine.py`, `/pos`
   模块: `验收`
   输入依赖: `T166`-`T171`
   涉及文件或模块: `tests/contract/test_pos_contract.py`, `tests/integration/test_checkout_flow.py`, `tests/unit/test_promotion_engine.py`, `/pos`

@@ -118,6 +118,27 @@
           </table>
         </div>
 
+        <div class="pos-preview mt-4" data-preview-status>
+          添加商品后计算优惠
+        </div>
+
+        <div class="pos-preview-detail mt-3" style="display:none;">
+          <div class="preview-row">
+            <span>原始金额</span>
+            <strong data-preview-total>0.00</strong>
+          </div>
+          <div class="preview-row">
+            <span>优惠金额</span>
+            <strong class="text-success" data-preview-discount>0.00</strong>
+          </div>
+          <div class="preview-row preview-row--actual">
+            <span>应付金额</span>
+            <strong class="fs-5" data-preview-actual>0.00</strong>
+          </div>
+        </div>
+
+        <div class="pos-promotions mt-3" data-preview-promotions style="display:none;"></div>
+
         <div class="pos-totals mt-4">
           <div>
             <span class="text-muted d-block">预计金额</span>
@@ -135,6 +156,7 @@
   "lookupProductUrl": "{{ url_for('pos.lookup_product') }}",
   "lookupBatchBaseUrl": "{{ url_for('pos.lookup_batch', batch_id='__BATCH__') }}",
   "checkoutUrl": "{{ url_for('pos.checkout') }}",
+  "previewUrl": "{{ url_for('pos.preview') }}",
   "searchMemberUrl": "{{ url_for('members.search_member') }}"
 }
 </script>

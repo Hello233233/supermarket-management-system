@@ -97,6 +97,59 @@
   min-width: 3.25rem;
 }
 
+.pos-preview {
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+  background: #f8f9fa;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  color: #6c757d;
+  font-size: 0.9rem;
+}
+
+.pos-preview-detail {
+  padding: 1rem 1.25rem;
+  border-radius: 0.75rem;
+  background: #f7f9fc;
+  border: 1px solid rgba(13, 110, 253, 0.1);
+}
+
+.preview-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.preview-row:last-child {
+  border-bottom: 0;
+}
+
+.preview-row--actual {
+  margin-top: 0.3rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid rgba(13, 110, 253, 0.15);
+  border-bottom: 0;
+}
+
+.pos-promotions {
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+  background: #eef7f2;
+  border: 1px solid rgba(25, 135, 84, 0.15);
+  font-size: 0.88rem;
+}
+
+.pos-promotions .promo-tag {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(25, 135, 84, 0.12);
+  color: #198754;
+  font-size: 0.8rem;
+  margin-right: 0.5rem;
+}
+
 @media (max-width: 768px) {
   .pos-totals {
     flex-direction: column;

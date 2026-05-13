@@ -1,9 +1,14 @@
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 from pathlib import Path
 
 from app.models.enums import PromotionType, StaffRole
+from app.models.member import Member
+from app.models.order import Order
+from app.models.product_batch import ProductBatch
+from app.models.promotion import PromotionRelation
 from tests.conftest import seed_batch, seed_member, seed_product_graph, seed_promotion, seed_staff
 
 POS_SCRIPT = Path("app/static/js/pos.js")
@@ -220,3 +225,245 @@ def test_pos_batch_scan_endpoint_returns_valid_and_invalid_batch_shapes(
     expired_response = client.get("/api/pos/batches/SCAN-EXPIRED")
     assert expired_response.status_code == 409
     assert "不可售" in expired_response.get_json()["error"]
+
+
+# ── T166: POS preview endpoint contract tests ──────────────────────────
+
+
+def test_pos_preview_applies_promotions_without_side_effects(
+    client,
+    db_session,
+) -> None:
+    """POST /api/pos/preview returns correct totals and has zero DB side effects."""
+    seed_staff(db_session, staff_id="C002", account="cashier2", role=StaffRole.CASHIER.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-PREV1", shelf_stock="5.000", expiry_offset_days=15)
+    seed_batch(db_session, batch_id="B-PREV2", shelf_stock="8.000", expiry_offset_days=20)
+    seed_member(db_session, member_id="M-PREV", member_phone="13911111111", member_level="gold")
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-PREV-DISC",
+        strategy_name="Prev Milk 10% off",
+        discount_type=PromotionType.DISCOUNT.value,
+        discount_value="0.10",
+        product_id="PRD1",
+    )
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-PREV-REDUCE",
+        strategy_name="Prev Spend 20 save 5",
+        discount_type=PromotionType.REDUCTION.value,
+        discount_value="5.00",
+        threshold_amount="20.00",
+    )
+
+    orders_before = db_session.query(Order).count()
+    relations_before = db_session.query(PromotionRelation).count()
+    batch1_before = db_session.query(ProductBatch).filter_by(batch_id="B-PREV1").one()
+    shelf1_before = batch1_before.shelf_stock
+    member_before = db_session.query(Member).filter_by(member_id="M-PREV").one()
+    points_before = member_before.points
+
+    _login(client, account="cashier2")
+
+    preview = client.post(
+        "/api/pos/preview",
+        json={
+            "member_id": "M-PREV",
+            "items": [
+                {"batch_id": "B-PREV1", "quantity": "1.000"},
+                {"batch_id": "B-PREV2", "quantity": "1.000"},
+            ],
+        },
+    )
+    assert preview.status_code == 200, f"preview failed: {preview.get_json()}"
+    payload = preview.get_json()
+
+    # Totals must match checkout: 2 × 12.50 = 25.00 → 10% product discount 2.50 + order reduction 5.00 = 7.50
+    assert payload["totals"]["totalAmount"] == "25.00"
+    assert payload["totals"]["discountAmount"] == "7.50"
+    assert payload["totals"]["actualAmount"] == "17.50"
+
+    assert len(payload["items"]) == 2
+    assert {item["batchId"] for item in payload["items"]} == {"B-PREV1", "B-PREV2"}
+    assert {item["strategyId"] for item in payload["appliedPromotions"]} == {
+        "PROMO-PREV-DISC",
+        "PROMO-PREV-REDUCE",
+    }
+
+    # Preview must NOT include orderId or pointsEarned
+    assert "orderId" not in payload
+    assert "pointsEarned" not in payload
+
+    # Zero side effects: no new orders, relations, stock change, points change
+    db_session.expire_all()
+    assert db_session.query(Order).count() == orders_before
+    assert db_session.query(PromotionRelation).count() == relations_before
+    assert (
+        db_session.query(ProductBatch).filter_by(batch_id="B-PREV1").one().shelf_stock
+        == shelf1_before
+    )
+    assert (
+        db_session.query(Member).filter_by(member_id="M-PREV").one().points
+        == points_before
+    )
+
+
+def test_pos_preview_rejects_invalid_quantity_and_overstock(
+    client,
+    db_session,
+) -> None:
+    """POST /api/pos/preview validates quantity and stock like checkout does."""
+    seed_staff(db_session, staff_id="C003", account="cashier3", role=StaffRole.CASHIER.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-QTY", shelf_stock="2.000", expiry_offset_days=15)
+
+    _login(client, account="cashier3")
+
+    # Fractional quantity → 400
+    frac = client.post(
+        "/api/pos/preview",
+        json={"items": [{"batch_id": "B-QTY", "quantity": "1.500"}]},
+    )
+    assert frac.status_code == 400
+
+    # Exceeds shelf stock → 409
+    over = client.post(
+        "/api/pos/preview",
+        json={"items": [{"batch_id": "B-QTY", "quantity": "3.000"}]},
+    )
+    assert over.status_code == 409
+
+
+def test_pos_preview_treats_json_null_member_as_guest_cart(client, db_session) -> None:
+    """POST /api/pos/preview accepts member_id: null as an unbound member cart."""
+    seed_staff(db_session, staff_id="C004", account="cashier4", role=StaffRole.CASHIER.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-GUEST1", shelf_stock="5.000", expiry_offset_days=15)
+    seed_batch(db_session, batch_id="B-GUEST2", shelf_stock="5.000", expiry_offset_days=20)
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-GUEST-DISC",
+        strategy_name="Guest Milk 10% off",
+        discount_type=PromotionType.DISCOUNT.value,
+        discount_value="0.10",
+        product_id="PRD1",
+    )
+    seed_promotion(
+        db_session,
+        strategy_id="PROMO-GUEST-REDUCE",
+        strategy_name="Guest Spend 20 save 5",
+        discount_type=PromotionType.REDUCTION.value,
+        discount_value="5.00",
+        threshold_amount="20.00",
+    )
+
+    _login(client, account="cashier4")
+
+    preview = client.post(
+        "/api/pos/preview",
+        json={
+            "member_id": None,
+            "items": [
+                {"batch_id": "B-GUEST1", "quantity": "1"},
+                {"batch_id": "B-GUEST2", "quantity": "1"},
+            ],
+        },
+    )
+
+    assert preview.status_code == 200, preview.get_json()
+    payload = preview.get_json()
+    assert payload["memberId"] is None
+    assert payload["totals"]["totalAmount"] == "25.00"
+    assert payload["totals"]["discountAmount"] == "7.50"
+    assert payload["totals"]["actualAmount"] == "17.50"
+    assert {promo["strategyId"] for promo in payload["appliedPromotions"]} == {
+        "PROMO-GUEST-DISC",
+        "PROMO-GUEST-REDUCE",
+    }
+
+
+def test_pos_preview_enforces_rbac(client, db_session) -> None:
+    """POST /api/pos/preview requires ADMIN or CASHIER role."""
+    seed_staff(db_session, staff_id="W002", account="wh2", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-RBAC", shelf_stock="1.000", expiry_offset_days=15)
+
+    # Unauthenticated → redirected or 401
+    unauth = client.post(
+        "/api/pos/preview",
+        json={"items": [{"batch_id": "B-RBAC", "quantity": "1.000"}]},
+    )
+    assert unauth.status_code in (302, 401)
+
+    # Warehouse → 403
+    _login(client, account="wh2")
+    forbidden = client.post(
+        "/api/pos/preview",
+        json={"items": [{"batch_id": "B-RBAC", "quantity": "1.000"}]},
+    )
+    assert forbidden.status_code == 403
+
+
+# ── T171: POS preview page contract coverage ──────────────────────────
+
+
+def test_pos_page_exposes_preview_placeholders_and_preview_url(
+    client,
+    db_session,
+) -> None:
+    """T171: /pos page config includes previewUrl; JS and template have preview elements."""
+    seed_staff(db_session, staff_id="C171", account="cashier171", role=StaffRole.CASHIER.value)
+
+    _login(client, account="cashier171")
+    page = client.get("/pos")
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+
+    # pos-config must include previewUrl
+    assert '"previewUrl"' in html
+
+    # Template must contain preview data attributes and empty-state text
+    assert 'data-preview-total' in html
+    assert 'data-preview-discount' in html
+    assert 'data-preview-actual' in html
+    assert 'data-preview-promotions' in html
+    assert 'data-preview-status' in html
+    assert "添加商品后计算优惠" in html
+
+    script = POS_SCRIPT.read_text(encoding="utf-8")
+
+    # JS must contain refreshPreview function
+    assert "refreshPreview" in script
+
+    # JS must reference the preview data attributes
+    assert "data-preview-actual" in script
+    assert "data-preview-promotions" in script
+
+    # DRAFT_STORAGE_KEY save must still NOT include member
+    save_match = re.search(r"function saveDraftCart\(\) \{(?P<body>.*?)\n  \}", script, re.S)
+    assert save_match is not None
+    save_body = save_match.group("body")
+    assert "batchId" in save_body
+    assert "quantity" in save_body
+    assert "member" not in save_body.lower()
+
+    # pos-config JSON block must have previewUrl key
+    config_match = re.search(
+        r'id="pos-config">\s*\n?(?P<json>.*?)</script>',
+        html,
+        re.S,
+    )
+    assert config_match is not None
+    config_text = config_match.group("json")
+    assert "previewUrl" in config_text
+
+
+def test_pos_preview_empty_cart_invalidates_inflight_preview_response() -> None:
+    """T171: empty-cart preview refresh must invalidate older non-empty preview responses."""
+    script = POS_SCRIPT.read_text(encoding="utf-8")
+    function_start = script.index("async function refreshPreview()")
+    empty_branch = script.index("if (!rows.length)", function_start)
+    request_token = script.index("const requestId = ++previewRequestId;", function_start)
+
+    assert request_token < empty_branch

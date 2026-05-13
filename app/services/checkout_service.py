@@ -16,7 +16,7 @@ from app.models.promotion import PromotionRelation
 from app.repositories.order_repository import OrderRepository
 from app.services.common import format_quantity
 from app.services.points_service import PointsService
-from app.services.promotion_engine import CartLine, PromotionEngine
+from app.services.promotion_engine import CartLine, PromotionEngine, PromotionEvaluation
 from app.services.stock_service import StockService
 from app.services.unit_of_work import UnitOfWork
 from app.utils.errors import ConflictError, NotFoundError, ValidationError
@@ -33,6 +33,13 @@ def _qty(amount: Decimal) -> Decimal:
     return amount.quantize(QUANTITY, rounding=ROUND_HALF_UP)
 
 
+def _optional_text(value: object) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
 class CheckoutService:
     def __init__(self, session: Session) -> None:
         self.session = session
@@ -46,35 +53,13 @@ class CheckoutService:
             raise ValidationError("结账商品不能为空。")
 
         order_id = f"ORD-{uuid4().hex[:12].upper()}"
-        member_id = str(payload.get("member_id", "")).strip() or None
+        member_id = _optional_text(payload.get("member_id"))
         aggregated = self._aggregate_items(raw_items)
 
         with UnitOfWork.from_session(self.session) as uow:
-            member = uow.members.get_by_id(member_id) if member_id else None
-            if member_id and member is None:
-                raise NotFoundError(f"未找到会员 {member_id}。")
-
-            lines: list[CartLine] = []
-            for batch_id, quantity in aggregated.items():
-                batch = uow.product_batches.get_by_id_for_update(batch_id)
-                if batch is None:
-                    raise NotFoundError(f"未找到批次 {batch_id}。")
-                if batch.product is None or not batch.product.is_active or not batch.is_sellable():
-                    raise ConflictError(f"批次 {batch_id} 当前不可售。")
-                if batch.shelf_stock < quantity:
-                    raise ConflictError("货架库存不足，无法完成结账。")
-                lines.append(
-                    CartLine(
-                        batch_id=batch.batch_id,
-                        product_id=batch.product_id,
-                        product_name=batch.product.product_name,
-                        quantity=_qty(quantity),
-                        unit_price=_money(batch.product.retail_price),
-                    )
-                )
-
-            lines.sort(key=lambda item: (item.product_id, item.batch_id))
-            evaluation = PromotionEngine(uow.promotions).evaluate(lines, member=member)
+            lines, member, evaluation = self._resolve_cart(
+                uow, aggregated, member_id, for_write=True
+            )
 
             order = Order(
                 order_id=order_id,
@@ -185,3 +170,91 @@ class CheckoutService:
                 raise ValidationError("数量必须为正整数。")
             aggregated[batch_id] += _qty(amount)
         return aggregated
+
+    def preview(self, payload: Mapping[str, object]) -> dict[str, object]:
+        """Return a read-only checkout preview without any DB side effects."""
+        raw_items = payload.get("items")
+        if not isinstance(raw_items, Sequence) or isinstance(raw_items, str | bytes):
+            raise ValidationError("结账商品不能为空。")
+        if not raw_items:
+            raise ValidationError("结账商品不能为空。")
+
+        member_id = _optional_text(payload.get("member_id"))
+        aggregated = self._aggregate_items(raw_items)
+
+        with UnitOfWork.from_session(self.session) as uow:
+            lines, member, evaluation = self._resolve_cart(
+                uow, aggregated, member_id, for_write=False
+            )
+            # Preview explicitly rolled back — no writes occur.
+            uow.rollback()
+            return {
+                "memberId": member.member_id if member is not None else None,
+                "totals": {
+                    "totalAmount": f"{evaluation.total_amount:.2f}",
+                    "discountAmount": f"{evaluation.discount_amount:.2f}",
+                    "actualAmount": f"{evaluation.actual_amount:.2f}",
+                },
+                "items": [
+                    {
+                        "batchId": line.batch_id,
+                        "productId": line.product_id,
+                        "productName": line.product_name,
+                        "quantity": format_quantity(line.quantity),
+                        "unitPrice": f"{line.unit_price:.2f}",
+                        "lineTotal": f"{line.line_total:.2f}",
+                    }
+                    for line in lines
+                ],
+                "appliedPromotions": [
+                    {
+                        "strategyId": promotion.strategy_id,
+                        "strategyName": promotion.strategy_name,
+                        "discountAmount": f"{promotion.discount_amount:.2f}",
+                    }
+                    for promotion in evaluation.applied_promotions
+                ],
+            }
+
+    @staticmethod
+    def _resolve_cart(
+        uow: UnitOfWork,
+        aggregated: dict[str, Decimal],
+        member_id: str | None,
+        *,
+        for_write: bool,
+    ) -> tuple[list[CartLine], object | None, PromotionEvaluation]:
+        """Shared cart resolution: resolve member, fetch batches, evaluate promotions.
+
+        When *for_write* is True, batches are fetched with a row lock; otherwise
+        a plain read is used (suitable for preview).
+        """
+        member = uow.members.get_by_id(member_id) if member_id else None
+        if member_id and member is None:
+            raise NotFoundError(f"未找到会员 {member_id}。")
+
+        lines: list[CartLine] = []
+        for batch_id, quantity in aggregated.items():
+            if for_write:
+                batch = uow.product_batches.get_by_id_for_update(batch_id)
+            else:
+                batch = uow.product_batches.get_by_id(batch_id)
+            if batch is None:
+                raise NotFoundError(f"未找到批次 {batch_id}。")
+            if batch.product is None or not batch.product.is_active or not batch.is_sellable():
+                raise ConflictError(f"批次 {batch_id} 当前不可售。")
+            if batch.shelf_stock < quantity:
+                raise ConflictError("货架库存不足，无法完成结账。")
+            lines.append(
+                CartLine(
+                    batch_id=batch.batch_id,
+                    product_id=batch.product_id,
+                    product_name=batch.product.product_name,
+                    quantity=_qty(quantity),
+                    unit_price=_money(batch.product.retail_price),
+                )
+            )
+
+        lines.sort(key=lambda item: (item.product_id, item.batch_id))
+        evaluation = PromotionEngine(uow.promotions).evaluate(lines, member=member)
+        return lines, member, evaluation

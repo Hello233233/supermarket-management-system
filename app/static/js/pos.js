@@ -15,6 +15,8 @@
     },
   };
 
+  let previewRequestId = 0;
+
   const elements = {
     productId: document.getElementById("product-id"),
     batchId: document.getElementById("batch-id"),
@@ -28,6 +30,12 @@
     cartTotal: document.querySelector("[data-cart-total]"),
     cartTotalLarge: document.querySelector("[data-cart-total-large]"),
     scanFeedback: document.querySelector("[data-scan-feedback]"),
+    previewStatus: document.querySelector("[data-preview-status]"),
+    previewTotal: document.querySelector("[data-preview-total]"),
+    previewDiscount: document.querySelector("[data-preview-discount]"),
+    previewActual: document.querySelector("[data-preview-actual]"),
+    previewDetail: document.querySelector(".pos-preview-detail"),
+    previewPromotions: document.querySelector("[data-preview-promotions]"),
   };
 
   async function requestJson(url, options = {}) {
@@ -207,6 +215,78 @@
     elements.cartTotalLarge.textContent = totalAmount.toFixed(2);
   }
 
+  async function refreshPreview() {
+    const requestId = ++previewRequestId;
+    const rows = Array.from(state.cart.values());
+    if (!rows.length) {
+      if (elements.previewDetail) elements.previewDetail.style.display = "none";
+      if (elements.previewPromotions) elements.previewPromotions.style.display = "none";
+      if (elements.previewStatus) {
+        elements.previewStatus.style.display = "";
+        elements.previewStatus.textContent = "添加商品后计算优惠";
+      }
+      if (elements.previewTotal) elements.previewTotal.textContent = "0.00";
+      if (elements.previewDiscount) elements.previewDiscount.textContent = "0.00";
+      if (elements.previewActual) elements.previewActual.textContent = "0.00";
+      return;
+    }
+
+    const items = rows.map(function (item) {
+      return { batch_id: item.batchId, quantity: item.quantity };
+    });
+
+    try {
+      const payload = await requestJson(config.previewUrl, {
+        method: "POST",
+        body: JSON.stringify({
+          member_id: state.member ? state.member.memberId : null,
+          items: items,
+        }),
+      });
+
+      if (requestId !== previewRequestId) {
+        return;
+      }
+
+      if (elements.previewStatus) elements.previewStatus.style.display = "none";
+      if (elements.previewDetail) elements.previewDetail.style.display = "";
+      if (elements.previewTotal) elements.previewTotal.textContent = payload.totals.totalAmount;
+      if (elements.previewDiscount) elements.previewDiscount.textContent = "-" + payload.totals.discountAmount;
+      if (elements.previewActual) elements.previewActual.textContent = payload.totals.actualAmount;
+
+      if (elements.previewPromotions && payload.appliedPromotions && payload.appliedPromotions.length) {
+        elements.previewPromotions.style.display = "";
+        elements.previewPromotions.innerHTML =
+          "<div class=\"fw-semibold mb-1\">命中促销</div>" +
+          payload.appliedPromotions
+            .map(function (promo) {
+              return (
+                "<div><span class=\"promo-tag\">" +
+                escapeHtml(promo.strategyId) +
+                "</span>" +
+                escapeHtml(promo.strategyName) +
+                " -¥" +
+                escapeHtml(promo.discountAmount) +
+                "</div>"
+              );
+            })
+            .join("");
+      } else if (elements.previewPromotions) {
+        elements.previewPromotions.style.display = "none";
+      }
+    } catch (error) {
+      if (requestId !== previewRequestId) {
+        return;
+      }
+      if (elements.previewStatus) {
+        elements.previewStatus.style.display = "";
+        elements.previewStatus.textContent = "优惠预览暂不可用";
+      }
+      if (elements.previewDetail) elements.previewDetail.style.display = "none";
+      if (elements.previewPromotions) elements.previewPromotions.style.display = "none";
+    }
+  }
+
   function renderCart() {
     const rows = Array.from(state.cart.values());
     if (!rows.length) {
@@ -299,6 +379,7 @@
   function bindMember(member) {
     state.member = member;
     elements.memberChip.textContent = `${member.memberName} / ${member.memberPhone} / ${member.memberLevel}`;
+    refreshPreview();
   }
 
   function addBatchToCart(batch) {
@@ -330,6 +411,7 @@
     setStatus(`已将批次 ${batch.batchId} 加入购物车。`);
     renderCart();
     saveDraftCart();
+    refreshPreview();
     return true;
   }
 
@@ -366,6 +448,7 @@
     state.cart.set(batchId, item);
     renderCart();
     saveDraftCart();
+    refreshPreview();
   }
 
   async function lookupProduct() {
@@ -464,6 +547,7 @@
     clearDraftCart();
     elements.memberChip.textContent = "当前未绑定会员。";
     renderCart();
+    refreshPreview();
     setStatus(`订单 ${payload.orderId} 已结账完成，实收金额 ${payload.totals.actualAmount}。`);
     window.location.href = `/pos/checkout-result/${encodeURIComponent(payload.orderId)}`;
   }
@@ -489,6 +573,7 @@
         state.cart.delete(trigger.dataset.batch);
         renderCart();
         saveDraftCart();
+        refreshPreview();
         setStatus(`已将批次 ${trigger.dataset.batch} 从购物车移除。`);
       } else if (trigger.dataset.role === "quantity-decrement") {
         adjustCartQuantity(trigger.dataset.batch, -1);
@@ -536,8 +621,12 @@
     state.cart.set(batchId, item);
     renderCart();
     saveDraftCart();
+    refreshPreview();
   });
 
   renderCart();
-  restoreDraftCart().finally(focusBatchInput);
+  restoreDraftCart().finally(function () {
+    refreshPreview();
+    focusBatchInput();
+  });
 })();
