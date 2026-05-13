@@ -1,14 +1,14 @@
-from decimal import Decimal
-
-
-def format_quantity(value: Decimal | int | float | str | None) -> str:
+def format_quantity(value: int | float | str | None) -> str:
     """Convert a quantity value to an integer string representation.
 
-    All business-layer quantity values are validated as positive integers by
-    StockService._normalize() and CheckoutService._aggregate_items(). This
-    function converts the Decimal value (e.g. Decimal("5.000")) to a plain
-    integer string (e.g. "5") for JSON serialisation and template rendering.
+    Phase 22 stores business quantities as integers, so this helper only
+    centralizes the string conversion used by JSON and template contexts.
     """
     if value is None:
         return "0"
-    return str(int(Decimal(str(value))))
+    text = str(value)
+    if text.endswith(".000"):
+        return text[:-4]
+    if text.endswith(".0"):
+        return text[:-2]
+    return text

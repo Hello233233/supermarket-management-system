@@ -16,7 +16,6 @@ SHELF_REMOVE_TARGETS = {
     "unavailable": ("held_unavailable", "暂存不可售"),
     "hold": ("held_unavailable", "暂存不可售"),
 }
-INTEGER_QUANTITY = Decimal("1.000")
 SHELF_AREAS = ("A", "B", "C", "D", "H", "R", "S")
 SHELF_NUMBERS = tuple(f"{value:02d}" for value in range(1, 31))
 SHELF_LEVELS = tuple(f"{value:02d}" for value in range(1, 8))
@@ -28,13 +27,13 @@ class StockService:
         self.uow = uow
 
     @staticmethod
-    def _normalize(quantity: Decimal | int | float | str) -> Decimal:
+    def _normalize(quantity: Decimal | int | float | str) -> int:
         amount = Decimal(str(quantity))
         if amount <= 0:
             raise ValidationError("数量必须为正整数。")
         if amount != amount.to_integral_value():
             raise ValidationError("数量必须为正整数。")
-        return amount.quantize(INTEGER_QUANTITY)
+        return int(amount)
 
     @staticmethod
     def is_batch_sellable(batch, *, on_date: date | None = None) -> bool:

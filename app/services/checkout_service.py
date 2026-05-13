@@ -23,15 +23,10 @@ from app.utils.errors import ConflictError, NotFoundError, ValidationError
 from app.utils.formatting import truncate_to_seconds
 
 MONEY = Decimal("0.01")
-QUANTITY = Decimal("0.001")
 
 
 def _money(amount: Decimal) -> Decimal:
     return amount.quantize(MONEY, rounding=ROUND_HALF_UP)
-
-
-def _qty(amount: Decimal) -> Decimal:
-    return amount.quantize(QUANTITY, rounding=ROUND_HALF_UP)
 
 
 def _optional_text(value: object) -> str | None:
@@ -152,8 +147,8 @@ class CheckoutService:
         return order
 
     @staticmethod
-    def _aggregate_items(raw_items: Sequence[object]) -> dict[str, Decimal]:
-        aggregated: dict[str, Decimal] = defaultdict(lambda: Decimal("0.000"))
+    def _aggregate_items(raw_items: Sequence[object]) -> dict[str, int]:
+        aggregated: dict[str, int] = defaultdict(int)
         for raw_item in raw_items:
             if not isinstance(raw_item, Mapping):
                 raise ValidationError("每条结账商品都必须是对象。")
@@ -169,7 +164,7 @@ class CheckoutService:
                 raise ValidationError("数量格式不正确。") from exc
             if amount <= 0 or amount != amount.to_integral_value():
                 raise ValidationError("数量必须为正整数。")
-            aggregated[batch_id] += _qty(amount)
+            aggregated[batch_id] += int(amount)
         return aggregated
 
     def preview(self, payload: Mapping[str, object]) -> dict[str, object]:
@@ -220,7 +215,7 @@ class CheckoutService:
     @staticmethod
     def _resolve_cart(
         uow: UnitOfWork,
-        aggregated: dict[str, Decimal],
+        aggregated: dict[str, int],
         member_id: str | None,
         *,
         for_write: bool,
@@ -251,7 +246,7 @@ class CheckoutService:
                     batch_id=batch.batch_id,
                     product_id=batch.product_id,
                     product_name=batch.product.product_name,
-                    quantity=_qty(quantity),
+                    quantity=quantity,
                     unit_price=_money(batch.product.retail_price),
                 )
             )

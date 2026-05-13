@@ -30,12 +30,12 @@ class CartLine:
     batch_id: str
     product_id: str
     product_name: str
-    quantity: Decimal
+    quantity: Decimal | int
     unit_price: Decimal
 
     @property
     def line_total(self) -> Decimal:
-        return _money(self.quantity * self.unit_price)
+        return _money(Decimal(str(self.quantity)) * self.unit_price)
 
 
 @dataclass(slots=True)
@@ -199,6 +199,7 @@ class PromotionEngine:
         if base_amount <= 0:
             return Decimal("0.00")
 
+        quantity_value = Decimal(str(quantity))
         discount_value = strategy.discount_value or Decimal("0.00")
         promotion_type = PromotionType(strategy.discount_type)
 
@@ -209,12 +210,12 @@ class PromotionEngine:
         if promotion_type is PromotionType.REDUCTION:
             return _money(min(discount_value, base_amount))
         if promotion_type is PromotionType.BOGO:
-            integral_quantity = quantity.to_integral_value()
-            if quantity != integral_quantity:
+            integral_quantity = quantity_value.to_integral_value()
+            if quantity_value != integral_quantity:
                 return Decimal("0.00")
             free_units = int(integral_quantity) // 2
-            if free_units <= 0 or quantity == 0:
+            if free_units <= 0 or quantity_value == 0:
                 return Decimal("0.00")
-            unit_price = base_amount / quantity
+            unit_price = base_amount / quantity_value
             return _money(unit_price * Decimal(free_units))
         return Decimal("0.00")

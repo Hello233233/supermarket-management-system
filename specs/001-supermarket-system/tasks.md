@@ -2235,7 +2235,7 @@ T045 Role-sensitive help delivery
 
 #### Model
 
-- [ ] T193 [P] 更新 ProductBatch 模型 in `app/models/product_batch.py`
+- [X] T193 [P] 更新 ProductBatch 模型 in `app/models/product_batch.py`
   模块: `Model / BatchStatus`
   输入依赖: `T192`
   涉及文件或模块: `app/models/product_batch.py`
@@ -2247,7 +2247,7 @@ T045 Role-sensitive help delivery
 
 #### Repository 查询过滤
 
-- [ ] T194 [P] 更新 ProductBatchRepository 查询方法 in `app/repositories/product_batch_repository.py`
+- [X] T194 [P] 更新 ProductBatchRepository 查询方法 in `app/repositories/product_batch_repository.py`
   模块: `Repository / BatchStatus Filtering`
   输入依赖: `T193`
   涉及文件或模块: `app/repositories/product_batch_repository.py`
@@ -2498,7 +2498,7 @@ T045 Role-sensitive help delivery
 
 #### Model
 
-- [ ] T207 更新 PromotionStrategy 模型：IsPermanent 字段 + is_active / is_permanent 适配 NULL EndTime in `app/models/promotion.py`
+- [X] T207 更新 PromotionStrategy 模型：IsPermanent 字段 + is_active / is_permanent 适配 NULL EndTime in `app/models/promotion.py`
   模块: `Model / IsPermanent`
   输入依赖: `T206`
   涉及文件或模块: `app/models/promotion.py`
@@ -2520,7 +2520,7 @@ T045 Role-sensitive help delivery
 
 #### Service / Repository / Route / Utils 适配
 
-- [ ] T208 适配 PromotionAdminService：移除 9999 常量、_apply_permanent 写 IsPermanent、取消永久时 EndTime 必填、_validate 适配 NULL EndTime + **吸收 Phase 21 派生状态逻辑** in `app/services/promotion_admin_service.py`
+- [X] T208 适配 PromotionAdminService：移除 9999 常量、_apply_permanent 写 IsPermanent、取消永久时 EndTime 必填、_validate 适配 NULL EndTime + **吸收 Phase 21 派生状态逻辑** in `app/services/promotion_admin_service.py`
   模块: `Service / IsPermanent + Derived Status`
   输入依赖: `T207`
   涉及文件或模块: `app/services/promotion_admin_service.py`
@@ -2553,7 +2553,7 @@ T045 Role-sensitive help delivery
   7. `list_strategies()` 接受 `status` 参数（`all|active|inactive|expired|not_started`），委托 Repo 做 SQL 层筛选（见 T209）；`status=active` 必须包含普通 `active` 和 `permanent-active`
   验收标准: 新增永久促销不再写 9999 年；取消永久生效但未填 EndTime → ValidationError；派生状态逻辑覆盖 `inactive/not_started/permanent-active/expired/active`；`/promotions/active` 语义不变且不包含未来开始的永久促销。
 
-- [ ] T209 [P] 适配 PromotionRepository：list_active / permanent filter / end_date filter / **派生状态筛选** 使用 IsPermanent in `app/repositories/promotion_repository.py`
+- [X] T209 [P] 适配 PromotionRepository：list_active / permanent filter / end_date filter / **派生状态筛选** 使用 IsPermanent in `app/repositories/promotion_repository.py`
   模块: `Repository / IsPermanent + Status Filter`
   输入依赖: `T207`
   涉及文件或模块: `app/repositories/promotion_repository.py`
@@ -2732,7 +2732,7 @@ T045 Role-sensitive help delivery
 
 #### Model / Service / Template / Test 适配
 
-- [ ] T215 更新 Model + Service：库存和数量列改为 Integer，移除 Decimal 归一化残余 in `app/models/product_batch.py`, `app/models/order_detail.py`, `app/services/stock_service.py`, `app/services/checkout_service.py`, `app/services/common.py`
+- [X] T215 更新 Model + Service：库存和数量列改为 Integer，移除 Decimal 归一化残余 in `app/models/product_batch.py`, `app/models/order_detail.py`, `app/services/stock_service.py`, `app/services/checkout_service.py`, `app/services/common.py`
   模块: `Model+Service / Integer Quantities`
   输入依赖: `T214`
   涉及文件或模块: `app/models/product_batch.py`, `app/models/order_detail.py`, `app/services/stock_service.py`, `app/services/checkout_service.py`, `app/services/common.py`

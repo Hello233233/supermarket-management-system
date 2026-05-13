@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import and_, extract, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import selectinload
 
 from app.models.enums import RecordStatus
@@ -33,14 +33,30 @@ class PromotionRepository(BaseRepository):
         start_date: date | None = None,
         end_date: date | None = None,
         permanent: str | None = None,
+        now: datetime | None = None,
     ) -> list[PromotionStrategy]:
         statement = select(PromotionStrategy).options(selectinload(PromotionStrategy.product))
+        current_time = now or datetime.utcnow()
 
         conditions = []
         if status == "active":
             conditions.append(PromotionStrategy.status == int(RecordStatus.ACTIVE))
+            conditions.append(PromotionStrategy.start_time <= current_time)
+            conditions.append(
+                or_(
+                    PromotionStrategy.is_permanent_flag.is_(True),
+                    PromotionStrategy.end_time >= current_time,
+                )
+            )
         elif status == "inactive":
             conditions.append(PromotionStrategy.status == int(RecordStatus.INACTIVE))
+        elif status == "expired":
+            conditions.append(PromotionStrategy.status == int(RecordStatus.ACTIVE))
+            conditions.append(PromotionStrategy.is_permanent_flag.is_(False))
+            conditions.append(PromotionStrategy.end_time < current_time)
+        elif status == "not_started":
+            conditions.append(PromotionStrategy.status == int(RecordStatus.ACTIVE))
+            conditions.append(PromotionStrategy.start_time > current_time)
 
         if start_date is not None:
             conditions.append(
@@ -48,11 +64,14 @@ class PromotionRepository(BaseRepository):
             )
         if end_date is not None:
             conditions.append(
-                PromotionStrategy.end_time
-                < datetime.combine(end_date + timedelta(days=1), time.min)
+                or_(
+                    PromotionStrategy.end_time.is_(None),
+                    PromotionStrategy.end_time
+                    < datetime.combine(end_date + timedelta(days=1), time.min),
+                )
             )
         if permanent == "1":
-            conditions.append(extract("year", PromotionStrategy.end_time) == 9999)
+            conditions.append(PromotionStrategy.is_permanent_flag.is_(True))
 
         for keyword in keywords:
             pattern = f"%{keyword}%"
@@ -88,7 +107,12 @@ class PromotionRepository(BaseRepository):
             select(PromotionStrategy)
             .where(PromotionStrategy.status == int(RecordStatus.ACTIVE))
             .where(PromotionStrategy.start_time <= current_time)
-            .where(PromotionStrategy.end_time >= current_time)
+            .where(
+                or_(
+                    PromotionStrategy.is_permanent_flag.is_(True),
+                    PromotionStrategy.end_time >= current_time,
+                )
+            )
             .order_by(PromotionStrategy.strategy_id)
         )
         return list(self.session.scalars(statement))

@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Numeric
+from sqlalchemy import ForeignKey, Integer, Numeric
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -29,7 +29,7 @@ class OrderDetail(Base):
         ForeignKey("ProductBatches.BatchID"),
         nullable=False,
     )
-    quantity: Mapped[Decimal] = mapped_column("Quantity", Numeric(18, 3), nullable=False)
+    quantity: Mapped[int] = mapped_column("Quantity", Integer, nullable=False)
     sales_price: Mapped[Decimal] = mapped_column("SalesPrice", Numeric(18, 2), nullable=False)
 
     order: Mapped[Order] = relationship(back_populates="order_details")

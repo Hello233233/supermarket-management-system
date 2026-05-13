@@ -51,8 +51,8 @@ class ProductBatchService:
             manufacture_date=self._date(payload.get("manufacture_date"), field_name="生产日期"),
             expiry_date=self._date(payload.get("expiry_date"), field_name="到期日期"),
             purchase_price=self._decimal(payload.get("purchase_price"), field_name="采购价"),
-            warehouse_stock=Decimal("0"),
-            shelf_stock=Decimal("0"),
+            warehouse_stock=0,
+            shelf_stock=0,
             shelf_location=self._normalize_optional_shelf_location(payload),
         )
         self._validate_batch(batch)

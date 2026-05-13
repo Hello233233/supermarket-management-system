@@ -5,7 +5,7 @@ from __future__ import annotations
 import calendar
 import re
 from collections.abc import Mapping
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from sqlalchemy.orm import Session
@@ -17,8 +17,6 @@ from app.repositories.promotion_repository import PromotionRepository
 from app.services.member_level_service import MemberLevelService
 from app.services.unit_of_work import UnitOfWork
 from app.utils.errors import ConflictError, NotFoundError, ValidationError
-
-PERMANENT_END_TIME = datetime(9999, 12, 31, 23, 59, 59)
 
 
 class PromotionAdminService:
@@ -161,7 +159,7 @@ class PromotionAdminService:
             )
         if require_full_payload or "end_time" in payload or "endTime" in payload:
             strategy.end_time = self._datetime(
-                payload.get("end_time") or payload.get("endTime"),
+                payload.get("end_time") if "end_time" in payload else payload.get("endTime"),
                 field_name="结束时间",
                 is_end=True,
             )
@@ -206,19 +204,18 @@ class PromotionAdminService:
             return
         val = str(permanent_raw).strip()
         if val in ("1", "true", "True", "on"):
-            strategy.end_time = PERMANENT_END_TIME
+            strategy.is_permanent_flag = True
+            strategy.end_time = None
         elif val in ("0", "false", "False"):
-            explicit_end = payload.get("end_time") or payload.get("endTime")
-            if not explicit_end:
-                strategy.end_time = datetime.combine(
-                    date.today() + timedelta(days=30), time(23, 59, 59)
-                )
+            strategy.is_permanent_flag = False
 
     @staticmethod
     def _validate(strategy: PromotionStrategy) -> None:
         if not strategy.strategy_name:
             raise ValidationError("策略名称不能为空。")
-        if strategy.start_time > strategy.end_time:
+        if not strategy.is_permanent_flag and strategy.end_time is None:
+            raise ValidationError("非永久生效促销必须填写结束时间。")
+        if strategy.end_time is not None and strategy.start_time > strategy.end_time:
             raise ValidationError("开始时间必须早于结束时间。")
         today = date.today()
         try:
@@ -307,8 +304,10 @@ class PromotionAdminService:
         return value
 
     @staticmethod
-    def _datetime(raw: object, *, field_name: str, is_end: bool) -> datetime:
+    def _datetime(raw: object, *, field_name: str, is_end: bool) -> datetime | None:
         if raw in (None, ""):
+            if is_end:
+                return None
             raise ValidationError(f"{field_name}不能为空。")
         text = str(raw).strip()
         try:
@@ -342,9 +341,24 @@ class PromotionAdminService:
 
     @staticmethod
     def _resolve_status(status: str | None) -> str | None:
-        if status in ("active", "inactive"):
+        if status in ("all", "active", "inactive", "expired", "not_started"):
             return status
         return None
+
+    @staticmethod
+    def derive_business_status(strategy: PromotionStrategy, *, now: datetime | None = None) -> str:
+        current_time = now or datetime.utcnow()
+        if strategy.status != RecordStatus.ACTIVE:
+            return "inactive"
+        if current_time < strategy.start_time:
+            return "not_started"
+        if strategy.is_permanent_flag:
+            return "permanent-active"
+        if strategy.end_time is None:
+            return "inactive"
+        if current_time > strategy.end_time:
+            return "expired"
+        return "active"
 
     @staticmethod
     def _parse_date(raw: str | None) -> date | None:

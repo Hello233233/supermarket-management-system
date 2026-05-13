@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -44,7 +44,14 @@ class PromotionStrategy(Base):
         nullable=True,
     )
     start_time: Mapped[datetime] = mapped_column("StartTime", DateTime(), nullable=False)
-    end_time: Mapped[datetime] = mapped_column("EndTime", DateTime(), nullable=False)
+    end_time: Mapped[datetime | None] = mapped_column("EndTime", DateTime(), nullable=True)
+    is_permanent_flag: Mapped[bool] = mapped_column(
+        "IsPermanent",
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default="0",
+    )
     status: Mapped[int] = mapped_column("Status", nullable=False, default=int(RecordStatus.ACTIVE))
     remarks: Mapped[str | None] = mapped_column("Remarks", String(255), nullable=True)
     product_id: Mapped[str | None] = mapped_column(
@@ -58,13 +65,17 @@ class PromotionStrategy(Base):
 
     def is_active(self, when: datetime | None = None) -> bool:
         current_time = when or datetime.utcnow()
-        return (
-            self.status == RecordStatus.ACTIVE and self.start_time <= current_time <= self.end_time
-        )
+        if self.status != RecordStatus.ACTIVE:
+            return False
+        if self.start_time > current_time:
+            return False
+        if self.is_permanent_flag:
+            return True
+        return self.end_time is not None and current_time <= self.end_time
 
     @property
     def is_permanent(self) -> bool:
-        return self.end_time.year == 9999
+        return self.is_permanent_flag
 
 
 class PromotionRelation(Base):

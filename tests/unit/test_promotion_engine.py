@@ -255,7 +255,7 @@ def test_promotion_admin_accepts_start_time_within_one_year(db_session) -> None:
     assert strategy.strategy_id == "PROMO-NEAR"
 
 
-def test_promotion_admin_permanent_payload_sets_far_future_end_time(db_session) -> None:
+def test_promotion_admin_permanent_payload_sets_flag_and_null_end_time(db_session) -> None:
     from datetime import date, timedelta
 
     tomorrow = (date.today() + timedelta(days=1)).isoformat()
@@ -271,9 +271,8 @@ def test_promotion_admin_permanent_payload_sets_far_future_end_time(db_session) 
         "status": "1",
     }
     strategy = PromotionAdminService(db_session).create_strategy(payload, actor_id="A001")
-    assert strategy.end_time.year == 9999
-    assert strategy.end_time.month == 12
-    assert strategy.end_time.day == 31
+    assert strategy.is_permanent_flag is True
+    assert strategy.end_time is None
 
 
 def test_promotion_admin_permanent_does_not_relax_start_time_validation(db_session) -> None:
@@ -296,7 +295,7 @@ def test_promotion_admin_permanent_does_not_relax_start_time_validation(db_sessi
     assert "开始时间不能超过一年后" in str(exc_info.value)
 
 
-def test_promotion_admin_update_with_permanent_sets_far_future_end(db_session) -> None:
+def test_promotion_admin_update_with_permanent_sets_flag_and_null_end(db_session) -> None:
     from datetime import date, datetime, timedelta
 
     tomorrow = datetime.combine(date.today() + timedelta(days=1), datetime.min.time())
@@ -319,14 +318,14 @@ def test_promotion_admin_update_with_permanent_sets_far_future_end(db_session) -
     strategy = PromotionAdminService(db_session).update_strategy(
         "PROMO-UPD-PERM", payload, actor_id="A001"
     )
-    assert strategy.end_time.year == 9999
+    assert strategy.is_permanent_flag is True
+    assert strategy.end_time is None
 
 
-def test_promotion_admin_update_cancel_permanent_defaults_thirty_days(db_session) -> None:
+def test_promotion_admin_update_cancel_permanent_requires_explicit_end_time(db_session) -> None:
     from datetime import date, datetime, timedelta
 
     start_dt = datetime.combine(date.today() + timedelta(days=1), datetime.min.time())
-    far_end = datetime(9999, 12, 31, 23, 59, 59)
 
     seed_promotion = PromotionStrategy(
         strategy_id="PROMO-CANCEL-PERM",
@@ -335,18 +334,19 @@ def test_promotion_admin_update_cancel_permanent_defaults_thirty_days(db_session
         discount_value=Decimal("0.10"),
         threshold_amount=Decimal("100.00"),
         start_time=start_dt,
-        end_time=far_end,
+        end_time=None,
+        is_permanent_flag=True,
         status=1,
     )
     db_session.add(seed_promotion)
     db_session.flush()
 
     payload = {"permanent": "0"}
-    strategy = PromotionAdminService(db_session).update_strategy(
-        "PROMO-CANCEL-PERM", payload, actor_id="A001"
-    )
-    expected_end = (date.today() + timedelta(days=30))
-    assert strategy.end_time.date() == expected_end
+    with pytest.raises(ValidationError) as exc_info:
+        PromotionAdminService(db_session).update_strategy(
+            "PROMO-CANCEL-PERM", payload, actor_id="A001"
+        )
+    assert "非永久生效促销必须填写结束时间" in str(exc_info.value)
 
 
 def test_promotion_admin_update_cancel_permanent_with_json_false(db_session) -> None:
@@ -354,7 +354,6 @@ def test_promotion_admin_update_cancel_permanent_with_json_false(db_session) -> 
     from datetime import date, datetime, timedelta
 
     start_dt = datetime.combine(date.today() + timedelta(days=1), datetime.min.time())
-    far_end = datetime(9999, 12, 31, 23, 59, 59)
 
     seed_promotion = PromotionStrategy(
         strategy_id="PROMO-JSON-FALSE",
@@ -363,17 +362,18 @@ def test_promotion_admin_update_cancel_permanent_with_json_false(db_session) -> 
         discount_value=Decimal("0.10"),
         threshold_amount=Decimal("100.00"),
         start_time=start_dt,
-        end_time=far_end,
+        end_time=None,
+        is_permanent_flag=True,
         status=1,
     )
     db_session.add(seed_promotion)
     db_session.flush()
 
-    strategy = PromotionAdminService(db_session).update_strategy(
-        "PROMO-JSON-FALSE", {"permanent": False}, actor_id="A001"
-    )
-    expected_end = (date.today() + timedelta(days=30))
-    assert strategy.end_time.date() == expected_end
+    with pytest.raises(ValidationError) as exc_info:
+        PromotionAdminService(db_session).update_strategy(
+            "PROMO-JSON-FALSE", {"permanent": False}, actor_id="A001"
+        )
+    assert "非永久生效促销必须填写结束时间" in str(exc_info.value)
 
 
 def test_promotion_admin_rejects_start_time_exceeding_one_year_boundary(db_session) -> None:

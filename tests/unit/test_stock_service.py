@@ -76,7 +76,7 @@ def test_rollback_sale_restores_only_the_original_batch() -> None:
     assert other_batch.shelf_stock == Decimal("4.000")
     assert uow.audit_logs.records[-1]["metadata"] == {
         "batch_id": "B-ORIGINAL",
-        "quantity": "2.000",
+        "quantity": "2",
         "source": "ORD-VOID",
     }
 
@@ -119,7 +119,7 @@ def test_remove_shelf_stock_returns_quantity_to_warehouse_and_records_target() -
     assert batch.shelf_location == "A-01-01"
     assert uow.audit_logs.records[-1]["metadata"] == {
         "batch_id": "B001",
-        "quantity": "1.000",
+        "quantity": "1",
         "source": "shelf-remove",
         "target_status": "held_unavailable",
         "target_label": "暂存不可售",

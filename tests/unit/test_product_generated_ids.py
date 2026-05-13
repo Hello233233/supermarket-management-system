@@ -108,8 +108,8 @@ def test_get_next_batch_id_uses_today_sequence(db_session) -> None:
                 manufacture_date=date(2026, 4, 1),
                 expiry_date=date(2026, 5, 1),
                 purchase_price=Decimal("8.00"),
-                warehouse_stock=Decimal("0.000"),
-                shelf_stock=Decimal("0.000"),
+                warehouse_stock=0,
+                shelf_stock=0,
             ),
             ProductBatch(
                 batch_id="BAT202604160002",
@@ -117,8 +117,8 @@ def test_get_next_batch_id_uses_today_sequence(db_session) -> None:
                 manufacture_date=date(2026, 4, 2),
                 expiry_date=date(2026, 5, 2),
                 purchase_price=Decimal("8.00"),
-                warehouse_stock=Decimal("0.000"),
-                shelf_stock=Decimal("0.000"),
+                warehouse_stock=0,
+                shelf_stock=0,
             ),
             ProductBatch(
                 batch_id="BAT202604150099",
@@ -126,8 +126,8 @@ def test_get_next_batch_id_uses_today_sequence(db_session) -> None:
                 manufacture_date=date(2026, 4, 3),
                 expiry_date=date(2026, 5, 3),
                 purchase_price=Decimal("8.00"),
-                warehouse_stock=Decimal("0.000"),
-                shelf_stock=Decimal("0.000"),
+                warehouse_stock=0,
+                shelf_stock=0,
             ),
         ]
     )

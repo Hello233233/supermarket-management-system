@@ -31,13 +31,20 @@ class ProductBatchRepository(BaseRepository):
         )
         return self.session.scalar(statement)
 
-    def list_by_product(self, product_id: str) -> list[ProductBatch]:
+    def list_by_product(
+        self,
+        product_id: str,
+        *,
+        include_archived: bool = False,
+    ) -> list[ProductBatch]:
         statement = (
             select(ProductBatch)
             .options(joinedload(ProductBatch.product))
             .where(ProductBatch.product_id == product_id)
-            .order_by(ProductBatch.expiry_date, ProductBatch.batch_id)
         )
+        if not include_archived:
+            statement = statement.where(ProductBatch.batch_status == 1)
+        statement = statement.order_by(ProductBatch.expiry_date, ProductBatch.batch_id)
         return list(self.session.scalars(statement))
 
     def list_batch_ids(self) -> list[str]:
@@ -54,6 +61,7 @@ class ProductBatchRepository(BaseRepository):
             .options(joinedload(ProductBatch.product))
             .where(ProductBatch.product_id == product_id)
             .where(Product.product_status == int(ProductStatus.ACTIVE))
+            .where(ProductBatch.batch_status == 1)
             .where(ProductBatch.shelf_stock > 0)
             .where(ProductBatch.expiry_date >= reference_date)
             .order_by(ProductBatch.expiry_date, ProductBatch.batch_id)
@@ -71,10 +79,13 @@ class ProductBatchRepository(BaseRepository):
         shelf_level: str | None = None,
         state: str = "all",
         on_date: date | None = None,
+        include_archived: bool = False,
     ) -> list[ProductBatch]:
         reference_date = on_date or date.today()
         statement = select(ProductBatch).options(joinedload(ProductBatch.product))
 
+        if not include_archived:
+            statement = statement.where(ProductBatch.batch_status == 1)
         if batch_id:
             statement = statement.where(ProductBatch.batch_id.ilike(f"%{batch_id}%"))
         if product_id:
