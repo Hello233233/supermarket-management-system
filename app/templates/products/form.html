@@ -2,6 +2,20 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/sales-list.css') }}">
+<style>
+  .system-readonly-field {
+    background-color: #f1f3f5;
+    border-color: #d0d7de;
+    color: #495057;
+    cursor: not-allowed;
+  }
+
+  .system-readonly-field:focus {
+    background-color: #f1f3f5;
+    border-color: #d0d7de;
+    box-shadow: none;
+  }
+</style>
 {% endblock %}
 
 {% block content %}
@@ -19,7 +33,17 @@
             {% if not product %}
             <div class="col-md-4">
               <label class="form-label" for="product_id">商品编号</label>
-              <input class="form-control" id="product_id" name="product_id" required>
+              <input
+                class="form-control system-readonly-field"
+                id="product_id"
+                name="product_id"
+                type="text"
+                value="{{ next_product_id }}"
+                readonly
+                tabindex="-1"
+                aria-readonly="true"
+                required
+              >
             </div>
             {% endif %}
             <div class="col-md-4">

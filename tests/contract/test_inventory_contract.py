@@ -310,9 +310,10 @@ def test_products_endpoint_enforces_roles_and_returns_qr_label(client, db_sessio
     )
     payload = created.get_json()
     assert created.status_code == 201
-    assert payload["productId"] == "PRD2"
+    assert payload["productId"].startswith("PRD")
+    assert payload["productId"] != "PRD2"
     assert payload["status"] == "created"
-    created_product = db_session.get(Product, "PRD2")
+    created_product = db_session.get(Product, payload["productId"])
     assert created_product is not None
     assert created_product.unit == "180g/杯"
 
@@ -906,10 +907,11 @@ def test_product_create_without_batch_id_does_not_require_batch_payload(
     )
     assert response.status_code == 201
     payload = response.get_json()
-    assert payload["productId"] == "P-NO-BATCH"
+    assert payload["productId"].startswith("PRD")
+    assert payload["productId"] != "P-NO-BATCH"
 
     db_session.expire_all()
-    product = db_session.get(Product, "P-NO-BATCH")
+    product = db_session.get(Product, payload["productId"])
     assert product is not None
     assert product.product_name == "No Batch Product"
 

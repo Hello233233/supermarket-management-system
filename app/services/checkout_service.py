@@ -5,8 +5,6 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import datetime
-
-from app.utils.formatting import truncate_to_seconds
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import uuid4
 
@@ -22,6 +20,7 @@ from app.services.promotion_engine import CartLine, PromotionEngine, PromotionEv
 from app.services.stock_service import StockService
 from app.services.unit_of_work import UnitOfWork
 from app.utils.errors import ConflictError, NotFoundError, ValidationError
+from app.utils.formatting import truncate_to_seconds
 
 MONEY = Decimal("0.01")
 QUANTITY = Decimal("0.001")

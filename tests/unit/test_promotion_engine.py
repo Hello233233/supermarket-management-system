@@ -5,8 +5,8 @@ from decimal import Decimal
 
 import pytest
 
-from app.models.member import Member
 from app.models.enums import PromotionType
+from app.models.member import Member
 from app.models.promotion import PromotionStrategy
 from app.services.promotion_admin_service import PromotionAdminService
 from app.services.promotion_engine import CartLine, PromotionEngine

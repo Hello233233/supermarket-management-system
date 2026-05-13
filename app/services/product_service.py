@@ -98,12 +98,23 @@ class ProductService:
             raise NotFoundError(f"未找到商品 {product_id}。")
         return product
 
+    def get_next_product_id(self, *, today: date | None = None) -> str:
+        current_day = today or date.today()
+        prefix = f"PRD{current_day.strftime('%Y%m%d')}"
+        max_sequence = 0
+
+        for product_id in self.products.list_product_ids():
+            match = re.fullmatch(rf"{prefix}(\d{{4}})", product_id)
+            if not match:
+                continue
+            max_sequence = max(max_sequence, int(match.group(1)))
+
+        return f"{prefix}{max_sequence + 1:04d}"
+
     def create_product(
         self, payload: Mapping[str, object], *, actor_id: str
     ) -> Product:
-        product_id = str(payload.get("product_id", "")).strip()
-        if not product_id:
-            raise ValidationError("商品编号不能为空。")
+        product_id = self.get_next_product_id()
         if self.products.get_by_id(product_id):
             raise ConflictError(f"商品 {product_id} 已存在。")
 

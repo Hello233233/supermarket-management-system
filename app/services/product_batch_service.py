@@ -25,12 +25,23 @@ class ProductBatchService:
         self.system = SystemRepository(session)
         self.batch_labels = BatchLabelService()
 
+    def get_next_batch_id(self, *, today: date | None = None) -> str:
+        current_day = today or date.today()
+        prefix = f"BAT{current_day.strftime('%Y%m%d')}"
+        max_sequence = 0
+
+        for batch_id in self.batches.list_batch_ids():
+            match = re.fullmatch(rf"{prefix}(\d{{4}})", batch_id)
+            if not match:
+                continue
+            max_sequence = max(max_sequence, int(match.group(1)))
+
+        return f"{prefix}{max_sequence + 1:04d}"
+
     def create_batch(
         self, product_id: str, payload: Mapping[str, object], *, actor_id: str
     ) -> tuple[ProductBatch, str]:
-        batch_id = str(payload.get("batch_id", "")).strip()
-        if not batch_id:
-            raise ValidationError("批次号不能为空。")
+        batch_id = self.get_next_batch_id()
         if self.batches.get_by_id(batch_id):
             raise ConflictError(f"批次 {batch_id} 已存在。")
 

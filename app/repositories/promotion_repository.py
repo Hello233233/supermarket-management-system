@@ -48,7 +48,8 @@ class PromotionRepository(BaseRepository):
             )
         if end_date is not None:
             conditions.append(
-                PromotionStrategy.end_time < datetime.combine(end_date + timedelta(days=1), time.min)
+                PromotionStrategy.end_time
+                < datetime.combine(end_date + timedelta(days=1), time.min)
             )
         if permanent == "1":
             conditions.append(extract("year", PromotionStrategy.end_time) == 9999)

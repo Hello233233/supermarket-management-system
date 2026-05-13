@@ -12,6 +12,7 @@ The tests are designed to FAIL initially because:
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -88,6 +89,33 @@ def test_product_form_uses_supplier_select_with_active_options(client, db_sessio
 
     disabled_option_start = edit_html.index('value="SUP-X"')
     assert "selected" in edit_html[disabled_option_start : disabled_option_start + 120]
+
+
+def test_new_product_page_shows_readonly_system_product_id(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    supplier = Supplier(
+        supplier_id="SUP-A",
+        company_name="Active Supplier",
+        contact_person="Li",
+        contact_phone="021-10000000",
+        business_status=BusinessStatus.ACTIVE.value,
+        address="Shanghai",
+    )
+    db_session.add(supplier)
+    db_session.commit()
+
+    _login(client, account="warehouse")
+
+    page = client.get("/products/new")
+
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert 'id="product_id"' in html
+    assert 'name="product_id"' in html
+    assert "system-readonly-field" in html
+    assert "readonly" in html
+    assert 'aria-readonly="true"' in html
+    assert re.search(r'value="PRD\d{8}0001"', html)
 
 
 # ---------------------------------------------------------------------------
@@ -363,6 +391,22 @@ class TestNewBatchCreatePage:
         assert 'name="shelf_number"' in html
         assert 'name="shelf_level"' in html
 
+    def test_new_batch_page_shows_readonly_system_batch_id(self, app, client, db_session):
+        seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+        supplier, product = seed_product_graph(db_session)
+
+        _login(client, account="warehouse")
+        page = client.get(f"/products/{product.product_id}/batches/new")
+        assert page.status_code == 200
+        html = page.get_data(as_text=True)
+
+        assert 'id="batch_id"' in html
+        assert 'name="batch_id"' in html
+        assert "system-readonly-field" in html
+        assert "readonly" in html
+        assert 'aria-readonly="true"' in html
+        assert re.search(r'value="BAT\d{8}0001"', html)
+
     def test_new_batch_page_has_no_stock_input_fields(self, app, client, db_session):
         seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
         supplier, product = seed_product_graph(db_session)
@@ -580,10 +624,10 @@ class TestBatchCreatePost:
         )
         assert response.status_code == 201
         payload = response.get_json()
-        assert payload["batchId"] == "B-CREATE-001"
+        assert re.fullmatch(r"BAT\d{8}0001", payload["batchId"])
 
         db_session.expire_all()
-        batch = db_session.get(ProductBatch, "B-CREATE-001")
+        batch = db_session.get(ProductBatch, payload["batchId"])
         assert batch is not None
         assert batch.warehouse_stock == Decimal("0.000"), \
             "New batch warehouse_stock must default to 0"
@@ -606,7 +650,7 @@ class TestBatchCreatePost:
         )
         assert response.status_code == 404
 
-    def test_batch_create_fails_for_duplicate_batch_id(self, app, client, db_session):
+    def test_batch_create_ignores_submitted_duplicate_batch_id(self, app, client, db_session):
         seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
         supplier, product = seed_product_graph(db_session)
         seed_batch(db_session, batch_id="B-DUP-CREATE")
@@ -622,7 +666,10 @@ class TestBatchCreatePost:
                 "purchase_price": "10.00",
             },
         )
-        assert response.status_code == 409
+        assert response.status_code == 201
+        payload = response.get_json()
+        assert re.fullmatch(r"BAT\d{8}0001", payload["batchId"])
+        assert payload["batchId"] != "B-DUP-CREATE"
 
     def test_batch_create_enforces_roles(self, app, client, db_session):
         seed_staff(db_session, staff_id="C001", account="cashier", role=StaffRole.CASHIER.value)
@@ -696,9 +743,10 @@ class TestBatchCreatePost:
         )
         # Should succeed but stock must be 0
         assert response.status_code == 201
+        payload = response.get_json()
 
         db_session.expire_all()
-        batch = db_session.get(ProductBatch, "B-STKIGN-001")
+        batch = db_session.get(ProductBatch, payload["batchId"])
         assert batch is not None
         assert batch.warehouse_stock == Decimal("0.000"), \
             "warehouse_stock must be 0 even if submitted"

@@ -67,6 +67,10 @@ class ProductRepository(BaseRepository):
         )
         return self.session.scalar(statement)
 
+    def list_product_ids(self) -> list[str]:
+        statement = select(Product.product_id).order_by(Product.product_id)
+        return list(self.session.scalars(statement))
+
     def has_batches(self, product_id: str) -> bool:
         statement = (
             select(func.count())

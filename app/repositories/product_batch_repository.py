@@ -40,6 +40,10 @@ class ProductBatchRepository(BaseRepository):
         )
         return list(self.session.scalars(statement))
 
+    def list_batch_ids(self) -> list[str]:
+        statement = select(ProductBatch.batch_id).order_by(ProductBatch.batch_id)
+        return list(self.session.scalars(statement))
+
     def list_sellable_batches(
         self, product_id: str, *, on_date: date | None = None
     ) -> list[ProductBatch]:

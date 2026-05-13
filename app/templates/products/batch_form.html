@@ -2,6 +2,20 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/sales-list.css') }}">
+<style>
+  .system-readonly-field {
+    background-color: #f1f3f5;
+    border-color: #d0d7de;
+    color: #495057;
+    cursor: not-allowed;
+  }
+
+  .system-readonly-field:focus {
+    background-color: #f1f3f5;
+    border-color: #d0d7de;
+    box-shadow: none;
+  }
+</style>
 {% endblock %}
 
 {% block content %}
@@ -40,7 +54,7 @@
           <div class="row g-3">
             <div class="col-md-4">
               <label class="form-label" for="batch_id">批次号</label>
-              <input class="form-control" id="batch_id" value="{{ batch.batchId }}" readonly disabled>
+              <input class="form-control system-readonly-field" id="batch_id" value="{{ batch.batchId }}" readonly disabled aria-readonly="true">
               <div class="form-text">批次号创建后不可修改。</div>
             </div>
             <div class="col-md-4">
@@ -269,7 +283,17 @@
           <div class="row g-3">
             <div class="col-md-4">
               <label class="form-label" for="batch_id">批次号</label>
-              <input class="form-control" id="batch_id" name="batch_id" required>
+              <input
+                class="form-control system-readonly-field"
+                id="batch_id"
+                name="batch_id"
+                type="text"
+                value="{{ next_batch_id }}"
+                readonly
+                tabindex="-1"
+                aria-readonly="true"
+                required
+              >
             </div>
             <div class="col-md-4">
               <label class="form-label" for="manufacture_date">生产日期</label>

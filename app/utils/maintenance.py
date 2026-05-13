@@ -9,14 +9,13 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
-
-from app.utils.formatting import format_audit_display
 from pathlib import Path
 from typing import Any
 
 from flask import current_app
 
 from app.utils.errors import ConflictError
+from app.utils.formatting import format_audit_display
 
 
 def _empty_state() -> dict[str, Any]:

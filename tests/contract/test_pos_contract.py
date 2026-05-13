@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-from decimal import Decimal
 from pathlib import Path
 
 from app.models.enums import PromotionType, StaffRole
@@ -279,7 +278,8 @@ def test_pos_preview_applies_promotions_without_side_effects(
     assert preview.status_code == 200, f"preview failed: {preview.get_json()}"
     payload = preview.get_json()
 
-    # Totals must match checkout: 2 × 12.50 = 25.00 → 10% product discount 2.50 + order reduction 5.00 = 7.50
+    # Totals must match checkout: 2 × 12.50 = 25.00,
+    # then 10% product discount 2.50 plus order reduction 5.00.
     assert payload["totals"]["totalAmount"] == "25.00"
     assert payload["totals"]["discountAmount"] == "7.50"
     assert payload["totals"]["actualAmount"] == "17.50"

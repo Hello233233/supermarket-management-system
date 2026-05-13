@@ -168,9 +168,6 @@ class PromotionAdminService:
         if require_full_payload or "status" in payload:
             strategy.status = self._status(payload.get("status", RecordStatus.ACTIVE.value))
 
-        discount_type_changed = (
-            require_full_payload or "discount_type" in payload or "discountType" in payload
-        )
         discount_value_changed = (
             require_full_payload or "discount_value" in payload or "discountValue" in payload
         )

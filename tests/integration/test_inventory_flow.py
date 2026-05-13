@@ -257,7 +257,8 @@ def test_product_can_have_multiple_batches_added(client, db_session) -> None:
         },
     )
     assert create.status_code == 201
-    assert create.get_json()["productId"] == "ACC-PRD-BREAD"
+    product_id = create.get_json()["productId"]
+    assert product_id.startswith("PRD")
 
     batches_data = [
         {
@@ -283,33 +284,35 @@ def test_product_can_have_multiple_batches_added(client, db_session) -> None:
     created_ids: set[str] = set()
     for batch_payload in batches_data:
         response = client.post(
-            "/products/ACC-PRD-BREAD/batches",
+            f"/products/{product_id}/batches",
             json=batch_payload,
         )
         assert response.status_code == 201
         payload = response.get_json()
-        assert payload["batchId"] == batch_payload["batch_id"]
-        assert payload["productId"] == "ACC-PRD-BREAD"
+        assert payload["batchId"].startswith("BAT")
+        assert payload["batchId"] != batch_payload["batch_id"]
+        assert payload["productId"] == product_id
         assert payload["status"] == "created"
         created_ids.add(payload["batchId"])
 
     db_session.expire_all()
 
-    product = db_session.get(Product, "ACC-PRD-BREAD")
+    product = db_session.get(Product, product_id)
     assert product is not None
     assert product.product_name == "Toast Bread"
 
-    batch1 = db_session.get(ProductBatch, "BATCH-BREAD-001")
-    batch2 = db_session.get(ProductBatch, "BATCH-BREAD-002")
-    batch3 = db_session.get(ProductBatch, "BATCH-BREAD-003")
+    batch_ids = sorted(created_ids)
+    batch1 = db_session.get(ProductBatch, batch_ids[0])
+    batch2 = db_session.get(ProductBatch, batch_ids[1])
+    batch3 = db_session.get(ProductBatch, batch_ids[2])
 
     assert batch1 is not None
     assert batch2 is not None
     assert batch3 is not None
 
-    assert batch1.product_id == "ACC-PRD-BREAD"
-    assert batch2.product_id == "ACC-PRD-BREAD"
-    assert batch3.product_id == "ACC-PRD-BREAD"
+    assert batch1.product_id == product_id
+    assert batch2.product_id == product_id
+    assert batch3.product_id == product_id
 
     assert len({batch1.batch_id, batch2.batch_id, batch3.batch_id}) == 3
     assert batch1.batch_id != batch2.batch_id
@@ -351,10 +354,11 @@ def test_batch_edit_rejects_batch_id_change(client, db_session) -> None:
         },
     )
     assert create.status_code == 201
+    product_id = create.get_json()["productId"]
 
     # Create batch via dedicated Phase 13 batch endpoint
     batch_create = client.post(
-        "/products/PRD-FIX/batches",
+        f"/products/{product_id}/batches",
         json={
             "batch_id": "BATCH-FIX-001",
             "manufacture_date": "2026-04-01",
@@ -363,10 +367,11 @@ def test_batch_edit_rejects_batch_id_change(client, db_session) -> None:
         },
     )
     assert batch_create.status_code == 201
+    batch_id = batch_create.get_json()["batchId"]
 
     # Try to change batch_id through the batch edit endpoint
     response = client.patch(
-        "/products/PRD-FIX/batches/BATCH-FIX-001",
+        f"/products/{product_id}/batches/{batch_id}",
         json={
             "batch_id": "BATCH-FIX-002",
             "manufacture_date": "2026-05-01",
@@ -376,9 +381,9 @@ def test_batch_edit_rejects_batch_id_change(client, db_session) -> None:
     assert response.status_code == 400
 
     db_session.expire_all()
-    batch = db_session.get(ProductBatch, "BATCH-FIX-001")
+    batch = db_session.get(ProductBatch, batch_id)
     assert batch is not None
-    assert batch.batch_id == "BATCH-FIX-001"
+    assert batch.batch_id == batch_id
 
     # No side-effect batch creation
     assert db_session.get(ProductBatch, "BATCH-FIX-002") is None
@@ -414,11 +419,12 @@ def test_product_edit_cannot_create_or_modify_batches(client, db_session) -> Non
         },
     )
     assert create.status_code == 201
+    product_id = create.get_json()["productId"]
 
     db_session.expire_all()
     initial_count = (
         db_session.query(ProductBatch)
-        .filter(ProductBatch.product_id == "PRD-NOBATCH")
+        .filter(ProductBatch.product_id == product_id)
         .count()
     )
     assert initial_count == 0
@@ -426,7 +432,7 @@ def test_product_edit_cannot_create_or_modify_batches(client, db_session) -> Non
     # Attempt to smuggle batch creation / stock modification through product edit
     # Submit only batch fields; no product master fields are changed.
     attempt = client.patch(
-        "/products/PRD-NOBATCH",
+        f"/products/{product_id}",
         json={
             "batch_id": "BATCH-BYPASS",
             "warehouse_stock": "100.000",
@@ -446,13 +452,13 @@ def test_product_edit_cannot_create_or_modify_batches(client, db_session) -> Non
     bypass_batch = db_session.get(ProductBatch, "BATCH-BYPASS")
     assert bypass_batch is None  # Phase 13: product update must not create batches
 
-    product = db_session.get(Product, "PRD-NOBATCH")
+    product = db_session.get(Product, product_id)
     assert product is not None
     assert product.product_name == "No Batch Product"
 
     final_count = (
         db_session.query(ProductBatch)
-        .filter(ProductBatch.product_id == "PRD-NOBATCH")
+        .filter(ProductBatch.product_id == product_id)
         .count()
     )
     assert final_count == 0
@@ -486,10 +492,11 @@ def test_batch_edit_cannot_modify_stock_directly(client, db_session) -> None:
         },
     )
     assert create.status_code == 201
+    product_id = create.get_json()["productId"]
 
     # Create batch via dedicated endpoint — stock defaults to 0
     batch_create = client.post(
-        "/products/PRD-STOCK/batches",
+        f"/products/{product_id}/batches",
         json={
             "batch_id": "BATCH-STOCK-001",
             "manufacture_date": "2026-04-01",
@@ -498,16 +505,17 @@ def test_batch_edit_cannot_modify_stock_directly(client, db_session) -> None:
         },
     )
     assert batch_create.status_code == 201
+    batch_id = batch_create.get_json()["batchId"]
 
     # Only valid path for stock change — proper inbound
     inbound = client.post(
         "/inventory/inbound",
-        json={"batch_id": "BATCH-STOCK-001", "quantity": "10"},
+        json={"batch_id": batch_id, "quantity": "10"},
     )
     assert inbound.status_code == 201
 
     db_session.expire_all()
-    batch_before = db_session.get(ProductBatch, "BATCH-STOCK-001")
+    batch_before = db_session.get(ProductBatch, batch_id)
     assert batch_before is not None
     assert batch_before.warehouse_stock == Decimal("10.000")
     assert batch_before.shelf_stock == Decimal("0.000")
@@ -516,7 +524,7 @@ def test_batch_edit_cannot_modify_stock_directly(client, db_session) -> None:
 
     # Attempt to bypass stock ledger through batch edit
     attempt = client.patch(
-        "/products/PRD-STOCK/batches/BATCH-STOCK-001",
+        f"/products/{product_id}/batches/{batch_id}",
         json={
             "warehouse_stock": "999.000",
             "shelf_stock": "999.000",
@@ -526,7 +534,7 @@ def test_batch_edit_cannot_modify_stock_directly(client, db_session) -> None:
     assert attempt.status_code == 200
 
     db_session.expire_all()
-    batch_after = db_session.get(ProductBatch, "BATCH-STOCK-001")
+    batch_after = db_session.get(ProductBatch, batch_id)
     assert batch_after is not None
 
     # Stock must NOT have changed — stock fields are read-only in batch edit

@@ -118,10 +118,12 @@ def list_products():
 def new_product():
     session = get_session()
     suppliers, current_supplier_disabled = _supplier_form_options(session)
+    service = ProductService(session)
     return render_template(
         "products/form.html",
         page_title="新增商品",
         product=None,
+        next_product_id=service.get_next_product_id(),
         suppliers=suppliers,
         current_supplier_disabled=current_supplier_disabled,
     )
@@ -177,11 +179,13 @@ def update_product(product_id: str):
 def new_batch(product_id: str):
     session = get_session()
     product = ProductService(session).get_product(product_id)
+    batch_service = ProductBatchService(session)
     return render_template(
         "products/batch_form.html",
         page_title=f"新增批次 - {product.product_name}",
         product=product,
         batch=None,
+        next_batch_id=batch_service.get_next_batch_id(),
         shelf_areas=SHELF_AREAS,
         shelf_numbers=SHELF_NUMBERS,
         shelf_levels=SHELF_LEVELS,
