@@ -824,7 +824,7 @@ T045 Role-sensitive help delivery
   模块: `US1 / Integer Quantity and Normalized Unit Policy`
   输入依赖: `T025`, `T026`, `T029`, `T030`, `T031`
   确认依据: `app/static/js/pos.js` 当前购物车数量输入为 `step="0.001"`，变更时只校验 `> 0` 与库存上限；`app/services/checkout_service.py` 的 `_aggregate_items()` 只校验数量为正数并聚合；`app/templates/products/form.html` 当前 `Unit` 为自由文本，容易出现 `30个每箱`、`30/箱`、`三十个每盒` 等混乱表述。
-  决策记录: 2026-04-28 已决定采用课程版本整数模型：当前系统不支持称重/散装小数商品，土豆、面粉等按盒、袋、包等预包装商品建档；商品单位允许表达 `500g/瓶`、`30个/箱` 等包装规格，但必须由规格数量、规格单位、包装单位等受控字段组合生成；SQL 数量字段可继续保留 `DECIMAL(18,3)` 作为历史设计与兼容能力，但页面、服务和契约不得开放小数数量输入。
+  决策记录: 2026-04-28 已决定采用课程版本整数模型：当前系统不支持称重/散装小数商品，土豆、面粉等按盒、袋、包等预包装商品建档；商品单位允许表达 `500g/瓶`、`30个/箱` 等包装规格，但必须由规格数量、规格单位、包装单位等受控字段组合生成；页面、服务和契约不得开放小数数量输入。Phase 22 进一步将库存/销售数量 SQL 字段从 `DECIMAL(18,3)` 收口为 `INT`。
   输出产物: 规格/计划/数据模型/HTTP 契约中的整数数量口径和规范化商品单位口径、商品单位组件输入、商品/批次/库存动作/POS 数量输入约束、结账与库存服务端整数校验和测试覆盖。
   前端支持: 商品新增/编辑页不得自由填写完整 `Unit` 文本，必须通过受控组件生成 `500g/瓶`、`30个/箱`、`袋` 等规范化单位；商品批次库存、入库、报废、上架、下架和 POS 购物车数量输入均应使用整数约束；不得提示或提供称重/散装小数销售能力。
   验收标准: 前端和后端都拒绝小数、零和负数数量；直接调用 `/api/pos/checkout`、库存动作 POST 或商品批次维护不能绕过整数校验；商品单位服务端拒绝非规范自由文本并保存规范化结果；库存上限校验仍保持；订单明细数量与扣减库存一致。
@@ -1115,8 +1115,8 @@ T045 Role-sensitive help delivery
 
 ## Phase 14: Polish - Integer Quantity Display and Serialization
 
-**Purpose**: 修复库存数量在后端 JSON 序列化和前端模板展示中残留的小数尾数问题（如 `5.000` → `5`）。统一增加 `format_quantity()` 辅助函数，替换各 service 分散的 `f"{value:.3f}"` 序列化；前端模板将 `"%.3f"|format` 改为直接整数展示。保留现有整数校验逻辑，不修改 SQL schema。
-**Status**: 已完成。2026-05-11 已实现 T114-T127，118/119 测试通过（1 个预存问题与 Phase 14 无关）。
+**Purpose**: 修复库存数量在后端 JSON 序列化和前端模板展示中残留的小数尾数问题（如 `5.000` → `5`）。统一增加 `format_quantity()` 辅助函数，替换各 service 分散的 `f"{value:.3f}"` 序列化；前端模板将 `"%.3f"|format` 改为直接整数展示。Phase 14 当时只处理展示与序列化；Phase 22 进一步将数量 SQL 字段收口为 `INT`。
+**Status**: 已完成。2026-05-11 已实现 T114-T127，118/119 测试通过（1 个预存问题与 Phase 14 无关）。Phase 14 的“不改 SQL schema”边界已被 Phase 22 superseded。
 
 - [X] T114 [P] Create shared `format_quantity()` helper in `app/services/common.py`
   模块: `Phase 14 / Shared Formatter`
@@ -1222,24 +1222,24 @@ T045 Role-sensitive help delivery
 - `T115-T122` 全部可并行执行，因为各自修改独立文件。
 - `T123-T124` 可与 `T115-T122` 并行，但依赖对应 service 已将模板上下文中的数量转为整数。
 - `T125-T127` 在所有实现任务完成后执行，验证无回归。
-- 所有任务不修改 `sql/` 目录下的文件，不修改 `DECIMAL(18,3)` 字段类型。
+- Phase 14 本身不修改 `sql/` 目录下的文件；Phase 22 supersedes 此边界并负责将数量字段从 `DECIMAL(18,3)` 迁移为 `INT`。
 - 保留 `StockService._normalize()` 和 `CheckoutService._aggregate_items()` 中的现有整数校验逻辑。
 
 ---
 
 ## Phase 15: Defect Closure - Promotion Strategy Status Search and Permanent Effect
 
-**Purpose**: 追加促销策略列表与表单体验收口：列表参考供应商管理页支持状态筛选并用颜色标识状态；新增/编辑促销策略支持“不改 SQL schema”的永久生效开关；开始时间新增“不能超过今天后推 1 年”的前后端约束。2026-05-13 后续修订要求状态筛选从数据库启停字段扩展为业务展示状态，覆盖启用、停用、已过期、未生效，并要求“仅看永久生效”列表筛选点击即生效。
-**Status**: 待执行。本阶段只登记任务，不直接修改业务代码。
-**Confirmed Boundary**: 不新增 `PromotionStrategies` 字段，不修改 `sql/` schema；永久生效以固定远期 `EndTime=9999-12-31 23:59:59` 表达。取消永久生效不恢复旧结束时间，结束时间默认重置为今天后 30 天，且该逻辑与开始时间无关。列表状态由 `Status`、`StartTime`、`EndTime` 派生，不再把所有 `Status=1` 策略直接展示为“启用”。
+**Purpose**: 追加促销策略列表与表单体验收口：列表参考供应商管理页支持状态筛选并用颜色标识状态；新增/编辑促销策略支持永久生效开关；开始时间新增“不能超过今天后推 1 年”的前后端约束。Phase 22 最终要求状态筛选从数据库启停字段扩展为业务展示状态，覆盖启用、停用、已过期、未生效和永久生效，并要求“仅看永久生效”列表筛选点击即生效。
+**Status**: 已完成的历史任务；其中“不改 schema / 9999 哨兵 / 取消永久默认 30 天”的旧口径已被 Phase 22 superseded。本阶段不再作为新的执行入口。
+**Confirmed Boundary**: Phase 22 后永久生效以 `IsPermanent=1` 且 `EndTime=NULL` 表达；取消永久生效不恢复旧结束时间，且非永久促销必须显式填写 `EndTime`。列表状态由 `Status`、`StartTime`、`IsPermanent`、`EndTime` 按固定顺序派生，不再把所有 `Status=1` 策略直接展示为“启用”。
 
 - [X] T128 [US4] Record promotion permanent-effect and date-limit requirements in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `docs/verification-checklist.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`
   模块: `US4 / Promotion Requirement Delta`
   任务类别: 文档 / 验收
   输入依赖: `T073`, `T096`, `T097`
   涉及文件或模块: `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `docs/verification-checklist.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`
-  目标: 固化本阶段促销管理行为边界，明确不改 SQL schema、固定远期结束时间、取消永久后默认 30 天、开始时间最多后推 1 年、状态筛选和状态颜色标识，并补齐 plan 与 data-model 的 Phase 15 一致性说明。
-  验收标准: 文档明确 `StartTime` 仍为真实开始时间；永久生效只影响 `EndTime`；取消永久后 `EndTime` 不恢复旧值而默认写入今天后 30 天；新增和编辑都执行开始时间上限校验；列表状态筛选至少支持全部、启用、停用；`Status=1` 页面显示启用、`Status=0` 页面显示停用/失效且状态栏带颜色标识；HTTP 契约说明 `GET /promotions` 的 `q`/`status` 查询参数和 POST/PATCH 的 `permanent`/`permanent_effect`/`end_time` 语义；plan.md 包含 Phase 15 计划/约束；data-model.md 在 `PromotionStrategies` 表说明中记录 `9999-12-31 23:59:59` 应用层哨兵值；不得要求新增 `IsPermanent`、`Permanent` 或等价 SQL 字段。2026-05-13 的已过期/未生效和即时永久筛选扩展见 Phase 21。
+  目标: 固化本阶段促销管理行为边界；Phase 22 后最终边界为 `IsPermanent=1` 且 `EndTime=NULL` 表达永久生效、取消永久后必须显式填写 `EndTime`、开始时间最多后推 1 年、状态筛选和状态颜色标识，并补齐 plan 与 data-model 的一致性说明。
+  验收标准: 文档明确 `StartTime` 仍为真实开始时间；永久生效不放宽 `StartTime`；取消永久后 `EndTime` 不恢复旧值且缺失时返回校验错误；新增和编辑都执行开始时间上限校验；列表状态筛选至少支持全部、启用、停用、已过期、未生效；HTTP 契约说明 `GET /promotions` 的 `q`/`status`/`permanent` 查询参数和 POST/PATCH 的 `permanent`/`permanent_effect`/`end_time` 语义；plan.md 包含 Phase 22 计划/约束；data-model.md 在 `PromotionStrategies` 表说明中记录 `IsPermanent` 与 nullable `EndTime` 约束。2026-05-13 的已过期/未生效和即时永久筛选扩展由 Phase 22 吸收。
   完成记录: 2026-05-11 T128 仅修改规格、HTTP 契约、数据模型、计划、人工验收清单和本任务条目；未修改 `app/`、`tests/`、`sql/` 业务或测试文件；未勾选 `T129+`。
 
 - [X] T129 [P] [US4] Add promotion page regression tests in `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_reporting_system_contract.py`
@@ -1248,7 +1248,7 @@ T045 Role-sensitive help delivery
   输入依赖: `T128`
   涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_reporting_system_contract.py`
   目标: 先写失败优先测试，覆盖促销列表状态筛选、状态 badge、新增/编辑表单永久生效开关、结束时间只读状态、提示文案和错误回显。
-  验收标准: 测试断言 `/promotions?status=active` 只展示启用策略、`/promotions?status=inactive` 只展示停用策略、状态列包含 `text-bg-success` / `text-bg-secondary`；新增和编辑表单包含“永久生效”控件及“取消了永久生效就要重新写你要的结束时间，默认给30天”提示；错误回显时永久生效状态、远期结束时间或用户输入值不丢失。2026-05-13 的已过期/未生效和即时永久筛选扩展测试见 Phase 21。
+  验收标准: 测试断言 `/promotions?status=active` 展示普通启用和已开始的永久生效策略、`/promotions?status=inactive` 只展示停用策略、状态列包含颜色 badge；新增和编辑表单包含“永久生效”控件，取消永久后缺少结束时间时返回校验错误；错误回显时永久生效状态或用户输入值不丢失。2026-05-13 的已过期/未生效和即时永久筛选扩展测试由 Phase 22 吸收。
 
 - [X] T130 [P] [US4] Add promotion admin validation tests in `tests/unit/test_promotion_engine.py`, `tests/contract/test_reporting_system_contract.py`
   模块: `US4 / Promotion Validation Tests`
@@ -1256,15 +1256,15 @@ T045 Role-sensitive help delivery
   输入依赖: `T128`
   涉及文件或模块: `tests/unit/test_promotion_engine.py`, `tests/contract/test_reporting_system_contract.py`
   目标: 覆盖后端兜底规则：新增和编辑促销策略时 `StartTime` 不能超过今天后推 1 年，永久生效的远期 `EndTime` 不放宽 `StartTime`。
-  验收标准: 构造开始时间为今天后 1 年内的 payload 可通过；开始时间超过今天后推 1 年的 POST/PATCH 返回 400 并提示“开始时间不能超过一年后。”；永久生效 payload 写入远期 `EndTime` 时仍执行开始时间上限和 `StartTime <= EndTime` 校验。
+  验收标准: 构造开始时间为今天后 1 年内的 payload 可通过；开始时间超过今天后推 1 年的 POST/PATCH 返回 400 并提示“开始时间不能超过一年后。”；永久生效 payload 写入 `IsPermanent=1, EndTime=NULL` 时仍执行开始时间上限，且未来开始的永久促销不得显示为 active。
 
 - [X] T131 [US4] Implement promotion status filters following supplier list patterns in `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/blueprints/promotions/routes.py`
   模块: `US4 / Promotion Status Filtering`
   任务类别: 后端 / 查询
   输入依赖: `T129`
   涉及文件或模块: `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/blueprints/promotions/routes.py`
-  目标: 参考供应商管理的 `active_only` 查询分层，但促销列表采用更明确的三态筛选口径：全部、启用、停用。
-  验收标准: 服务层解析 `status=all|active|inactive`，非法值回退或拒绝方式与现有列表参数风格一致；仓储层在关键词筛选之外追加 `PromotionStrategies.Status` 条件；HTML 和 JSON 列表响应保留当前查询状态；不改变 `/promotions/active` 的既有语义。2026-05-13 的业务状态派生筛选扩展见 Phase 21。
+  目标: 参考供应商管理的 `active_only` 查询分层；Phase 22 后促销列表最终采用业务派生状态筛选，覆盖全部、启用、停用、已过期、未生效。
+  验收标准: 服务层解析 `status=all|active|inactive|expired|not_started`，非法值回退或拒绝方式与现有列表参数风格一致；仓储层在关键词筛选之外追加业务状态条件；HTML 和 JSON 列表响应保留当前查询状态；不改变 `/promotions/active` 的既有语义。2026-05-13 的业务状态派生筛选扩展由 Phase 22 吸收。
 
 - [X] T132 [US4] Extend reusable date-field max-date behavior from sales order sample in `app/static/js/sales-date-field.js`, `app/templates/promotions/form.html`
   模块: `US4 / Date Field Frontend Constraint`
@@ -1274,13 +1274,13 @@ T045 Role-sensitive help delivery
   目标: 参考销售订单样例中 `app/templates/sales/list.html` 的 `data-max-date="today"`、`app/static/js/sales-date-field.js` 的禁用未来日期逻辑，以及 `SalesQueryService` 的后端兜底模式；促销开始时间改为“不能超过今天后推 1 年”。
   验收标准: 日期控件支持促销开始时间的最大日期声明，例如 `data-max-date="today-plus-1-year"` 或等价显式上限；日历禁用超过一年后的日期，手输超过上限时显示“开始时间不能超过一年后（YYYY/MM/DD）。”并阻止提交；销售订单页面的 `data-max-date="today"` 行为和提示不回退。
 
-- [X] T133 [US4] Implement permanent-effect toggle without SQL changes in `app/templates/promotions/form.html`, `app/static/js/sales-date-field.js`, `app/services/promotion_admin_service.py`
+- [X] T133 [US4] Implement permanent-effect toggle in `app/templates/promotions/form.html`, `app/static/js/sales-date-field.js`, `app/services/promotion_admin_service.py`
   模块: `US4 / Promotion Permanent Effect`
   任务类别: 前端 / 后端
   输入依赖: `T129`, `T130`, `T132`
   涉及文件或模块: `app/templates/promotions/form.html`, `app/static/js/sales-date-field.js`, `app/services/promotion_admin_service.py`
-  目标: 新增/编辑促销策略表单提供“永久生效”开关；开启时结束时间写固定远期值并只读；取消时结束时间可编辑并默认今天后 30 天。
-  验收标准: 开启永久生效后 `end_time` 显示或提交为 `9999/12/31`，对应后端保存为 `9999-12-31 23:59:59`；结束时间输入框不可修改但仍能随表单提交；取消开关后不恢复旧结束时间，自动填今天后 30 天且用户可继续编辑；提示文案位于永久生效控件下方；开始时间不被该切换逻辑读取或改写。
+  目标: 新增/编辑促销策略表单提供“永久生效”开关；开启时保存 `IsPermanent=1, EndTime=NULL` 并禁用结束时间输入；取消时结束时间恢复可编辑且必须由用户显式填写。
+  验收标准: 开启永久生效后后端保存 `IsPermanent=1, EndTime=NULL`；结束时间输入框不可修改且不会提交中文或 9999 哨兵；取消开关后不恢复旧结束时间、不自动填 today+30d，缺失结束时间时返回校验错误；提示文案位于永久生效控件下方；开始时间不被该切换逻辑读取或改写。
 
 - [X] T134 [US4] Update promotion list and detail status presentation in `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`
   模块: `US4 / Promotion Status UI`
@@ -1288,15 +1288,15 @@ T045 Role-sensitive help delivery
   输入依赖: `T131`
   涉及文件或模块: `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`
   目标: 促销列表参考供应商管理页的搜索和状态展示，状态栏使用颜色 badge，并在筛选区提供状态筛选控件。
-  验收标准: 启用显示绿色 `text-bg-success` badge，停用显示灰色 `text-bg-secondary` badge；筛选控件提交后保留 `q` 和 `status` 参数；重置恢复全部状态；详情页状态展示同步使用颜色标识；列表的策略数量提示与当前筛选结果一致。2026-05-13 的已过期/未生效 badge 与永久生效即时筛选 UI 扩展见 Phase 21。
+  验收标准: 启用/永久生效/停用/已过期/未生效均使用颜色 badge；筛选控件提交后保留 `q` 和 `status` 参数；重置恢复全部状态；详情页状态展示同步使用颜色标识；列表的策略数量提示与当前筛选结果一致。2026-05-13 的已过期/未生效 badge 与永久生效即时筛选 UI 扩展由 Phase 22 吸收。
 
 - [X] T135 [US4] Add backend permanent-end and start-date validation in `app/services/promotion_admin_service.py`, `app/models/promotion.py`
   模块: `US4 / Promotion Backend Guardrails`
   任务类别: 后端 / 校验
   输入依赖: `T130`, `T133`
   涉及文件或模块: `app/services/promotion_admin_service.py`, `app/models/promotion.py`
-  目标: 服务端集中定义远期结束时间常量和开始时间上限校验，新增和编辑共用；必要时在模型展示辅助中识别远期结束时间为永久生效，但不新增映射字段。
-  验收标准: `_apply_payload()` 或等价入口能识别表单/JSON 中的永久生效标记并覆盖 `end_time`；`_validate()` 拒绝 `strategy.start_time.date() > today + 1 year`；2 月 29 日场景采用自然年份后推规则并落到有效日期；`PromotionStrategy.is_active()` 对远期结束时间无需特殊分支即可保持永久生效；不修改 `sql/001_core_schema.sql`、`sql/002_constraints_and_reference_data.sql` 或模型列定义。
+  目标: 服务端集中处理 `IsPermanent`、nullable `EndTime` 和开始时间上限校验，新增和编辑共用；模型展示辅助通过 `is_permanent_flag` 识别永久生效。
+  验收标准: `_apply_payload()` 或等价入口能识别表单/JSON 中的永久生效标记并写入 `IsPermanent=1, EndTime=NULL`；`_validate()` 拒绝 `strategy.start_time.date() > today + 1 year`；2 月 29 日场景采用自然年份后推规则并落到有效日期；`PromotionStrategy.is_active()` 对未来开始的永久促销返回 False，对已开始的永久促销返回 True；Phase 22 修改 `sql/001_core_schema.sql` 和模型列定义以承载 `IsPermanent` 与 nullable `EndTime`。
 
 - [X] T136 [US4] Run focused promotion verification in `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_reporting_system_contract.py`, `tests/unit/test_promotion_engine.py`
   模块: `US4 / Promotion Verification`
@@ -1332,11 +1332,11 @@ T045 Role-sensitive help delivery
 
 ### Phase 15 Dependencies & Execution Notes
 
-- `T128` 先完成文档边界，避免后续实现误加 SQL 字段。
+- `T128` 先完成历史文档边界；Phase 22 已 supersede 该边界并允许受控新增 `IsPermanent`。
 - `T129-T130` 先写失败优先测试，分别覆盖页面行为和后端校验。
 - `T131` 可与 `T132` 并行；`T133` 依赖日期控件扩展和校验测试。
 - `T134` 依赖状态筛选后端参数；`T135` 是保存层兜底，必须覆盖新增和编辑。
-- `T136` 只运行聚焦测试；本阶段不得修改 `sql/`，不得引入 `IsPermanent`、`Permanent` 或等价新列。
+- `T136` 只运行聚焦测试；Phase 15 本身不再作为 schema 执行入口，`IsPermanent` 由 Phase 22 统一引入。
 - `T137-T139` 为策略编号自动生成与表单默认值闭环，依次依赖，在 `T136` 验证通过后执行。
 
 ---
@@ -2007,10 +2007,10 @@ T045 Role-sensitive help delivery
 
 ## Phase 20: 时间精度与展示口径统一
 
-**Purpose**: 在不修改 SQL schema 的前提下，统一促销配置时间、销售业务时间、系统日志/审计/追溯时间的写入、查询、页面展示、JSON 输出与 Excel 导出口径，避免 `DATETIME2(7)` 的存储精度直接泄露到业务界面。
+**Purpose**: 统一促销配置时间、销售业务时间、系统日志/审计/追溯时间的写入、查询、页面展示、JSON 输出与 Excel 导出口径，避免 `DATETIME2(7)` 的存储精度直接泄露到业务界面。Phase 20 本身不修改 SQL schema；Phase 22 对永久促销和数量字段做后续 schema convergence。
 
 **Confirmed Boundary**:
-- 不修改 `sql/` schema，不修改 `DATETIME2` 列定义。
+- Phase 20 本身不修改 `sql/` schema，不修改 `DATETIME2` 列定义；Phase 22 后续新增 `IsPermanent`、允许 `EndTime=NULL`，但仍不修改 `DATETIME2` 精度。
 - 不批量清理历史订单、系统日志、审计日志或追溯来源记录中的小数秒。
 - 促销配置时间写入秒级；销售业务时间未来写入秒级；审计日志保留小数秒写库能力。
 - 所有用户可见 `datetime` 输出不得裸用 `datetime.isoformat()`。
@@ -2022,8 +2022,8 @@ T045 Role-sensitive help delivery
   输入依赖: 用户最终时间精度规则
   涉及文件或模块: `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/contracts/http-interface.md`
   目标:
-  1. 记录本阶段不修改 SQL schema，`DATETIME2` 保留小数秒存储能力，历史小数秒不批量清理。
-  2. 记录促销配置时间写入秒级，日期型 `EndTime` 为 `23:59:59`，永久生效为 `9999-12-31 23:59:59`，不得再用 `time.max`。
+  1. 记录 Phase 20 不修改 SQL schema，`DATETIME2` 保留小数秒存储能力，历史小数秒不批量清理；Phase 22 后续负责 `IsPermanent` 和数量字段 schema convergence。
+  2. 记录促销配置时间写入秒级，日期型 `EndTime` 为 `23:59:59`，永久生效在 Phase 22 后为 `IsPermanent=1, EndTime=NULL`，不得再用 `time.max` 或 9999 哨兵。
   3. 记录销售日期筛选半开区间：`>= 当天 00:00:00` 且 `< 次日 00:00:00`。
   4. 记录日志/审计/追溯页面展示到小数点后 2 位、导出展示到小数点后 5 位。
   验收标准: 四个文档均含规则；未要求 schema migration；未要求清理历史日志或历史订单小数秒。
@@ -2057,10 +2057,10 @@ T045 Role-sensitive help delivery
   涉及文件或模块: `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/blueprints/promotions/routes.py`, `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`, `app/templates/promotions/form.html`
   目标:
   1. 日期型促销 `EndTime` 写入当天 `23:59:59`，不再写 `23:59:59.999999`。
-  2. 永久生效继续写 `9999-12-31 23:59:59`。
-  3. 取消永久生效默认结束时间写今天后 30 天的 `23:59:59`。
+  2. 永久生效在 Phase 22 后写 `IsPermanent=1, EndTime=NULL`，不再写 9999 哨兵。
+  3. 取消永久生效后必须显式填写结束时间，缺失时返回校验错误，不再默认写今天后 30 天。
   4. 促销列表、详情、编辑页和 JSON API 不展示小数秒。
-  验收标准: `time.max` 不再用于促销 EndTime；促销 API 返回秒级字符串；既有永久生效语义不变。
+  验收标准: `time.max` 不再用于促销 EndTime；促销 API 返回秒级字符串或永久促销 `endTime=null`；永久生效语义由 Phase 22 的 `IsPermanent` 规则接管。
 
 - [x] T181 [US3] Normalize sales business time filtering and outputs in `app/services/sales_query_service.py`, `app/services/checkout_service.py`, `app/blueprints/sales/routes.py`, `app/services/report_service.py`, `app/services/export_service.py`
   模块: `US3 / Sales Datetime Precision`
@@ -2121,67 +2121,737 @@ T045 Role-sensitive help delivery
 - 与历史审计要求不冲突：不清理历史日志小数秒，审计输出按展示层格式化。
 - 与销售日期查询不冲突：半开区间覆盖历史小数秒数据，比 `23:59:59` 闭区间更安全。
 
-## Phase 21: 促销业务状态筛选与永久生效即时筛选
+## Phase 21: 促销业务状态筛选与永久生效即时筛选 ⚠️ 已并入 Phase 22
 
-**Purpose**: 修正促销策略列表把“启用/停用”直接等同于 `PromotionStrategies.Status` 的旧口径，补齐已过期、未生效两个业务状态筛选，并把“仅看永久生效”从随查询按钮提交改为点击复选框后立即应用。
+**Status**: 本 Phase 只保留 T185 文档任务。T186–T190 已 superseded/absorbed by Phase 22-2（IsPermanent），不再单独执行。Phase 22 先落地 IsPermanent + EndTime=NULL 的 schema 基础，派生状态筛选直接基于新字段构建，避免在 9999 年哨兵上重复工作。
 
-**Confirmed Boundary**:
-- 不修改 `PromotionStrategies` 表结构，不新增状态字段。
-- `Status` 仍只表示启停配置；列表业务状态由 `Status`、`StartTime`、`EndTime` 派生。
-- `/promotions/active` 继续表示结账可用的当前生效促销，不因列表筛选扩展而改变语义。
-- 本阶段不读取或修订 `docs/功能需求.docx`，该文件仅作为早期原始需求记录。
-
-**Independent Test**: 构造停用、已过期、未生效、当前启用和永久生效促销策略，确认列表页面、JSON 响应和筛选控件使用同一状态口径；点击“仅看永久生效”复选框后 URL 和列表结果立即变化且保留其它查询条件。
-
-- [x] T185 [US4] Record promotion business-status and immediate permanent-filter requirements in `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/tasks.md`, `docs/verification-checklist.md`
+- [x] T185 [US4] Record promotion business-status and immediate permanent-filter requirements — **已完成**（文档已记录派生状态口径）
   模块: `US4 / Promotion Status Requirement Delta`
-  输入依赖: 用户确认不再读取 `docs/功能需求.docx`，并要求“仅看永久生效”点击即筛选
-  涉及文件或模块: `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/plan.md`, `specs/001-supermarket-system/tasks.md`, `docs/verification-checklist.md`
-  目标: 文档明确状态筛选支持全部、启用、停用、已过期、未生效；状态栏按 `Status`、`StartTime`、`EndTime` 派生展示；“仅看永久生效”复选框点击后立即应用或取消筛选，并保留当前查询条件。
-  验收标准: 规格、契约、数据模型、计划、任务和人工验收清单均包含新口径；未要求 SQL schema 变更；未要求读取或更新 `docs/功能需求.docx`。
+  状态: 已完成。
 
-- [ ] T186 [P] [US4] Add promotion business-status contract tests in `tests/contract/test_promotion_pages_contract.py`
-  模块: `US4 / Promotion Status Contract Tests`
-  输入依赖: `T185`
+**已吸收任务的映射**:
+
+| 原 Phase 21 | 功能 | 吸收至 |
+|:---|------|:---|
+| T186 状态筛选契约测试 | expired/not_started/active/inactive 筛选 | T213 IsPermanent 契约测试 |
+| T187 永久即时筛选测试 | 复选框点击即跳转 | T213 |
+| T188 派生状态实现 | 状态派生 helper + Repo 筛选 | T208 (Service) + T209 (Repo) |
+| T189 状态 UI + 即时筛选 | 列表/详情状态 badge + 永久复选框 | T211 模板 |
+| T190 回归验收 | 聚焦回归 | T219 全量回归 |
+
+**Superseded execution rule**: T186-T190 不得作为独立待办重新开启；任何实现、测试和验收均以 T208-T213/T219 为准。
+
+---
+
+---
+
+## Phase 22: SQL Schema Convergence / 数据库字段语义收口
+
+**Purpose**: 在不改变系统业务功能的前提下，收口三组历史 schema 语义缺口：① 批次已完成使命但仍在所有默认视图污染 → 新增 BatchStatus；② 用 9999 年表示永久生效 → 新增 IsPermanent 显式字段；③ 数量用 DECIMAL(18,3) 但项目永不实现称重 → 数量字段整数化。
+
+**Status**: 待执行（本阶段仅登记任务，不修改代码）。
+
+**Constraints**:
+- 三组变更共用同一个幂等 SQL 迁移流程，追加到 `sql/001_core_schema.sql`；CHECK 约束的相关调整追加到 `sql/002_constraints_and_reference_data.sql`。
+- 每组变更必须包含数据预检、旧数据迁移、NOT NULL / DEFAULT / CHECK 三步走，且所有 DDL 必须对已有对象做存在性检查（`sys.columns`、`sys.default_constraints`、`sys.check_constraints`），确保重复执行安全。
+- 旧数据不得被自动推断归档或丢失。
+- 每组 schema 改动必须有对应测试：旧数据迁移、新数据默认值、非法值约束、页面/接口行为、关键业务链路回归。
+- BatchStatus 归档必须穿透到所有库存写入操作的服务端校验（入库、报废、上架、下架、POS 结账），不能仅靠页面隐藏。
+- 非永久促销取消勾选时后端不得静默默认 EndTime。
+- API 序列化区分机器字段（null / true/false）与展示字段。
+- 数量迁移预检失败时阻断整个迁移并报告具体表、列、记录数。
+- **Schema 双路径一致性**：每次对 `sql/001_core_schema.sql` 的修改必须同时验证两条路径——① 新建数据库时执行完整的 `CREATE TABLE ...`，② 已有数据库执行 `ALTER TABLE ...` 迁移。两路径的最终 schema（列类型、NULL 约束、DEFAULT、CHECK）必须一致。
+- Phase 21 衍生状态筛选已并入本 Phase：促销列表的 `all|active|inactive|expired|not_started` 状态筛选、"仅看永久生效"复选框即时筛选、列表/详情业务状态 badge，全部基于 Phase 22 的 IsPermanent + EndTime=NULL 构建；派生业务状态内部包含 `permanent-active`，且 `active` 筛选包含普通 `active` 与 `permanent-active`。
+- 预警导出（FR-030B 延期）不在本 Phase 范围。
+
+---
+
+### Phase 22-0: 前置审计 (Priority: P1)
+
+**Goal**: 在执行任何 DDL 之前，审计 PromotionStrategies 和 ProductBatches 的现有约束，确保后续 ALTER 不因未知约束失败。
+
+**Independent Test**: 查询 `sys.check_constraints` 和 `sys.default_constraints`，确认 PromotionStrategies 不存在 `EndTime >= StartTime`、`EndTime IS NOT NULL` 等与 IsPermanent 冲突的约束；确认 ProductBatches 无 `BatchStatus` 残留列。
+
+- [ ] T191 审计 PromotionStrategies 和 ProductBatches 现有约束 in `sql/002_constraints_and_reference_data.sql` 及数据库
+  模块: `Schema / Pre-Audit`
+  输入依赖: 无
+  涉及文件或模块: `sql/002_constraints_and_reference_data.sql`，及目标数据库的 `sys.check_constraints`、`sys.default_constraints`、`sys.columns`
+  目标:
+  1. 查询 `SELECT name, definition FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(N'PromotionStrategies')`，确认无 `EndTime >= StartTime` 或 `EndTime IS NOT NULL` 约束。
+  2. 查询 `SELECT name FROM sys.default_constraints WHERE parent_object_id = OBJECT_ID(N'PromotionStrategies') AND col_name(parent_object_id, parent_column_id) = N'EndTime'`，确认 EndTime 默认值（若有）。
+  3. 查询 `SELECT name FROM sys.columns WHERE object_id = OBJECT_ID(N'ProductBatches') AND name = N'BatchStatus'`，确认列尚未存在。
+  4. 若有冲突约束，本任务中记录并补充到迁移脚本的 DROP/ALTER 步骤；若无冲突，确认可安全进入 T192。
+  5. 确认 `CK_ProductBatches_Stocks`（`WarehouseStock >= 0 AND ShelfStock >= 0`）和 `CK_OrderDetails_QuantityAndPrice`（`Quantity > 0`）在类型迁移后语义不变。
+  验收标准: 审计结论明确，不存在未预见的约束冲突；若有，已在迁移设计中覆盖。
+
+---
+
+### Phase 22-1: 批次完结归档 BatchStatus (Priority: P1)
+
+**Goal**: ProductBatches 新增 BatchStatus SMALLINT 字段（1=活跃, 0=已完结/已归档），已完结批次默认隐藏但保留完整历史，支持手动归档/恢复；所有库存写入操作服务端校验 BatchStatus=1。
+
+**Independent Test**: 创建零库存批次 → 归档 → 断言默认视图隐藏；恢复 → 重新可见；归档后尝试入库/报废/上架/下架/POS 销售均返回 409。
+
+#### Schema 迁移
+
+- [ ] T192 编写 BatchStatus 幂等 SQL 迁移 in `sql/001_core_schema.sql`
+  模块: `Schema / BatchStatus Migration`
+  输入依赖: `T191`（确认 ProductBatches 无冲突列）
+  涉及文件或模块: `sql/001_core_schema.sql`, `sql/002_constraints_and_reference_data.sql`
+  目标:
+  ```sql
+  -- 1. 新增 NULL 列（幂等）
+  IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'ProductBatches') AND name = N'BatchStatus')
+  BEGIN
+      ALTER TABLE ProductBatches ADD BatchStatus SMALLINT NULL;
+  END;
+
+  -- 2. 旧数据全部初始化为 1（活跃），不做库存=0 自动推断
+  IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'ProductBatches') AND name = N'BatchStatus' AND is_nullable = 1)
+  BEGIN
+      UPDATE ProductBatches SET BatchStatus = 1 WHERE BatchStatus IS NULL;
+  END;
+
+  -- 3. NOT NULL（幂等：仅当列仍为 nullable 时执行）
+  IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'ProductBatches') AND name = N'BatchStatus' AND is_nullable = 1)
+  BEGIN
+      ALTER TABLE ProductBatches ALTER COLUMN BatchStatus SMALLINT NOT NULL;
+  END;
+
+  -- 4. DEFAULT 1（幂等）
+  IF NOT EXISTS (SELECT 1 FROM sys.default_constraints WHERE parent_object_id = OBJECT_ID(N'ProductBatches') AND name = N'DF_ProductBatches_BatchStatus')
+  BEGIN
+      ALTER TABLE ProductBatches ADD CONSTRAINT DF_ProductBatches_BatchStatus DEFAULT 1 FOR BatchStatus;
+  END;
+
+  -- 5. CHECK IN (0, 1)（幂等）
+  IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(N'ProductBatches') AND name = N'CK_ProductBatches_BatchStatus')
+  BEGIN
+      ALTER TABLE ProductBatches ADD CONSTRAINT CK_ProductBatches_BatchStatus CHECK (BatchStatus IN (0, 1));
+  END;
+  ```
+  验收标准: 重复执行不报错；旧批次全部 BatchStatus=1；新 INSERT 不指定 BatchStatus 时 DEFAULT 为 1；INSERT BatchStatus=2 被 CHECK 拒绝。
+
+#### Model
+
+- [ ] T193 [P] 更新 ProductBatch 模型 in `app/models/product_batch.py`
+  模块: `Model / BatchStatus`
+  输入依赖: `T192`
+  涉及文件或模块: `app/models/product_batch.py`
+  目标:
+  1. 新增 `batch_status: Mapped[int] = mapped_column("BatchStatus", SmallInteger, nullable=False, default=1, server_default="1")`
+  2. 新增 `is_archived` property：`return self.batch_status == 0`
+  3. 新增 `total_stock` property：`return self.warehouse_stock + self.shelf_stock`
+  验收标准: 模型与 SQL 列名、类型、约束一致；`is_archived`、`total_stock` 可在模板和 service 中直接使用。
+
+#### Repository 查询过滤
+
+- [ ] T194 [P] 更新 ProductBatchRepository 查询方法 in `app/repositories/product_batch_repository.py`
+  模块: `Repository / BatchStatus Filtering`
+  输入依赖: `T193`
+  涉及文件或模块: `app/repositories/product_batch_repository.py`
+  目标:
+  1. `list_by_product` 新增 `include_archived=False` 参数，默认 `WHERE BatchStatus = 1`
+  2. `list_for_shelf_workbench` 新增 `include_archived=False` 参数，所有 state 分支均以 `BatchStatus = 1` 为基础
+  3. `list_sellable_batches` 强制追加 `WHERE BatchStatus = 1`，无参数覆盖
+  验收标准: 默认查询只返回活跃批次；`include_archived=True` 返回全部；POS 可售查询绝不包含已归档批次。
+
+#### Service 层 — 归档/恢复 + 并发安全 + 库存操作拦截
+
+- [ ] T195 实现 ProductBatchService.archive_batch / restore_batch + 并发安全 in `app/services/product_batch_service.py`
+  模块: `Service / BatchStatus Actions`
+  输入依赖: `T193`, `T194`
+  涉及文件或模块: `app/services/product_batch_service.py`
+  目标:
+  1. `archive_batch(product_id, batch_id, *, actor_id)`：
+     - 使用 `UnitOfWork` + `get_by_id_for_update(batch_id)` 加行锁
+     - **锁内**重新校验 `warehouse_stock + shelf_stock == 0`（防止校验后被入库/上架/销售并发修改）
+     - 校验 `batch_status == 1`（防止重复归档）
+     - 设置 `batch_status = 0`，写 `batch.archive` audit log
+     - 不通过则抛 `ConflictError`（含具体库存数值：`"批次仍有库存，无法归档。当前仓库 {x} + 货架 {y} = {total}"`）
+  2. `restore_batch(product_id, batch_id, *, actor_id)`：
+     - 校验 `batch_status == 0`
+     - 设置 `batch_status = 1`，写 `batch.restore` audit log
+     - 已是活跃则抛 `ConflictError`
+  3. `create_batch` 中显式传 `batch_status=1`
+  验收标准: 非零库存归档返回 409；并发安全（行锁 + 锁内二次校验）；重复归档/恢复返回 409。
+
+- [ ] T196 所有库存写入路径服务端校验 BatchStatus = 1 in `app/services/stock_service.py`, `app/services/inbound_service.py`
+  模块: `Service / BatchStatus Enforcement`
+  输入依赖: `T193`
+  涉及文件或模块: `app/services/stock_service.py`, `app/services/inbound_service.py`
+  **真实库存写入路径审计**（基于代码追踪，非文件名猜测）:
+
+  | # | 写入路径 | 调用者 | 变更的列 |
+  |---|---------|--------|---------|
+  | 1 | `StockService.add_warehouse_stock()` | `InboundService.create_inbound()` | `warehouse_stock += N` |
+  | 2 | **`InboundService.revert_inbound()`** | **直接操作 batch，不经 StockService** | `warehouse_stock -= N` |
+  | 3 | `StockService.putaway()` | `ShelfService.putaway()` | `warehouse_stock -= N; shelf_stock += N` |
+  | 4 | `StockService.transfer()` | `ShelfService.transfer()` | `shelf_location`（要求 shelf_stock > 0） |
+  | 5 | `StockService.remove_shelf_stock()` | `ShelfService.remove()` | `shelf_stock -= N; warehouse_stock += N` |
+  | 6 | `StockService.scrap()` | `ScrapService.scrap()` | `warehouse_stock -= N` 或 `shelf_stock -= N` |
+  | 7 | `StockService.sell()` | `CheckoutService.checkout()` | `shelf_stock -= N` |
+  | 8 | `StockService.rollback_sale()` | `VoidApprovalService.approve()` | `shelf_stock += N` |
+
+  目标:
+  1. **在 `StockService` 的 7 个 mutation 方法入口统一校验**（覆盖路径 1,3,4,5,6,7,8）：
+     每个方法在 `get_by_id_for_update(batch_id)` 获取 batch 后，立即校验：
+     ```python
+     if batch.batch_status != 1:
+         raise ConflictError("已归档批次不能执行此操作。")
+     ```
+     方法清单：`add_warehouse_stock`、`putaway`、`transfer`、`remove_shelf_stock`、`scrap`、`sell`、`rollback_sale`
+  2. **在 `InboundService.revert_inbound()` 单独校验**（路径 2，唯一绕过 StockService 直接操作 `batch.warehouse_stock` 的入口）：
+     在 `get_by_id_for_update(batch_id)` 获取 batch 后，校验 `batch.batch_status != 1` → `ConflictError("已归档批次不能执行入库回退。")`
+  3. `CheckoutService` 的 `list_sellable_batches()` 已在 T194 通过 Repository 层过滤 `BatchStatus=1`，POS 层面不重复校验，但 `StockService.sell()` 的校验作为最终保障。
+  验收标准: 已归档批次被任意写入路径提交时返回 409，消息含"已归档"；7 个 StockService 方法 + 1 个 InboundService revert 方法共 8 处全部覆盖；文件改动集中在 `stock_service.py` 和 `inbound_service.py`。
+
+- [ ] T197 [P] AlertService 强制过滤已归档批次 in `app/services/alert_service.py`
+  模块: `Service / Alert BatchStatus Filter`
+  输入依赖: `T193`
+  涉及文件或模块: `app/services/alert_service.py`
+  目标: `_list_batches()` 方法追加 `.where(ProductBatch.batch_status == 1)`。不接受参数，不可切换。
+  验收标准: 已归档批次即使过期也不出现在预警中；恢复活跃后重新进入预警扫描。
+
+- [ ] T198 [P] ReportService 库存报表支持 include_archived in `app/services/report_service.py`
+  模块: `Service / Report BatchStatus Filter`
+  输入依赖: `T193`
+  涉及文件或模块: `app/services/report_service.py`
+  目标: `_list_batches` 和 `inventory_report` 新增 `include_archived=False` 参数，默认 `WHERE BatchStatus = 1`。
+  验收标准: 默认不含已归档；传 `include_archived=True` 包含全部；导出跟随相同规则。
+
+#### Route 层
+
+- [ ] T199 新增归档/恢复路由 + 列表页 show_archived 参数 in `app/blueprints/products/routes.py`
+  模块: `Routes / BatchStatus Endpoints`
+  输入依赖: `T195`
+  涉及文件或模块: `app/blueprints/products/routes.py`
+  目标:
+  1. `POST /products/<product_id>/batches/<batch_id>/archive` → 调用 `archive_batch()`
+  2. `POST /products/<product_id>/batches/<batch_id>/restore` → 调用 `restore_batch()`
+  3. `GET /products` 解析 `show_archived` query param 传入模板
+  4. RBAC: ADMIN, WAREHOUSE
+  验收标准: 归档/恢复返回正确状态码；JSON/Form 双模式支持。
+
+- [ ] T200 [P] 货架工作台 + 库存报表路由传入 include_archived in `app/blueprints/inventory/routes.py`, `app/blueprints/reports/routes.py`
+  模块: `Routes / Shelf + Report Filter`
+  输入依赖: `T194`, `T198`
+  涉及文件或模块: `app/blueprints/inventory/routes.py`, `app/blueprints/reports/routes.py`
+  目标:
+  1. `shelf_page` 解析 `include_archived` 参数，传入 `ShelfService.workbench()`
+  2. `inventory_report` 解析 `include_archived` 参数，传入 `ReportService.inventory_report()`；导出透传
+  验收标准: 默认不含已归档；传参后包含全部。
+
+#### Template 层
+
+- [ ] T201 [P] 商品与批次页：归档过滤 + 完结归档/恢复活跃按钮 + 显示已完结开关 in `app/templates/products/list.html`
+  模块: `Templates / Product List BatchStatus`
+  输入依赖: `T199`
+  涉及文件或模块: `app/templates/products/list.html`
+  目标:
+  1. 批次行循环加条件 `{% if show_archived or batch.batch_status == 1 %}`
+  2. 活跃 + `total_stock == 0` 的批次行显示"完结归档"按钮（POST 到 archive 端点）
+  3. `batch_status == 0` 的批次行显示"恢复活跃"按钮（POST 到 restore 端点）
+  4. 筛选栏新增"显示已完结"切换按钮（`show_archived=1` / 不传）
+  验收标准: 默认隐藏已归档；开关可切换；按钮仅对符合条件批次显示。
+
+- [ ] T202 [P] 入库/报废下拉框过滤已归档批次 in `app/templates/inventory/inbound.html`, `app/templates/inventory/scrap.html`
+  模块: `Templates / Inbound Scrap Dropdowns`
+  输入依赖: `T193`（仅依赖 `is_archived` 属性）
+  涉及文件或模块: `app/templates/inventory/inbound.html`, `app/templates/inventory/scrap.html`
+  目标: 批次 `<option>` 循环加 `{% if batch.batch_status == 1 %}`，无开关（始终隐藏已归档）。
+  验收标准: 已归档批次不出现在入库/报废下拉选项中。
+
+- [ ] T203 [P] 货架工作台 + 库存报表模板：归档过滤 + 恢复按钮 + 开关 in `app/templates/inventory/shelf.html`, `app/templates/reports/inventory.html`
+  模块: `Templates / Shelf + Report BatchStatus`
+  输入依赖: `T200`
+  涉及文件或模块: `app/templates/inventory/shelf.html`, `app/templates/reports/inventory.html`
+  目标:
+  1. 货架工作台筛选栏新增"包含已完结"复选框（`include_archived=1`）
+  2. 库存报表筛选栏新增"显示已完结"开关
+  3. 库存报表已完结批次行显示"恢复活跃"按钮
+  验收标准: 默认隐藏已归档；开关可切换。
+
+#### 测试 — BatchStatus
+
+- [ ] T204 [P] 编写 BatchStatus 单元测试 in `tests/unit/test_product_batch_service.py`（如不存在则新建）及现有 stock service 测试文件
+  模块: `Tests / BatchStatus Unit`
+  输入依赖: `T195`, `T196`
+  涉及文件或模块: `tests/unit/test_product_batch_service.py`, `tests/unit/test_stock_service.py`（或等效已有文件）
+  目标: 覆盖以下场景：
+  1. `archive_batch` 总库存=0 → 成功
+  2. `archive_batch` warehouse>0 → 409
+  3. `archive_batch` shelf>0 → 409
+  4. `archive_batch` 已归档 → 409
+  5. `archive_batch` 批次不存在 → 404
+  6. `restore_batch` 已归档 → 200
+  7. `restore_batch` 已是活跃 → 409
+  8. 已归档批次调用 `add_warehouse_stock` → 409
+  9. 已归档批次调用 `scrap` → 409
+  10. 已归档批次调用 `putaway` → 409
+  11. 已归档批次调用 `sell` → 409
+  验收标准: 11 个测试用例全部通过，409 消息含"已归档"。
+
+- [ ] T205 [P] 编写 BatchStatus 集成/契约测试 in `tests/contract/test_product_pages_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/integration/test_checkout_flow.py`
+  模块: `Tests / BatchStatus Integration`
+  输入依赖: `T199`, `T201-T203`
+  涉及文件或模块: `tests/contract/test_product_pages_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/integration/test_checkout_flow.py`
+  目标: 覆盖以下场景：
+  1. 归档 API 端点 200 / 409
+  2. 恢复 API 端点 200 / 409
+  3. 商品列表默认不含已归档；`show_archived=1` 含已归档
+  4. 入库/报废下拉不含已归档
+  5. 已归档批次 POST 入库 → 409
+  6. 已归档批次 POST 报废 → 409
+  7. 预警不含已归档过期批次
+  8. 归档后恢复 → 预警重新出现
+  9. POS 可售不含已归档
+  10. 追溯页可查已归档批次完整历史
+  验收标准: 10 个场景全部通过。
+
+---
+
+### Phase 22-2: 促销永久生效显式字段 IsPermanent (Priority: P1)
+
+**Goal**: PromotionStrategies 新增 IsPermanent BIT 字段，替代 9999 年 EndTime 哨兵值。永久促销 EndTime 为 NULL；API 返回 `isPermanent` 和 `endTime`（null）两个独立机器字段，展示字段 `endTimeDisplay` 返回"永久生效"。非永久促销 IsPermanent=0 时 EndTime 必填。
+
+**当前 9999 年哨兵值影响范围**（审计结论）:
+
+| 层 | 文件 | 受影响位置 |
+|----|------|-----------|
+| Schema | `sql/001_core_schema.sql` L120 | `EndTime DATETIME2 NOT NULL` |
+| Schema | `sql/002_*.sql` L106-116 | `CK_PromotionStrategies_Status`、`CK_PromotionStrategies_DiscountType`（无 EndTime 约束，无需改动） |
+| Model | `app/models/promotion.py` L47,59-67 | `end_time` NOT NULL、`is_active()`、`is_permanent` property |
+| Service | `app/services/promotion_admin_service.py` L21,203-218,224 | `PERMANENT_END_TIME` 常量、`_apply_permanent()`、`_validate` 中 `start_time > end_time` |
+| Repository | `app/repositories/promotion_repository.py` L50-55,88-91 | end_date filter、permanent filter、`list_active()` |
+| Routes | `app/blueprints/promotions/routes.py` L45 | `format_display(item.end_time)` — NULL 会崩溃 |
+| Templates | `promotions/form.html` L53,190,264 | `end_time.strftime()`、`is_permanent`、JS 硬编码 `9999/12/31` |
+| Templates | `promotions/list.html` L174 | `end_time.strftime()` + `is_permanent` property |
+| Templates | `promotions/detail.html` L76 | 同上 |
+| Utils | `app/utils/formatting.py` L18 | `format_display()` 无 NULL 保护 |
+| Tests | 4 个文件 | `end_time.year == 9999` 断言 |
+
+**决定**：按优先方案执行 EndTime=NULL 表示永久生效。约 10-15 个代码位置需修改。
+
+#### Schema 迁移
+
+- [ ] T206 编写 IsPermanent 幂等 SQL 迁移 in `sql/001_core_schema.sql`
+  模块: `Schema / IsPermanent Migration`
+  输入依赖: `T191`（确认无冲突约束）
+  涉及文件或模块: `sql/001_core_schema.sql`
+  目标:
+  ```sql
+  -- 1. 新增 IsPermanent BIT NULL（幂等）
+  IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'PromotionStrategies') AND name = N'IsPermanent')
+  BEGIN
+      ALTER TABLE PromotionStrategies ADD IsPermanent BIT NULL;
+  END;
+
+  -- 2. 旧数据迁移：EndTime >= '9999-01-01' → IsPermanent = 1
+  UPDATE PromotionStrategies SET IsPermanent = 1
+  WHERE IsPermanent IS NULL AND EndTime >= '9999-01-01';
+
+  -- 3. 其余 → IsPermanent = 0
+  UPDATE PromotionStrategies SET IsPermanent = 0
+  WHERE IsPermanent IS NULL;
+
+  -- 4. ⚠️ 先 ALTER EndTime 为 NULL，再 UPDATE EndTime = NULL
+  IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'PromotionStrategies') AND name = N'EndTime' AND is_nullable = 0)
+  BEGIN
+      ALTER TABLE PromotionStrategies ALTER COLUMN EndTime DATETIME2 NULL;
+  END;
+
+  -- 5. 永久生效促销 EndTime 置 NULL
+  UPDATE PromotionStrategies SET EndTime = NULL
+  WHERE IsPermanent = 1 AND EndTime IS NOT NULL;
+
+  -- 6. IsPermanent NOT NULL + DEFAULT 0（幂等）
+  IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'PromotionStrategies') AND name = N'IsPermanent' AND is_nullable = 1)
+  BEGIN
+      ALTER TABLE PromotionStrategies ALTER COLUMN IsPermanent BIT NOT NULL;
+  END;
+
+  IF NOT EXISTS (SELECT 1 FROM sys.default_constraints WHERE parent_object_id = OBJECT_ID(N'PromotionStrategies') AND name = N'DF_PromotionStrategies_IsPermanent')
+  BEGIN
+      ALTER TABLE PromotionStrategies ADD CONSTRAINT DF_PromotionStrategies_IsPermanent DEFAULT 0 FOR IsPermanent;
+  END;
+
+  -- 7. 严格 CHECK：避免 IsPermanent=1 但 EndTime 仍有值的混合状态（幂等）
+  --    (IsPermanent = 1 AND EndTime IS NULL)
+  --    OR
+  --    (IsPermanent = 0 AND EndTime IS NOT NULL AND EndTime >= StartTime)
+  IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(N'PromotionStrategies') AND name = N'CK_PromotionStrategies_IsPermanent_EndTime')
+  BEGIN
+      ALTER TABLE PromotionStrategies ADD CONSTRAINT CK_PromotionStrategies_IsPermanent_EndTime
+          CHECK (
+              (IsPermanent = 1 AND EndTime IS NULL)
+              OR
+              (IsPermanent = 0 AND EndTime IS NOT NULL AND EndTime >= StartTime)
+          );
+  END;
+  ```
+  验收标准: 重复执行不报错；旧永久促销 IsPermanent=1 且 EndTime=NULL；旧非永久促销 IsPermanent=0 且 EndTime 不变；CHECK 阻止以下非法写入：
+  - IsPermanent=1 但 EndTime 有值（混合状态）
+  - IsPermanent=0 但 EndTime=NULL（缺少结束时间）
+  - IsPermanent=0 但 EndTime < StartTime（时间倒挂）
+
+#### Model
+
+- [ ] T207 更新 PromotionStrategy 模型：IsPermanent 字段 + is_active / is_permanent 适配 NULL EndTime in `app/models/promotion.py`
+  模块: `Model / IsPermanent`
+  输入依赖: `T206`
+  涉及文件或模块: `app/models/promotion.py`
+  目标:
+  1. 新增 `is_permanent_flag: Mapped[bool] = mapped_column("IsPermanent", Boolean, nullable=False, default=False, server_default="0")`
+  2. `end_time` 改为 `Mapped[datetime | None]`，`nullable=True`
+  3. `is_active(when)` 改为：
+     ```python
+     if self.status != RecordStatus.ACTIVE:
+         return False
+     if self.start_time > now:
+         return False
+     if self.is_permanent_flag:
+         return True
+     return self.end_time is not None and now <= self.end_time
+     ```
+  4. 保留 `is_permanent` property 兼容旧模板，改为 `return self.is_permanent_flag`
+  验收标准: 已到 `StartTime` 的永久促销 `is_active` 返回 True（EndTime=NULL）；未来 `StartTime` 的永久促销返回 False；非永久过期后返回 False；模板和 service 中 `.is_permanent` 调用不崩溃。
+
+#### Service / Repository / Route / Utils 适配
+
+- [ ] T208 适配 PromotionAdminService：移除 9999 常量、_apply_permanent 写 IsPermanent、取消永久时 EndTime 必填、_validate 适配 NULL EndTime + **吸收 Phase 21 派生状态逻辑** in `app/services/promotion_admin_service.py`
+  模块: `Service / IsPermanent + Derived Status`
+  输入依赖: `T207`
+  涉及文件或模块: `app/services/promotion_admin_service.py`
+  目标:
+  1. 删除 `PERMANENT_END_TIME = datetime(9999, 12, 31, 23, 59, 59)` 常量
+  2. `_apply_permanent()` 改为：
+     - 永久生效 ON → `strategy.is_permanent_flag = True`, `strategy.end_time = None`
+     - 永久生效 OFF → `strategy.is_permanent_flag = False`, 不自动填 EndTime
+  3. 新增校验：若 `is_permanent_flag == False` 且 `end_time` 为空（None 或空字符串），抛 `ValidationError("非永久生效促销必须填写结束时间。")`
+  4. `_validate()` 中 `start_time > end_time` 仅当两者均非 None 时比较
+  5. `_datetime()` 方法在 EndTime 为 None 或空时不再抛 ValidationError
+  6. **（吸收 Phase 21 T188）新增业务状态派生 helper**：
+     ```python
+     @staticmethod
+     def derive_business_status(strategy, *, now=None):
+         now = now or datetime.utcnow()
+         if strategy.status != RecordStatus.ACTIVE:
+             return "inactive"
+         if now < strategy.start_time:
+             return "not_started"
+         if strategy.is_permanent_flag:
+             return "permanent-active"  # 永久生效已开始后永不过期
+         if strategy.end_time is None:
+             return "inactive"  # 非永久缺 EndTime 属非法持久化状态，展示兜底为停用
+         if now > strategy.end_time:
+             return "expired"
+         return "active"
+     ```
+     注意：判定顺序必须先判 `Status`，再判 `StartTime > now`，再判 `IsPermanent`，再判 `EndTime` 过期；未来开始时间 + `IsPermanent=1` 必须返回 `not_started`，不能返回 active/permanent-active。
+  7. `list_strategies()` 接受 `status` 参数（`all|active|inactive|expired|not_started`），委托 Repo 做 SQL 层筛选（见 T209）；`status=active` 必须包含普通 `active` 和 `permanent-active`
+  验收标准: 新增永久促销不再写 9999 年；取消永久生效但未填 EndTime → ValidationError；派生状态逻辑覆盖 `inactive/not_started/permanent-active/expired/active`；`/promotions/active` 语义不变且不包含未来开始的永久促销。
+
+- [ ] T209 [P] 适配 PromotionRepository：list_active / permanent filter / end_date filter / **派生状态筛选** 使用 IsPermanent in `app/repositories/promotion_repository.py`
+  模块: `Repository / IsPermanent + Status Filter`
+  输入依赖: `T207`
+  涉及文件或模块: `app/repositories/promotion_repository.py`
+  目标:
+  1. `list_active()` 必须保留 `StartTime <= now` 条件，并将结束时间条件从 `end_time >= now` 改为 `or_(PromotionStrategy.is_permanent_flag == True, PromotionStrategy.end_time >= now)`
+  2. `permanent` 筛选从 `EXTRACT(YEAR FROM end_time) = 9999` 改为 `PromotionStrategy.is_permanent_flag == True`
+  3. `end_date` 范围筛选追加 `or_` 保护 NULL EndTime 不被 `< next_day` 过滤
+  4. **（吸收 Phase 21 T188）新增 `status` 参数派生筛选**：
+     - `"inactive"` → `WHERE Status = 0`
+     - `"expired"` → `WHERE Status = 1 AND IsPermanent = 0 AND EndTime < now`（永久促销永不视为过期）
+     - `"not_started"` → `WHERE Status = 1 AND StartTime > now`（包含未来开始的永久促销）
+     - `"active"` → `WHERE Status = 1 AND StartTime <= now AND (IsPermanent = 1 OR EndTime >= now)`（包含普通 active 与 permanent-active）
+     - `"all"` 或 None → 不追加 status 条件
+  验收标准: 永久促销在 `StartTime <= now` 后被 `list_active()` 返回；未来开始的永久促销只进入 not_started，不进入 active；permanent 筛选正确匹配 IsPermanent=1；expired 筛选排除永久促销；日期筛选不丢失 EndTime=NULL 记录。
+
+- [ ] T210 [P] 适配促销路由序列化 + format_display NULL 保护 + 业务状态标签 in `app/blueprints/promotions/routes.py`, `app/utils/formatting.py`
+  模块: `Routes+Utils / IsPermanent Serialization + Status Label`
+  输入依赖: `T207`, `T208`
+  涉及文件或模块: `app/blueprints/promotions/routes.py`, `app/utils/formatting.py`
+  目标:
+  1. `_serialize_strategy` 新增四个字段：
+     - `isPermanent`: `bool(item.is_permanent_flag)` — 机器字段，true/false
+     - `endTime`: `item.end_time.isoformat() if item.end_time else None` — 机器字段，永久时为 null
+     - `endTimeDisplay`: `"永久生效" if item.is_permanent_flag else (format_display(item.end_time) if item.end_time else "")` — 展示字段
+     - `businessStatus`: 调用 T208 的 `derive_business_status()` — `"active"|"inactive"|"expired"|"not_started"|"permanent-active"`
+     - `businessStatusLabel`: `{"active":"启用","permanent-active":"永久生效","inactive":"停用","expired":"已过期","not_started":"未生效"}` — 展示标签
+  2. `format_display()` 增加 `None` 保护：`if dt is None: return ""`
+  验收标准: 永久促销 JSON 中 `isPermanent: true, endTime: null, endTimeDisplay: "永久生效"`；`endTime` 机器字段不得返回中文字符串；非永久促销 `isPermanent: false, endTime: "2026-..."`；所有促销含 `businessStatus` 和 `businessStatusLabel`；不会因 NULL EndTime 500。
+
+#### Template 适配
+
+- [ ] T211 促销列表、详情、表单页：IsPermanent 复选框 + EndTime 灰显 + **吸收 Phase 21 状态筛选 UI + 永久即时筛选** in `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`, `app/templates/promotions/form.html`
+  模块: `Templates / IsPermanent UI + Status Filter`
+  输入依赖: `T207`, `T208`, `T210`
+  涉及文件或模块: `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`, `app/templates/promotions/form.html`
+  目标:
+  1. **list.html**：
+     - 时间列改用 `is_permanent` 驱动：`{% if strategy.is_permanent %}永久生效{% else %}至 ...{% endif %}`
+     - 状态 badge 改用 `businessStatusLabel`：启用/永久生效/停用/已过期/未生效
+     - **（吸收 Phase 21 T189）筛选栏新增"已过期""未生效"状态按钮**（`?status=expired`、`?status=not_started`），与现有的全部/启用/停用并列
+     - **（吸收 Phase 21 T189）"仅看永久生效"复选框点击后立即跳转**到 `?permanent=1&...`（保留已有 q/status/start/end 参数），不依赖"筛选"按钮；取消后移除 permanent 参数且保留其它条件
+  2. **detail.html**：
+     - 时间显示同 list；状态 badge 同上
+  3. **form.html**：
+     - 新增 `IsPermanent` 复选框（name="permanent"）
+     - 勾选 → EndTime disabled + 清空值
+     - 取消 → EndTime 恢复可编辑；后端不再静默填入值
+     - 移除 JS 中 `endTimeInput.value = "9999/12/31"` 硬编码
+     - 编辑回显：若 `strategy.is_permanent` 则复选框勾选 + EndTime 灰显
+  验收标准: 状态按钮完整（全部/启用/停用/已过期/未生效）；启用筛选包含普通启用和永久生效；永久复选框点击即跳转无需再点筛选按钮；页面显示"永久生效"而非 9999/12/31；表单勾选后 EndTime 灰显。
+
+#### 测试 — IsPermanent
+
+- [ ] T212 [P] 编写 IsPermanent + 派生状态单元测试 in `tests/unit/test_promotion_engine.py` 及新增 `tests/unit/test_promotion_admin_service.py`
+  模块: `Tests / IsPermanent + Status Unit`
+  输入依赖: `T208`, `T209`
+  涉及文件或模块: `tests/unit/test_promotion_engine.py`, `tests/unit/test_promotion_admin_service.py`（如不存在则新建）
+  目标: 覆盖以下场景：
+  1. 已到 `StartTime` 的永久促销 `is_active` 返回 True（EndTime=NULL），未来 `StartTime` 的永久促销 `is_active` 返回 False
+  2. 已到 `StartTime` 的永久促销被 `list_active` 包含，未来 `StartTime` 的永久促销不被包含
+  3. 非永久 EndTime=NULL 但 IsPermanent=0 → ValidationError
+  4. 创建永久促销 → IsPermanent=1, EndTime=NULL, 不写 9999
+  5. 取消永久生效但未填 EndTime → ValidationError（不静默默认）
+  6. **（吸收 Phase 21 T186/T188）`derive_business_status` 五种状态**：
+     - `Status=0` → `"inactive"`
+     - `Status=1` + `StartTime > now` + 永久生效 → `"not_started"`（未来开始的永久促销不能显示为 active）
+     - `Status=1` + `StartTime <= now` + 永久生效 → `"permanent-active"`（EndTime=NULL 不退化为 expired）
+     - `Status=1` + 非永久 + `StartTime > now` → `"not_started"`
+     - `Status=1` + 非永久 + `EndTime < now` → `"expired"`
+     - `Status=1` + 非永久 + 在窗口内 → `"active"`
+  7. Repo status 筛选：`?status=expired` 不返回永久促销；`?status=active` 返回已开始的永久促销但不返回未来开始的永久促销
+  8. 永久促销 JSON/序列化中 `endTime=None`，展示字段为"永久生效"，机器字段不返回中文
+  9. 所有旧 `end_time.year == 9999` 断言替换为 `is_permanent_flag == True`
+  验收标准: 9 个场景全部通过；代码中无残留 `9999` 年哨兵引用（除历史迁移注释/文档）；派生状态逻辑覆盖完整 5 态。
+
+- [ ] T213 [P] 编写 IsPermanent + 派生状态 + 永久即时筛选契约测试 in `tests/contract/test_promotion_pages_contract.py`
+  模块: `Tests / IsPermanent + Status + Permanent Filter Contract`
+  输入依赖: `T211`
   涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`
-  目标: 增加失败优先测试，覆盖 `/promotions?status=expired`、`/promotions?status=not_started`、`/promotions?status=active`、`/promotions?status=inactive` 四类互斥筛选。
-  验收标准: 测试数据包含 `Status=0` 停用、`Status=1` 且 `EndTime < now` 已过期、`Status=1` 且 `StartTime > now` 未生效、`Status=1` 且当前处于生效窗口内的启用策略；HTML 只展示目标状态策略，状态 badge 文案分别为启用、停用、已过期、未生效。
+  目标: 覆盖以下场景：
+  1. 创建永久促销 → 详情页显示"永久生效"，不含 9999 年
+  2. 创建非永久促销 → 详情页显示具体日期
+  3. 编辑页加载永久促销 → 复选框勾选 + EndTime 灰显
+  4. 编辑页加载非永久促销 → 复选框未勾选 + EndTime 可编辑
+  5. JSON API 永久促销 isPermanent=true, endTime=null, endTimeDisplay="永久生效"
+  6. 取消永久生效且不填 EndTime → POST 返回 400
+  7. **（吸收 Phase 21 T186）状态筛选**：`?status=expired` 只返回已过期、`?status=not_started` 只返回未生效（含未来开始的永久促销）、`?status=active` 返回启用且在窗口内（含已开始的永久促销）、`?status=inactive` 只返回停用；永久促销不出现于 expired
+  8. **（吸收 Phase 21 T187）永久即时筛选**：列表页"仅看永久生效"复选框具备 `data-permanent-filter` 属性；勾选后 `window.location` 目标 URL 含 `permanent=1` 且保留已有参数；取消后移除 `permanent` 且保留其它参数；不依赖"筛选"按钮
+  9. HTML 状态 badge 包含启用/永久生效/停用/已过期/未生效
+  10. JSON 列表含 `businessStatus` 和 `businessStatusLabel` 字段，且永久促销 `businessStatus="permanent-active"`
+  11. “未来 StartTime + IsPermanent=1” 在 HTML 和 JSON 中必须显示/返回 `not_started`，不能显示为 active 或 permanent-active
+  验收标准: 11 个场景全部通过。
 
-- [ ] T187 [P] [US4] Add immediate permanent-filter page contract tests in `tests/contract/test_promotion_pages_contract.py`
-  模块: `US4 / Promotion Permanent Filter Tests`
-  输入依赖: `T185`
-  涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`
-  目标: 覆盖列表页“仅看永久生效”复选框的即时筛选行为。
-  验收标准: HTML 中复选框具备可被脚本绑定的稳定属性；勾选后目标 URL 包含 `permanent=1` 并保留已有 `q`、`status`、`start`、`end` 参数；取消后目标 URL 移除 `permanent` 且保留其它参数；该行为不依赖用户再次点击“筛选”按钮。
+---
 
-- [ ] T188 [US4] Implement derived promotion list status filters in `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/blueprints/promotions/routes.py`, `app/models/promotion.py`
-  模块: `US4 / Promotion Derived Status Filtering`
-  输入依赖: `T186`
-  涉及文件或模块: `app/services/promotion_admin_service.py`, `app/repositories/promotion_repository.py`, `app/blueprints/promotions/routes.py`, `app/models/promotion.py`
-  目标: 在服务和仓储层统一解析并应用 `all|active|inactive|expired|not_started` 状态筛选，使用同一 helper 生成列表、详情和 JSON 的业务展示状态。
-  验收标准: `inactive` 匹配 `Status=0`；`expired` 匹配 `Status=1 AND EndTime < now`；`not_started` 匹配 `Status=1 AND StartTime > now`；`active` 匹配 `Status=1 AND StartTime <= now AND EndTime >= now`；非法状态按现有列表参数风格回退；`/promotions/active` 语义保持不变。
+### Phase 22-3: 数量字段整数化 (Priority: P1)
 
-- [ ] T189 [US4] Update promotion list and detail status UI plus immediate permanent filter in `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`
-  模块: `US4 / Promotion Status UI`
-  输入依赖: `T187`, `T188`
-  涉及文件或模块: `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`
-  目标: 列表筛选区新增“已过期”“未生效”状态入口；列表和详情状态栏使用派生业务状态；“仅看永久生效”复选框点击即提交筛选。
-  验收标准: 状态按钮包含全部、启用、停用、已过期、未生效；状态 badge 清晰区分启用、停用、已过期、未生效；永久生效复选框变化时立即跳转到保留当前条件的新查询 URL；普通“筛选”按钮仍可用于关键词和日期条件。
+**Goal**: 3 个 DECIMAL(18,3) 数量列迁移为 INT，金额/单价/折扣列不变。预检失败则阻断迁移并报告具体数据。
 
-- [ ] T190 [US4] Run focused promotion status regression and document manual evidence
-  模块: `US4 / Promotion Status Verification`
-  输入依赖: `T186-T189`
-  涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`, `docs/verification-checklist.md`
-  目标: 验证促销业务状态筛选、状态展示和永久生效即时筛选符合文档口径。
-  验收标准: 聚焦 contract 测试通过；人工截图覆盖 `/promotions?status=expired`、`/promotions?status=not_started` 和勾选/取消 `permanent=1`；确认未修改 SQL schema。
+**DECIMAL(18,3) 审计结论**:
 
-### Phase 21 Dependencies & Execution Notes
+| 表 | 列 | 当前类型 | 迁移目标 |
+|----|-----|---------|---------|
+| ProductBatches | WarehouseStock | DECIMAL(18,3) | INT NOT NULL |
+| ProductBatches | ShelfStock | DECIMAL(18,3) | INT NOT NULL |
+| OrderDetails | Quantity | DECIMAL(18,3) | INT NOT NULL |
+
+合计仅 3 列，全部为数量类。代码层整数强制机制已就位（`_normalize`、`_aggregate_items`、前端 `step="1"`），迁移风险低。
+
+#### Schema 迁移
+
+- [ ] T214 编写 Quantity 整数化幂等 SQL 迁移：强制预检 + ALTER COLUMN in `sql/001_core_schema.sql`
+  模块: `Schema / Quantity Integer Migration`
+  输入依赖: `T191`（确认 CHECK 语义兼容）
+  涉及文件或模块: `sql/001_core_schema.sql`
+  目标:
+  ```sql
+  -- 0a. 预检：ProductBatches 库存值是否超出 INT 范围（先于非整数检查，避免 CAST 溢出）
+  IF EXISTS (
+      SELECT 1 FROM ProductBatches
+      WHERE WarehouseStock > 2147483647 OR ShelfStock > 2147483647
+         OR WarehouseStock < -2147483648 OR ShelfStock < -2147483648
+  )
+  BEGIN
+      ;THROW 50001, 'ProductBatches 库存值超出 INT 范围（-2,147,483,648 ~ 2,147,483,647），无法迁移。', 1;
+  END;
+
+  -- 0b. 预检：ProductBatches 是否存在非整数库存数据
+  IF EXISTS (
+      SELECT 1 FROM ProductBatches
+      WHERE WarehouseStock != CAST(WarehouseStock AS INT)
+         OR ShelfStock != CAST(ShelfStock AS INT)
+  )
+  BEGIN
+      ;THROW 50002, 'ProductBatches 存在非整数库存数据，无法迁移为 INT。请先清理数据。', 1;
+  END;
+
+  -- 0c. 预检：OrderDetails 数量值是否超出 INT 范围
+  IF EXISTS (
+      SELECT 1 FROM OrderDetails
+      WHERE Quantity > 2147483647 OR Quantity < -2147483648
+  )
+  BEGIN
+      ;THROW 50003, 'OrderDetails 数量值超出 INT 范围。', 1;
+  END;
+
+  -- 0d. 预检：OrderDetails 是否存在非整数数量数据
+  IF EXISTS (
+      SELECT 1 FROM OrderDetails
+      WHERE Quantity != CAST(Quantity AS INT)
+  )
+  BEGIN
+      ;THROW 50004, 'OrderDetails 存在非整数数量数据，无法迁移为 INT。请先清理数据。', 1;
+  END;
+
+  -- 1. ProductBatches.WarehouseStock（幂等：仅当仍为 DECIMAL 时执行）
+  IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'ProductBatches') AND name = N'WarehouseStock' AND system_type_id = 106)
+  BEGIN
+      ALTER TABLE ProductBatches ALTER COLUMN WarehouseStock INT NOT NULL;
+  END;
+
+  -- 2. ProductBatches.ShelfStock
+  IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'ProductBatches') AND name = N'ShelfStock' AND system_type_id = 106)
+  BEGIN
+      ALTER TABLE ProductBatches ALTER COLUMN ShelfStock INT NOT NULL;
+  END;
+
+  -- 3. OrderDetails.Quantity
+  IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'OrderDetails') AND name = N'Quantity' AND system_type_id = 106)
+  BEGIN
+      ALTER TABLE OrderDetails ALTER COLUMN Quantity INT NOT NULL;
+  END;
+  ```
+  注：`system_type_id = 106` 对应 SQL Server 的 `DECIMAL` 类型。ALTER 为 INT 后 `CK_ProductBatches_Stocks >= 0` 和 `CK_OrderDetails_QuantityAndPrice > 0` 语义不变，无需修改 CHECK。
+  验收标准: 预检通过 → ALTER 成功；预检失败 → THROW 阻断迁移，消息含具体表名和原因；重复执行不报错；ALTER 后插入小数被 DB 拒绝。
+
+#### Model / Service / Template / Test 适配
+
+- [ ] T215 更新 Model + Service：库存和数量列改为 Integer，移除 Decimal 归一化残余 in `app/models/product_batch.py`, `app/models/order_detail.py`, `app/services/stock_service.py`, `app/services/checkout_service.py`, `app/services/common.py`
+  模块: `Model+Service / Integer Quantities`
+  输入依赖: `T214`
+  涉及文件或模块: `app/models/product_batch.py`, `app/models/order_detail.py`, `app/services/stock_service.py`, `app/services/checkout_service.py`, `app/services/common.py`
+  目标:
+  1. **Model**: `warehouse_stock`、`shelf_stock`、`quantity` 的 `Numeric(18, 3)` → `Integer`，`Mapped[int]`，`default=0`
+  2. **StockService._normalize()**：输入验证保留（`> 0`、`== to_integral_value()`），但返回 `int(amount)`；移除 `INTEGER_QUANTITY = Decimal("1.000")`
+  3. **CheckoutService._aggregate_items()**：移除 `QUANTITY = Decimal("0.001")`；`aggregated[batch_id] += int(amount)`
+  4. **format_quantity()**：移除 `Decimal(str(value))` 包装，直接 `str(value)`（value 已是 int）
+  5. 所有访问 `warehouse_stock`、`shelf_stock`、`quantity` 的代码中 Decimal 运算（如 `Decimal("0")` 比较）改为 int 运算
+  验收标准: 库存变动仍拒绝小数和负数；返回值类型为 int；format_quantity 输出不含 `.000`。
+
+- [ ] T216 [P] 模板适配：移除 `| int` 过滤器、`.000` 格式残余 in 所有显示 WarehouseStock / ShelfStock / Quantity 的模板
+  模块: `Templates / Integer Display`
+  输入依赖: `T215`
+  涉及文件或模块: `app/templates/products/list.html`, `app/templates/inventory/shelf.html`, `app/templates/inventory/shelf_edit.html`, `app/templates/reports/inventory.html`, `app/templates/pos/checkout_result.html`, 以及所有渲染库存/数量的模板
+  目标:
+  1. `{{ batch.warehouse_stock | int }}` → `{{ batch.warehouse_stock }}`（值已是 int）
+  2. `{{ detail.quantity | int }}` → `{{ detail.quantity }}`
+  3. 移除所有仅用于截断 `.000` 后缀的 `| int` 过滤器
+  4. 检查所有 `f"{detail.quantity:.3f}"` 等格式字符串 → 改为 `str(detail.quantity)`
+  验收标准: 模板渲染整数值，无 `.000` 尾缀；无 Decimal→int 转换异常。
+
+- [ ] T217 [P] 更新测试：移除 Decimal 数量断言，改为 int in `tests/unit/test_stock_service.py`, `tests/integration/test_checkout_flow.py`, `tests/contract/test_inventory_contract.py`, `tests/integration/test_inventory_flow.py`, `tests/contract/test_product_pages_contract.py`, `tests/unit/test_product_generated_ids.py`
+  模块: `Tests / Integer Quantity Assertions`
+  输入依赖: `T215`
+  涉及文件或模块: 所有包含 `Decimal("...000")` 数量断言的测试文件
+  目标:
+  1. `Decimal("5.000")` → `5`（int）
+  2. `str(batch.warehouse_stock)` 断言从 `"5.000"` → `"5"`
+  3. 小数数量拒绝测试（`1.500` → 400）保留，确认 ValidationError 消息不变
+  4. 测试种子/工厂中的库存值改为整数
+  验收标准: 所有测试不再使用 Decimal 表示数量；小数拒绝测试仍然通过；无因类型变更导致的测试失败。
+
+---
+
+### Phase 22-4: SQL 迁移烟雾测试 (Priority: P1)
+
+**Goal**: 验证三组 SQL 迁移在真实数据库上的幂等性、旧数据迁移结果、约束生效。
+
+**Independent Test**: 对含旧数据的测试数据库执行迁移脚本两次，断言第二次不报错、数据不变、约束生效。
+
+- [ ] T218 [P] 编写 SQL 迁移 smoke test + 双路径 schema 一致性验证 in `tests/integration/test_schema_migration.py`（新建）
+  模块: `Tests / Migration Smoke + Dual-Path`
+  输入依赖: `T192`, `T206`, `T214`
+  涉及文件或模块: `tests/integration/test_schema_migration.py`
+  目标:
+  1. **BatchStatus 旧数据回填测试**：在测试数据库创建含旧批次（无 BatchStatus 列）的表，执行迁移，断言所有旧批次 BatchStatus=1。
+  2. **BatchStatus 默认值测试**：INSERT 不指定 BatchStatus → 断言为 1。
+  3. **BatchStatus 非法值约束测试**：尝试 INSERT BatchStatus=2 → 断言被 CHECK 拒绝。
+  4. **IsPermanent 旧数据迁移测试**：创建含 `EndTime='9999-12-31'` 和 `EndTime='2026-06-01'` 的测试促销，执行迁移，断言前者 IsPermanent=1 且 EndTime=NULL；后者 IsPermanent=0 且 EndTime 不变。
+  5. **IsPermanent CHECK 约束全覆盖测试**：
+     - 插入 IsPermanent=0 且 EndTime=NULL → 被拒绝
+     - 插入 IsPermanent=0 且 EndTime < StartTime → 被拒绝
+     - 插入 IsPermanent=1 且 EndTime IS NOT NULL → 被拒绝（混合状态）
+  6. **Quantity 非整数数据阻断测试**：在测试表插入 `Quantity=1.500`，执行迁移 → 断言 THROW 阻断。
+  7. **Quantity INT 范围超限阻断测试**：在测试表插入 `Quantity=3000000000`，执行迁移 → 断言先于非整数检查阻断。
+  8. **Quantity 整数数据迁移成功测试**：清理非整数数据后执行迁移 → 断言列类型变为 INT（`system_type_id = 56`）。
+  9. **幂等性测试**：连续执行完整迁移脚本两次 → 断言第二次无错误、数据不变。
+  10. **双路径 schema 一致性测试**：分别从 `CREATE TABLE`（新建数据库）和 `ALTER TABLE`（迁移已有数据库）两条路径执行脚本，比较两张最终表的列名、类型（`system_type_id`）、is_nullable、default 定义和 CHECK 定义，断言完全一致。
+  验收标准: 10 个 smoke test 全部通过；测试结束后清理临时表/数据。
+
+---
+
+### Phase 22-5: 全量回归 + 人工验收 (Priority: P1)
+
+- [ ] T219 运行三组 schema 变更的全量测试回归 + 浏览器人工验收
+  模块: `验收 / Full Regression`
+  输入依赖: `T191-T218`
+  涉及文件或模块: 所有上述文件
+  目标:
+  1. 运行 `pytest tests/ -v --tb=short` 全量测试。
+  2. 确认所有新测试通过，旧测试无回归。
+  3. 若有与本 Phase 无关的预存失败，记录失败测试名称及原因。
+  4. 浏览器手动验证：
+     - 新建批次 → 出现在默认列表；可归档（total_stock=0）；入库后不可归档（total_stock>0）；卖光后可归档
+     - 归档后批次不出现在入库/报废下拉、预警、货架工作台默认列表、库存报表默认列表；POS 可售不出现
+     - 归档后批次直接 POST 入库/报废/上架/下架 → 409
+     - 追溯页可查已归档批次完整历史
+     - 创建已开始的永久促销 → 详情显示"永久生效"，EndTime 为空；结账持续生效；创建未来开始的永久促销 → 显示未生效且不参与当前结账
+     - 创建非永久促销 → 不填 EndTime 报错
+     - 入库/上架/销售数量均为整数，前端 step=1 不可输入小数
+  验收标准: 全量测试通过；手工验收覆盖三组变更的关键路径和边界场景。
+
+---
+
+### Phase 22 Dependencies & Execution Notes
 
 **Phase 内依赖**:
-- T185 先更新文档。
-- T186 和 T187 是失败优先契约测试，可并行。
-- T188 依赖状态筛选测试 T186。
-- T189 依赖即时筛选测试 T187 和后端派生状态 T188。
-- T190 为最终回归和人工证据记录。
+- **T191**（前置审计）必须最先完成，输出结论后 T192/T206/T214 并行或串行登记。
+- **T192**（BatchStatus 迁移）、**T206**（IsPermanent 迁移）、**T214**（Quantity 迁移）均修改 `sql/001_core_schema.sql`，应写入同一个脚本但互不阻塞登记。
+- **T193** 依赖 T192；**T207** 依赖 T206；**T215** 依赖 T214（Model 层可并行）。
+- **T194** 依赖 T193；**T195** 依赖 T193+T194；**T196** 依赖 T193（Service 层批量校验）。
+- **T197、T198** 依赖 T193 可并行；**T208、T209、T210** 依赖 T207 可部分并行。
+- **T199** 依赖 T195；**T200** 依赖 T194+T198。
+- **T201-T203** 依赖各自 Route 任务；**T211** 依赖 T207+T208。
+- **T204-T205** 依赖 T195+T196+T199+T201-T203。
+- **T212-T213** 依赖 T208+T209+T211。
+- **T217** 依赖 T215。
+- **T218** 依赖 T192+T206+T214（迁移脚本完成后可先写 smoke test）。
+- **T219** 必须在所有 T191-T218 完成后执行。
 
-**建议执行顺序**: T185 → T186/T187 → T188 → T189 → T190
+**建议执行顺序**:
+1. **T191** — 前置审计
+2. **T192 + T206 + T214** — SQL 迁移（同一脚本）
+3. **T193 + T207 + T215** — Model 层（三组并行）
+4. **T194 + T208 + T209** — Repo/Service 层（按依赖，T208/T209 串行但可与其他组并行）
+5. **T195 + T196 + T197 + T198 + T210** — Service/Utils 层
+6. **T199 + T200** — Route 层
+7. **T201 + T202 + T203 + T211 + T216** — Template 层
+8. **T204 + T205 + T212 + T213 + T217** — 测试
+9. **T218** — Smoke test
+10. **T219** — 全量回归
+
+**与现有 Phase 的冲突处理**:
+- 与 **Phase 21**：Phase 21 的未执行任务（T186–T190）已 superseded/absorbed by Phase 22-2，不再单独执行。T208-T213 直接基于 IsPermanent + EndTime=NULL 构建派生状态筛选，不再经过 9999 年哨兵中间态。Phase 21 仅保留已完成文档 T185。
+- 与 **Phase 20**（时间精度）有交集：Phase 20 的促销时间精度规则由 Phase 22 接管永久生效表达，最终以 `IsPermanent=1, EndTime=NULL` 为准；Phase 20 仍保留 `DATETIME2` 精度和用户可见时间格式化要求。
+- 与预警导出（FR-030B 延期需求）无关，不在本 Phase 范围。
+
+---
+
+**总任务数**: T191–T219，共 **29 个任务**
+
+**Schema 双路径覆盖**：T192、T206、T214 对 `sql/001_core_schema.sql` 的每次修改须同时覆盖新建库 `CREATE TABLE` 和已有库 `ALTER TABLE` 两个入口；T218.10 用自动化测试验证两条路径最终 schema 完全一致。

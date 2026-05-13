@@ -7,9 +7,10 @@
 - 当前 SQL 结构没有独立“不可售库存”字段；暂存不可售数量从 `ShelfStock` 移回 `WarehouseStock`，并通过结构化 `SystemLogs` 记录 `held_unavailable` 状态、原因和来源货位。
 - 入库、上架、转移、下架/暂存、报废、入库回退、销售、作废回滚和后续库存校正都必须通过明确的业务动作改变库存，并写入可追踪的结构化日志。
 - 有历史业务记录的主数据实体不得物理删除，应通过状态字段停用。
-- 当前课程版本不支持称重或散装小数数量商品；所有销售数量、库存数量和库存动作数量在业务层按正整数处理。SQL 字段可继续保留 `DECIMAL(18,3)` 精度作为历史设计与兼容能力，但应用层、页面和契约不得开放小数数量输入。
+- 当前课程版本最终不支持称重或散装小数数量商品；所有销售数量、库存数量和库存动作数量按正整数处理，并在 Phase 22 将相关数量列收口为 `INT`。
+- 金额、价格、采购价、优惠金额、折扣率和门槛金额仍保留 `DECIMAL` 语义；数量整数化不得误改财务金额类字段。
 - `Products.Unit` 仍保存文本，但必须是由受控单位组件生成的规范化展示值，例如 `500g/瓶`、`30个/箱`、`袋`。该文本描述每个整数销售单位的包装规格，不代表可按 0.5 瓶、0.25 箱等小数数量销售。
-- 时间字段不通过本阶段修改 SQL schema；`DATETIME2` 列继续保留数据库层小数秒存储能力。应用层按业务语义控制写入和展示精度：促销配置时间写入秒级，销售业务时间未来写入秒级，系统日志/审计/追溯保留小数秒写库能力；所有用户可见 `datetime` 输出必须经过统一格式化 helper，不得裸输出 `datetime.isoformat()`。
+- Phase 22 不修改 `DATETIME2` 精度；`DATETIME2` 列继续保留数据库层小数秒存储能力。应用层按业务语义控制写入和展示精度：促销配置时间写入秒级，永久促销使用 `IsPermanent=1` 且 `EndTime=NULL`，销售业务时间未来写入秒级，系统日志/审计/追溯保留小数秒写库能力；所有用户可见 `datetime` 输出必须经过统一格式化 helper，不得裸输出 `datetime.isoformat()`。
 
 ## Core Entities
 
@@ -81,9 +82,10 @@
 | ManufactureDate | 生产日期 | <= ExpiryDate |
 | ExpiryDate | 到期日期 | >= ManufactureDate |
 | PurchasePrice | 进货单价 | >= 0 |
-| WarehouseStock | 仓库库存 | >= 0，业务层必须为整数 |
-| ShelfStock | 货架库存 | >= 0，业务层必须为整数 |
+| WarehouseStock | 仓库库存 | `INT NOT NULL`，>= 0 |
+| ShelfStock | 货架库存 | `INT NOT NULL`，>= 0 |
 | ShelfLocation | 当前货架位置 | 单批次仅一个活跃位置 |
+| BatchStatus | 批次状态 | `SMALLINT NOT NULL DEFAULT 1 CHECK (BatchStatus IN (0,1))`；1=活跃，0=已完结/已归档 |
 
 **关系**:
 - `ProductBatches` 1:N `OrderDetails`
@@ -98,6 +100,9 @@
 - 新增批次只创建批次主数据，`WarehouseStock` 与 `ShelfStock` 默认均为 0；真实到货数量必须通过入库登记增加 `WarehouseStock`
 - 普通批次编辑不得直接修改 `WarehouseStock` 或 `ShelfStock`；如未来需要管理员库存校正，必须走独立库存校正动作并写入审计日志
 - 过期、下架或无 `ShelfStock` 的批次不得参与结账
+- 仅 `WarehouseStock + ShelfStock = 0` 的活跃批次允许归档；归档只设置 `BatchStatus=0`，不删除批次主数据和历史记录
+- 已归档批次默认从商品批次列表、库存报表、预警、入库/报废下拉、货架工作台和 POS 可售批次候选中隐藏，但追溯仍可按 `BatchID` 查询
+- 已归档批次不得参与入库、入库回退、报废、上架、转移、下架、销售或作废回滚等库存写入
 
 ### Members
 
@@ -152,7 +157,7 @@
 | OrderDetailID | 订单明细编号 | 主键 |
 | OrderID | 流水号 | 外键 -> `Orders` |
 | BatchID | 批次编号 | 外键 -> `ProductBatches` |
-| Quantity | 销售数量 | > 0，当前版本必须为整数 |
+| Quantity | 销售数量 | `INT NOT NULL`，> 0 |
 | SalesPrice | 销售单价 | >= 0 |
 
 **核心规则**:
@@ -172,7 +177,8 @@
 | ThresholdAmount | 门槛金额 | 整单满减使用；买赠类型下固定归一化为 0，表示金额门槛不适用 |
 | MemberLevelReq | 会员等级要求 | 可为空 |
 | StartTime | 生效开始时间 | 必填 |
-| EndTime | 生效结束时间 | >= StartTime；业务配置时间写入秒级；日期型结束时间写入当天 `23:59:59`；应用层可用 `9999-12-31 23:59:59` 作为永久生效哨兵值 |
+| EndTime | 生效结束时间 | nullable；非永久促销必填且 >= StartTime；日期型结束时间写入当天 `23:59:59` |
+| IsPermanent | 是否永久生效 | `BIT NOT NULL DEFAULT 0`；永久促销必须为 1 且 `EndTime IS NULL` |
 | Status | 状态 | 0 失效 / 1 生效 |
 | Remarks | 备注 | 承载额外业务说明 |
 | ProductID | 商品编号 | 可空，指向商品级促销范围 |
@@ -182,13 +188,14 @@
 - 整单满减可与商品级促销共存
 - 会员折扣与商品级促销不可叠加，取优惠更大者
 - 买一送一仅适用于按件计数的商品行
-- 永久生效不新增 `IsPermanent`、`Permanent` 或等价 SQL 字段；应用层通过固定远期 `EndTime=9999-12-31 23:59:59` 表达永久生效。
-- `StartTime` 始终是真实开始时间；永久生效只影响 `EndTime`，不得读取、改写或放宽 `StartTime`。
-- 新增和编辑促销策略时，`StartTime` 不得超过今天后推 1 年；远期 `EndTime` 哨兵值不改变该上限。
-- 取消永久生效不恢复旧 `EndTime`；应用层默认将结束时间设为今天后 30 天，并允许用户重新编辑。
-- 促销策略不得使用 `time.max` 或 `23:59:59.999999` 表达结束日；列表、详情、编辑页和 JSON API 不展示小数秒。
-- `Status` 仍只表达数据库启停标记：`Status=1` 表示启用配置，`Status=0` 表示停用配置。列表页的业务展示状态由 `Status`、`StartTime` 和 `EndTime` 共同派生：停用、已过期、未生效、启用互斥；状态筛选支持全部、启用、停用、已过期、未生效，页面状态栏需使用颜色标识。
-- 列表页“仅看永久生效”筛选使用 `EndTime=9999-12-31 23:59:59` 这一应用层哨兵值判断，复选框点击后应立即应用或取消筛选。
+- 永久生效通过 `IsPermanent=1` 且 `EndTime=NULL` 表达，不得再使用 `9999-12-31` 或其他远期日期哨兵值。
+- 非永久促销通过 `IsPermanent=0` 且 `EndTime IS NOT NULL` 表达；取消永久生效后若未提交有效 `EndTime`，应用层必须返回校验错误。
+- `PromotionStrategies` 必须具备约束：`(IsPermanent = 1 AND EndTime IS NULL) OR (IsPermanent = 0 AND EndTime IS NOT NULL AND EndTime >= StartTime)`。
+- `StartTime` 始终是真实开始时间；永久生效不得读取、改写或放宽 `StartTime`。
+- 新增和编辑促销策略时，`StartTime` 不得超过今天后推 1 年。
+- 促销策略不得使用 `time.max`、`23:59:59.999999` 或 `9999-12-31` 哨兵表达结束日；列表、详情、编辑页和 JSON API 不展示小数秒。
+- `Status` 仍只表达数据库启停标记：`Status=1` 表示启用配置，`Status=0` 表示停用配置。列表页业务展示状态按顺序派生：`inactive`（停用）、`not_started`（未来开始）、`permanent-active`（永久且已开始）、`expired`（已过期）、`active`（普通启用）。状态筛选支持全部、启用、停用、已过期、未生效，其中启用筛选包含 `active` 和 `permanent-active`。
+- 列表页“仅看永久生效”筛选使用 `IsPermanent=1` 判断，复选框点击后应立即应用或取消筛选。
 
 ### PromotionRelations
 
@@ -278,5 +285,7 @@
 - `EmploymentStatus`: 在职 / 离职
 - `BusinessStatus`: 营运 / 停用
 - `ProductStatus`: 在售 / 下架或停用
+- `BatchStatus`: 活跃 / 已完结归档
 - `OrderStatus`: 已完成 / 待作废审批 / 已作废 / 审批驳回
 - `PromotionStrategies.Status`: 生效 / 失效
+- `PromotionBusinessStatus`: inactive / not_started / permanent-active / expired / active

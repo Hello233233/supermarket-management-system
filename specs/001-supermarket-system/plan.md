@@ -9,15 +9,17 @@
 后端统一增加 `format_quantity()` 辅助函数，替换各 service 中分散的 `f"{value:.3f}"` 序列化；
 前端模板将 `"%.3f"|format` 改为直接整数展示。保留现有整数校验逻辑，不修改 SQL schema。
 
+**Phase 22 Supersession**: Phase 22 将数量字段从 `DECIMAL(18,3)` 收口为 `INT`，因此本段的“不修改 SQL schema”仅描述 Phase 20 以前的展示修复范围，不再约束 Phase 22 的 schema convergence。
+
 ## Technical Context
 
 **Language/Version**: Python 3.x + Flask  
 **Primary Dependencies**: Flask, SQLAlchemy (Mapped), Jinja2, Bootstrap 5  
-**Storage**: SQL Server — `DECIMAL(18,3)` 字段保持不变（历史兼容设计）  
+**Storage**: SQL Server — Phase 22 后库存/销售数量字段收口为 `INT`；金额、价格、折扣率继续保留 `DECIMAL`
 **Testing**: pytest  
 **Target Platform**: Web 应用 (Flask + Jinja2 SSR)  
 **Project Type**: web-service  
-**Constraints**: 不改 SQL schema，不放松现有 `_normalize()` 整数校验  
+**Constraints**: Phase 22 之前的展示修复不改 SQL schema；Phase 22 允许受控增量 schema 演进，且不放松现有 `_normalize()` 整数校验
 **Scale/Scope**: ~8 service 文件、~10 模板文件、若干测试文件
 
 ## Constitution Check
@@ -80,15 +82,15 @@ tests/
 **Scope**:
 - 促销列表新增业务状态筛选口径，支持全部、启用、停用、已过期、未生效；状态展示由 `Status`、`StartTime`、`EndTime` 共同派生，避免 `Status=1` 但已过期或尚未开始的策略仍显示为“启用”。
 - 促销列表“仅看永久生效”复选框点击后立即应用或取消筛选，并保留当前关键词、状态和日期筛选条件，不再等待用户点击筛选按钮。
-- 促销新增和编辑表单支持永久生效，但不修改 SQL schema，不新增 `IsPermanent`、`Permanent` 或等价字段。
-- 永久生效使用固定远期 `EndTime=9999-12-31 23:59:59` 表达；`StartTime` 仍为真实开始时间，永久生效只影响 `EndTime`。
-- 取消永久生效不恢复旧 `EndTime`，结束时间默认今天后 30 天，用户可重新编辑。
+- 促销新增和编辑表单支持永久生效；Phase 22 起通过 `IsPermanent=1` 且 `EndTime=NULL` 表达，不再使用 `9999-12-31` 哨兵值。
+- `StartTime` 仍为真实开始时间；永久生效不得放宽 `StartTime`，未来开始的永久促销仍显示为未生效。
+- 取消永久生效不恢复旧 `EndTime`，且非永久促销必须显式填写结束时间；缺失时后端返回校验错误，不再静默默认今天后 30 天。
 - 新增和编辑促销策略时，`StartTime` 不能超过今天后推 1 年。
 
 **Constraints**:
-- 不修改 `sql/` schema 和 `PromotionStrategies` 表字段。
+- Phase 22 允许对 `PromotionStrategies` 做受控增量 schema 演进：新增 `IsPermanent`，并将 `EndTime` 改为 nullable。
 - HTTP 契约只描述 `GET /promotions` 的 `q`/`status` 查询参数，以及 `POST`/`PATCH` 的 `permanent`/`permanent_effect`/`end_time` 语义；T128 不实现代码。
-- 后续实现任务必须先写聚焦测试，再修改 route/service/template，且不得把永久生效误建模为新数据库列。
+- 后续实现任务必须先写聚焦测试，再修改 route/service/template；永久生效必须使用 `IsPermanent` 字段和 `EndTime=NULL` 的一致语义。
 
 ## Phase 17 Plan Addendum: 促销策略字段语义与百分比输入一致性修正
 
@@ -160,13 +162,13 @@ tests/integration/test_products_flow.py   # +30 行：集成测试
 
 **Scope**:
 - 不修改 `sql/` schema，不修改 `DATETIME2` 列定义；数据库层继续具备小数秒存储能力，历史已生成的小数秒内容不批量清理。
-- 促销策略属于业务配置时间：后端写入统一到秒；日期型 `EndTime` 写入当天 `23:59:59`；永久生效写入 `9999-12-31 23:59:59`；不再使用 `time.max` 或 `23:59:59.999999`；列表、详情、编辑页和 API 不展示小数秒。
+- 促销策略属于业务配置时间：后端写入统一到秒；日期型 `EndTime` 写入当天 `23:59:59`；Phase 22 起永久生效写入 `IsPermanent=1` 且 `EndTime=NULL`；不再使用 `9999-12-31`、`time.max` 或 `23:59:59.999999`；列表、详情、编辑页和 API 不展示小数秒。
 - 销售业务时间：用户可见层统一显示到秒；按日期筛选销售记录时使用半开区间 `>= 当天 00:00:00` 且 `< 次日 00:00:00`，覆盖历史已有小数秒记录；未来新生成的销售业务时间写入秒级精度。
 - 系统日志、审计日志和追溯记录：原始存储继续保留 `DATETIME2` 小数秒能力，不强制截断写库时间；页面显示到小数点后 2 位；导出显示到小数点后 5 位；历史已有小数秒数据不清理。
 - 全局用户可见输出：页面、JSON、Excel、报表、追溯和日志不得裸输出 `datetime.isoformat()`，必须使用统一时间格式化 helper。
 
 **Constraints**:
-- 不做 schema migration，不新增数据库列，不修改既有 `DATETIME2` 精度。
+- Phase 20 本身不做 schema migration；Phase 22 会新增 `IsPermanent`、允许 `PromotionStrategies.EndTime` 为 NULL，但不修改既有 `DATETIME2` 精度。
 - 不批量改写历史订单、系统日志、审计日志或追溯来源记录；查询逻辑必须兼容历史小数秒。
 - 销售日期筛选改为半开区间后，分页、导出和页面统计必须保持同一筛选口径。
 - 日志页面与日志导出允许不同展示精度：页面 2 位小数秒，导出 5 位小数秒。
@@ -194,4 +196,68 @@ tests/contract/test_promotion_pages_contract.py
 tests/contract/test_sales_contract.py
 tests/contract/test_reporting_system_contract.py
 tests/integration/test_reporting_system_flow.py
+```
+
+## Phase 22 Plan Addendum: SQL Schema Convergence / 数据库字段语义收口
+
+本段补充 Phase 22 的 schema 语义收口计划，不替换前述业务功能范围。Phase 22 的目标是在保持 Flask/Jinja2/SQL Server 架构不变的前提下，将此前已由应用层约束但数据库表达不一致的字段收口到明确 schema 语义。
+
+**Scope**:
+- `ProductBatches.BatchStatus`：新增 `SMALLINT NOT NULL DEFAULT 1 CHECK (BatchStatus IN (0,1))`，其中 `1=活跃`，`0=已完结/已归档`。仅零库存批次允许归档；已归档批次默认从商品批次列表、库存报表、预警、入库/报废下拉和 POS 可售批次中隐藏，但追溯仍可查询；管理员和仓储员可恢复活跃。
+- `PromotionStrategies.IsPermanent`：新增 `BIT NOT NULL DEFAULT 0`，以 `IsPermanent=1 AND EndTime IS NULL` 替代 `EndTime=9999-12-31 23:59:59` 哨兵值。非永久促销必须填写 `EndTime`，取消永久生效后若缺少 `EndTime` 必须返回校验错误。
+- 促销业务展示状态按固定顺序派生：`inactive`、`not_started`、`permanent-active`、`expired`、`active`；启用筛选包含普通 `active` 与 `permanent-active`，未来开始的永久促销必须仍为 `not_started`。
+- 数量字段整数化：`ProductBatches.WarehouseStock`、`ProductBatches.ShelfStock`、`OrderDetails.Quantity` 从 `DECIMAL(18,3)` 收口为 `INT`。金额、价格、折扣金额、折扣率和采购价等财务字段继续保留 `DECIMAL`，不得误改。
+
+**Constitution Re-check**:
+
+| Principle | Status | Notes |
+|-----------|--------|-------|
+| I. Technology Stack | PASS | 仍使用 Python/Flask、Jinja2、Bootstrap 5 和 SQL Server，不引入替代框架或数据库。 |
+| II. RBAC Permission | PASS | 新增批次归档/恢复端点仅允许管理员、仓储员；促销和报表权限沿用既有角色边界。 |
+| III. Batch-Based Inventory | PASS | `BatchStatus` 不替代批次库存模型，只为批次生命周期增加显式状态；库存仍以 `BatchID`、`WarehouseStock`、`ShelfStock` 为真值。 |
+| IV. Transaction Consistency | PASS | schema 收口要求库存写入路径在服务端拒绝已归档批次，归档/恢复通过事务和行锁执行。 |
+| V. System Logging | PASS | 批次归档/恢复必须写入 `SystemLogs`，相关拒绝路径必须保留可审计痕迹；促销变更继续写日志。 |
+
+**Gate Result**: PASS。Phase 22 是增量 schema 演进，不是破坏性重构：旧数据通过幂等迁移保留，永久促销从 9999 哨兵迁移为 `IsPermanent=1, EndTime=NULL`，历史整数数量经预检后转换为 `INT`，不删除订单、批次、促销或日志历史。
+
+**Migration Strategy**:
+- 同时维护新建库 schema 和旧库迁移路径。`sql/001_core_schema.sql` 必须在 `CREATE TABLE` 路径中直接声明最终列定义，也必须在已有库路径中使用 `sys.columns`、`sys.default_constraints`、`sys.check_constraints` 做幂等 `ALTER`。
+- 每个 schema 变更必须包含预检、旧数据迁移、约束建立和重复执行安全验证。数量字段迁移在发现非整数或超出 `INT` 范围数据时必须阻断并报告具体表、列和原因。
+- Phase 22 的 smoke test 必须比较新建库和旧库迁移后的最终 schema，覆盖列类型、nullable、default 和 CHECK 约束一致性。
+
+**File Layout**:
+```text
+sql/001_core_schema.sql                 # 新建库 schema + 旧库 ALTER 迁移入口
+sql/002_constraints_and_reference_data.sql # 约束审计与必要 CHECK 调整
+app/models/product_batch.py             # BatchStatus + INT stock fields
+app/models/promotion.py                 # IsPermanent + nullable EndTime
+app/models/order_detail.py              # INT Quantity
+app/repositories/product_batch_repository.py
+app/repositories/promotion_repository.py
+app/services/product_batch_service.py
+app/services/stock_service.py
+app/services/inbound_service.py
+app/services/promotion_admin_service.py
+app/services/report_service.py
+app/services/alert_service.py
+app/blueprints/products/routes.py
+app/blueprints/promotions/routes.py
+app/blueprints/inventory/routes.py
+app/blueprints/reports/routes.py
+app/templates/products/list.html
+app/templates/promotions/list.html
+app/templates/promotions/detail.html
+app/templates/promotions/form.html
+app/templates/inventory/inbound.html
+app/templates/inventory/scrap.html
+app/templates/inventory/shelf.html
+app/templates/reports/inventory.html
+tests/unit/test_product_batch_service.py
+tests/unit/test_promotion_admin_service.py
+tests/unit/test_stock_service.py
+tests/contract/test_product_pages_contract.py
+tests/contract/test_promotion_pages_contract.py
+tests/contract/test_inventory_contract.py
+tests/integration/test_checkout_flow.py
+tests/integration/test_schema_migration.py
 ```

@@ -32,6 +32,8 @@
 | GET | `/products/{productId}/batches/{batchId}/edit` | 编辑批次主数据页 | 管理员、仓储员 |
 | PATCH | `/products/{productId}/batches/{batchId}` | 修改批次主数据 | 管理员、仓储员 |
 | GET | `/products/{productId}/batches/{batchId}/qr` | 获取批次二维码 Data URI | 管理员、仓储员 |
+| POST | `/products/{productId}/batches/{batchId}/archive` | 完结归档零库存批次 | 管理员、仓储员 |
+| POST | `/products/{productId}/batches/{batchId}/restore` | 恢复已归档批次为活跃 | 管理员、仓储员 |
 | GET | `/suppliers` | 供应商列表页 | 管理员、仓储员、财务 |
 | POST | `/suppliers` | 新增供应商 | 管理员 |
 | PATCH | `/suppliers/{supplierId}` | 修改或停用供应商 | 管理员 |
@@ -50,6 +52,10 @@ Batch contract notes:
 - 批次新增和批次编辑必须使用商品下的独立批次入口；新增批次必须绑定已存在商品，`BatchID` 全局唯一，编辑批次时 `BatchID` 只读且不可修改。
 - 批次新增/编辑中的 `ShelfLocation` 不得由用户自由输入完整文本；页面应复用区域、货架、层位选择器，服务端可接受组件并规范化为 `A-03-02` 这类文本。
 - 新增批次默认 `WarehouseStock=0` 且 `ShelfStock=0`；真实到货数量必须通过 `/inventory/inbound` 登记。普通批次编辑中的库存字段只读或不提交，不能绕过 `stock.inbound`、上架、下架、报废或后续库存校正流水。
+- `POST /products/{productId}/batches/{batchId}/archive` 仅允许归档 `WarehouseStock + ShelfStock = 0` 且当前 `BatchStatus=1` 的批次；成功后写入 `SystemLogs`。
+- `POST /products/{productId}/batches/{batchId}/restore` 仅允许恢复当前 `BatchStatus=0` 的批次；成功后写入 `SystemLogs`。
+- 以下场景必须返回 409：非零库存归档、重复归档、重复恢复、批次不属于指定商品、已归档批次参与入库/入库回退/报废/上架/转移/下架/销售/作废回滚等库存写入。
+- 已归档批次默认不出现在商品批次列表、入库/报废下拉、货架工作台、库存报表、库存预警和 POS 可售批次候选中；显式包含已归档的管理视图和追溯查询除外。
 
 QR contract notes:
 - `GET /products/{productId}/batches/{batchId}/qr` 返回 `batchId`、`productId` 和 `qrLabel`（Base64 PNG Data URI）。二维码内容为批次号本身，不包含 URL、价格或有效期。
@@ -74,6 +80,7 @@ QR contract notes:
 
 Shelf operation contract notes:
 - 当前版本所有库存动作数量必须为正整数；`/inventory/inbound`、`/inventory/scrap`、`/shelf/putaway`、`/shelf/remove` 不得接受小数、零或负数数量。
+- 当前版本最终不支持称重商品、小数库存或小数销售量；库存动作、销售数量和库存余额均以整数处理。
 - 所有返回库存数量的 JSON 接口（包括库存预览、入库确认、报废确认、上架/下架确认、POS 商品查询、结账结果、销售详情、库存报表、预警、追溯等）必须将数量序列化为整数形式（如 `"quantity": 5`），不得输出 `5.000`、`"5.000"` 等小数尾数格式。
 - 所有服务端渲染页面中展示的库存数量、货架数量、销售数量、订单明细数量必须为整数形式，不得显示 `.000` 尾数。
 - 后端通过统一的 `format_quantity()` 辅助函数处理所有数量到字符串/JSON 的转换，禁止各 service 分散使用 `:.3f` 等小数格式化。
@@ -101,14 +108,15 @@ Shelf operation contract notes:
 | GET | `/promotions/active` | 当前生效促销查询 | 收银员、财务、管理员 |
 
 Promotion contract notes:
-- `GET /promotions` 必须支持 `q`、`status` 和 `permanent` 查询参数。`q` 用于按策略编号、策略名称、优惠类型、商品编号等关键字搜索；`status` 必须支持 `all`、`active`、`inactive`、`expired`、`not_started`，分别表示全部、启用、停用、已过期、未生效；`permanent=1` 表示仅查看永久生效策略。非法值的回退或拒绝方式应与现有列表参数风格保持一致。
-- 促销列表中的状态是业务展示状态，不等同于单一 `PromotionStrategies.Status` 字段：`Status=0` 页面显示为“停用”；`Status=1` 且 `EndTime` 早于当前时间显示为“已过期”；`Status=1` 且 `StartTime` 晚于当前时间显示为“未生效”；仅 `Status=1` 且当前时间处于 `[StartTime, EndTime]` 内显示为“启用”。HTML 和 JSON 列表筛选必须使用同一口径，状态栏必须使用颜色标识区分。
+- `GET /promotions` 必须支持 `q`、`status` 和 `permanent` 查询参数。`q` 用于按策略编号、策略名称、优惠类型、商品编号等关键字搜索；`status` 必须支持 `all`、`active`、`inactive`、`expired`、`not_started`，分别表示全部、启用、停用、已过期、未生效；`active` 筛选必须包含普通 `active` 和 `permanent-active`；`permanent=1` 表示仅查看 `IsPermanent=1` 的策略。非法值的回退或拒绝方式应与现有列表参数风格保持一致。
+- 促销列表中的状态是业务展示状态，不等同于单一 `PromotionStrategies.Status` 字段，派生顺序必须固定：`Status=0` → `inactive`；否则 `StartTime > now` → `not_started`；否则 `IsPermanent=1 AND EndTime IS NULL` → `permanent-active`；否则 `EndTime < now` → `expired`；否则 → `active`。HTML 和 JSON 列表筛选必须使用同一口径，状态栏必须使用颜色标识区分。
 - 列表页“仅看永久生效”复选框必须在点击后立即通过 `GET /promotions` 应用或取消 `permanent=1` 筛选，并保留当前 `q`、`status`、`start`、`end` 查询参数；不得要求用户再点击“筛选”按钮。
-- `POST /promotions` 与 `PATCH /promotions/{strategyId}` 可接收表单或 JSON 中的 `permanent` 或 `permanent_effect` 布尔语义字段，用于表达永久生效；这两个字段仅是应用层提交语义，不要求也不得新增 `PromotionStrategies` SQL 字段。
-- 当 `permanent` 或 `permanent_effect` 为真时，服务端必须忽略普通 `end_time` 输入并保存 `EndTime=9999-12-31 23:59:59`；`StartTime` 仍保存真实开始时间，永久生效不得读取、改写或放宽 `StartTime`。
-- 当 `permanent` 或 `permanent_effect` 为假，或用户在编辑页取消永久生效时，服务端不得恢复旧 `EndTime`；结束时间默认今天后 30 天，且用户可通过 `end_time` 重新提交自定义结束时间。
-- `POST /promotions` 与 `PATCH /promotions/{strategyId}` 必须同时校验 `StartTime <= EndTime` 和 `StartTime` 不超过今天后推 1 年；永久生效的远期 `EndTime` 不放宽开始时间上限。
-- 促销策略时间属于业务配置时间。服务端保存日期型 `end_time` 时必须写入当天 `23:59:59`，不得使用 `time.max` 或保存为 `23:59:59.999999`；促销列表、详情、编辑页和 JSON API 的 `startTime`/`endTime` 不得展示小数秒。
+- `POST /promotions` 与 `PATCH /promotions/{strategyId}` 可接收表单或 JSON 中的 `permanent` 或 `permanent_effect` 布尔语义字段，用于表达永久生效；保存后必须落为 `IsPermanent=1` 且 `EndTime=NULL`，不再写入 `9999-12-31` 哨兵值。
+- 当 `permanent` 或 `permanent_effect` 为真时，服务端必须忽略普通 `end_time` 输入并保存 `IsPermanent=1, EndTime=NULL`；`StartTime` 仍保存真实开始时间，永久生效不得读取、改写或放宽 `StartTime`。
+- 当 `permanent` 或 `permanent_effect` 为假，或用户在编辑页取消永久生效时，服务端不得恢复旧 `EndTime`；必须要求提交有效 `end_time`，缺失时返回 400 校验错误，不再静默默认今天后 30 天。
+- `POST /promotions` 与 `PATCH /promotions/{strategyId}` 必须校验 `StartTime` 不超过今天后推 1 年；非永久促销必须同时校验 `StartTime <= EndTime`。
+- 促销策略时间属于业务配置时间。服务端保存日期型 `end_time` 时必须写入当天 `23:59:59`，不得使用 `time.max`、`23:59:59.999999` 或 `9999-12-31` 哨兵值；促销列表、详情、编辑页和 JSON API 的 `startTime`/`endTime` 不得展示小数秒。
+- 促销 JSON 序列化必须区分机器字段与展示字段：`isPermanent` 为 boolean；`endTime` 为 ISO string 或 null，且不得返回中文字符串；`endTimeDisplay` 为展示字符串。永久促销必须返回 `{"isPermanent": true, "endTime": null, "endTimeDisplay": "永久生效"}`。
 
 ## POS & Sales
 
@@ -147,6 +155,7 @@ Promotion contract notes:
 - `/api/pos/checkout` 必须输出最终使用的 `BatchID` 列表、订单号、金额汇总与已应用促销结果。
 - `/api/pos/preview` 必须复用 `/api/pos/checkout` 的购物车行、会员解析、正整数数量、可售批次、库存上限和促销计算规则，并输出金额汇总与已应用促销结果；该接口为只读预览，不得创建 `Orders`/`OrderDetails`/`PromotionRelations`，不得扣减 `ProductBatches.ShelfStock`，不得增加 `Members.Points`，也不得写入结账类 `SystemLogs`。
 - `/api/pos/products` 与 `/api/pos/batches/{batchId}` 返回的可售批次用于整数数量购物车；当前版本不提供称重/散装小数数量销售能力。
+- `/api/pos/products`、`/api/pos/batches/{batchId}`、`/api/pos/preview` 和 `/api/pos/checkout` 必须排除或拒绝已归档批次；若客户端直接提交已归档批次，服务端必须返回 409。
 - `/api/pos/checkout` 的每条商品数量必须为正整数；服务端必须拒绝小数、零或负数数量，不能只依赖前端输入控件。
 - `/api/pos/preview` 仅用于非空购物车；空购物车状态由 `/pos` 前端显示“添加商品后计算优惠”并继续允许会员绑定显示，提交结账仍必须被阻止。
 - `/pos` 前端购物车草稿只能使用 `sessionStorage` 保存当前标签页的未结算购物车行；结账成功必须清空，且不得跨标签页、浏览器重启或保存会员绑定状态；促销预览不得把会员绑定状态写入草稿。
@@ -157,6 +166,7 @@ Promotion contract notes:
 - 所有删除接口都必须先执行“是否存在历史业务记录”的服务端校验。
 - `/reports/export?report=inventory` 必须使用与 `/reports/inventory` 一致的筛选参数和结果口径。
 - `/reports/inventory` 和 `/reports/export?report=inventory` 必须支持一致的状态筛选口径：`all`、`sellable`、`unsellable`；`sellable` 表示未过期且 `ShelfStock > 0`，`unsellable` 表示已过期或 `ShelfStock = 0`。
+- `/reports/inventory`、`/reports/export?report=inventory` 和 `/alerts` 默认排除已归档批次；若库存报表提供包含已归档开关，页面和导出必须使用同一口径。
 - `/system/logs`、批次追溯页面和其他审计类页面展示系统日志/审计/追溯时间时，必须保留历史小数秒语义但显示到小数点后 2 位；`/system/logs/export` 和未来审计/追溯导出必须显示到小数点后 5 位。
 - 页面、JSON、Excel、报表、追溯和日志中的 `datetime` 输出必须调用统一格式化 helper；不得裸输出 `datetime.isoformat()`。
 - 预警商品报表导出本轮不进入实现，当前 `/alerts` 页面不显示导出按钮。规格决策为后续采用独立 `GET /alerts/export`，不扩展 `/reports/export`；未来仅管理员、仓储员可见/可调用，筛选参数与 `/alerts` 一致，至少包含预警类型/分类、商品编号、供应商编号、批次号、货架位置、到期日前、低库存阈值和是否包含过期批次；Excel 字段至少包含预警类型、紧急程度、批次号、商品编号、商品名称、供应商、仓库库存、货架库存、货架位置、到期日期、剩余天数、触发阈值和处理建议；导出范围为当前筛选条件下全部结果，而非当前分页。
