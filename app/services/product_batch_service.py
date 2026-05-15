@@ -15,6 +15,7 @@ from app.repositories.system_repository import SystemRepository
 from app.services.batch_label_service import BatchLabelService
 from app.services.common import format_quantity
 from app.services.stock_service import StockService
+from app.services.unit_of_work import UnitOfWork
 from app.utils.errors import ConflictError, NotFoundError, ValidationError
 
 
@@ -53,6 +54,7 @@ class ProductBatchService:
             purchase_price=self._decimal(payload.get("purchase_price"), field_name="采购价"),
             warehouse_stock=0,
             shelf_stock=0,
+            batch_status=1,
             shelf_location=self._normalize_optional_shelf_location(payload),
         )
         self._validate_batch(batch)
@@ -67,6 +69,58 @@ class ProductBatchService:
 
         qr_label = self.batch_labels.build_data_uri(batch_id)
         return batch, qr_label
+
+    def archive_batch(self, product_id: str, batch_id: str, *, actor_id: str) -> ProductBatch:
+        with UnitOfWork.from_session(self.session) as uow:
+            batch = uow.product_batches.get_by_id_for_update(batch_id)
+            if batch is None:
+                raise NotFoundError(f"未找到批次 {batch_id}。")
+            if batch.product_id != product_id:
+                raise ConflictError("批次不属于当前商品。")
+            if batch.batch_status != 1:
+                raise ConflictError("已归档批次不能重复归档。")
+            total_stock = batch.warehouse_stock + batch.shelf_stock
+            if total_stock != 0:
+                raise ConflictError(
+                    "批次仍有库存，无法归档。"
+                    f"当前仓库 {format_quantity(batch.warehouse_stock)} + "
+                    f"货架 {format_quantity(batch.shelf_stock)} = "
+                    f"{format_quantity(total_stock)}"
+                )
+            batch.batch_status = 0
+            uow.audit_logs.record(
+                actor_id=actor_id,
+                operation_type="batch.archive",
+                message=f"已归档批次 {batch_id}。",
+                metadata={
+                    "batch_id": batch_id,
+                    "product_id": product_id,
+                    "batch_status": 0,
+                },
+            )
+            return batch
+
+    def restore_batch(self, product_id: str, batch_id: str, *, actor_id: str) -> ProductBatch:
+        with UnitOfWork.from_session(self.session) as uow:
+            batch = uow.product_batches.get_by_id_for_update(batch_id)
+            if batch is None:
+                raise NotFoundError(f"未找到批次 {batch_id}。")
+            if batch.product_id != product_id:
+                raise ConflictError("批次不属于当前商品。")
+            if batch.batch_status == 1:
+                raise ConflictError("批次已是活跃状态，不能重复恢复。")
+            batch.batch_status = 1
+            uow.audit_logs.record(
+                actor_id=actor_id,
+                operation_type="batch.restore",
+                message=f"已恢复批次 {batch_id} 为活跃状态。",
+                metadata={
+                    "batch_id": batch_id,
+                    "product_id": product_id,
+                    "batch_status": 1,
+                },
+            )
+            return batch
 
     def update_batch(
         self, product_id: str, batch_id: str, payload: Mapping[str, object], *, actor_id: str

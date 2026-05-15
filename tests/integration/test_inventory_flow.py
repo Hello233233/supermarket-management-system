@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from decimal import Decimal
 
 from app.models.product import Product
 from app.models.product_batch import ProductBatch
@@ -78,8 +77,8 @@ def test_inventory_flow_updates_stocks_and_logs(client, db_session) -> None:
     db_session.expire_all()
     batch = db_session.get(ProductBatch, "B-FLOW")
     assert batch is not None
-    assert batch.warehouse_stock == Decimal("9.000")
-    assert batch.shelf_stock == Decimal("0.000")
+    assert batch.warehouse_stock == 9
+    assert batch.shelf_stock == 0
     assert batch.shelf_location is None
 
     logs = list(db_session.query(SystemLog).order_by(SystemLog.log_id).all())
@@ -96,7 +95,7 @@ def test_inventory_flow_updates_stocks_and_logs(client, db_session) -> None:
     inbound_log = next(log for log in logs if log.operation_type == "stock.inbound")
     inbound_payload = json.loads(inbound_log.operation_description)
     assert inbound_payload["metadata"]["batch_id"] == "B-FLOW"
-    assert inbound_payload["metadata"]["quantity"] == "10.000"
+    assert inbound_payload["metadata"]["quantity"] == "10"
 
     scrap_log = next(log for log in logs if log.operation_type == "stock.scrap")
     scrap_payload = json.loads(scrap_log.operation_description)
@@ -155,7 +154,7 @@ def test_putaway_then_transfer_preserves_single_active_shelf_location(client, db
     batch = db_session.get(ProductBatch, "B-LOC")
     assert batch is not None
     assert batch.shelf_location == "S-02-01"
-    assert batch.shelf_stock == Decimal("8.000")
+    assert batch.shelf_stock == 8
 
 
 def test_shelf_batch_edit_page_tracks_inventory_actions(client, db_session) -> None:
@@ -320,12 +319,12 @@ def test_product_can_have_multiple_batches_added(client, db_session) -> None:
     assert batch1.batch_id != batch3.batch_id
 
     # Stock must default to 0 — real inventory comes from /inventory/inbound
-    assert batch1.warehouse_stock == Decimal("0.000")
-    assert batch1.shelf_stock == Decimal("0.000")
-    assert batch2.warehouse_stock == Decimal("0.000")
-    assert batch2.shelf_stock == Decimal("0.000")
-    assert batch3.warehouse_stock == Decimal("0.000")
-    assert batch3.shelf_stock == Decimal("0.000")
+    assert batch1.warehouse_stock == 0
+    assert batch1.shelf_stock == 0
+    assert batch2.warehouse_stock == 0
+    assert batch2.shelf_stock == 0
+    assert batch3.warehouse_stock == 0
+    assert batch3.shelf_stock == 0
 
 
 def test_batch_edit_rejects_batch_id_change(client, db_session) -> None:
@@ -517,8 +516,8 @@ def test_batch_edit_cannot_modify_stock_directly(client, db_session) -> None:
     db_session.expire_all()
     batch_before = db_session.get(ProductBatch, batch_id)
     assert batch_before is not None
-    assert batch_before.warehouse_stock == Decimal("10.000")
-    assert batch_before.shelf_stock == Decimal("0.000")
+    assert batch_before.warehouse_stock == 10
+    assert batch_before.shelf_stock == 0
     assert batch_before.manufacture_date is not None
     original_mfg = batch_before.manufacture_date
 
@@ -538,8 +537,8 @@ def test_batch_edit_cannot_modify_stock_directly(client, db_session) -> None:
     assert batch_after is not None
 
     # Stock must NOT have changed — stock fields are read-only in batch edit
-    assert batch_after.warehouse_stock == Decimal("10.000")
-    assert batch_after.shelf_stock == Decimal("0.000")
+    assert batch_after.warehouse_stock == 10
+    assert batch_after.shelf_stock == 0
 
     # Valid master-data fields (e.g. manufacture_date) SHOULD still update
     assert batch_after.manufacture_date != original_mfg

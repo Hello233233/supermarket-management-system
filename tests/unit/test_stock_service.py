@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal
 
 import pytest
 
@@ -12,9 +11,10 @@ from app.utils.errors import ConflictError, ValidationError
 @dataclass
 class FakeBatch:
     batch_id: str
-    warehouse_stock: Decimal
-    shelf_stock: Decimal
+    warehouse_stock: int
+    shelf_stock: int
     shelf_location: str | None
+    batch_status: int = 1
 
 
 class FakeBatchRepository:
@@ -42,29 +42,29 @@ class FakeUnitOfWork:
 def test_sell_clears_shelf_location_when_stock_reaches_zero() -> None:
     batch = FakeBatch(
         batch_id="B001",
-        warehouse_stock=Decimal("0.000"),
-        shelf_stock=Decimal("2.000"),
+        warehouse_stock=0,
+        shelf_stock=2,
         shelf_location="A-01-01",
     )
     service = StockService(FakeUnitOfWork({"B001": batch}))
 
     service.sell("B001", "2.000", actor_id="A001", source="ORD-001")
 
-    assert batch.shelf_stock == Decimal("0.000")
+    assert batch.shelf_stock == 0
     assert batch.shelf_location is None
 
 
 def test_rollback_sale_restores_only_the_original_batch() -> None:
     target_batch = FakeBatch(
         batch_id="B-ORIGINAL",
-        warehouse_stock=Decimal("0.000"),
-        shelf_stock=Decimal("1.000"),
+        warehouse_stock=0,
+        shelf_stock=1,
         shelf_location="S-01-01",
     )
     other_batch = FakeBatch(
         batch_id="B-OTHER",
-        warehouse_stock=Decimal("0.000"),
-        shelf_stock=Decimal("4.000"),
+        warehouse_stock=0,
+        shelf_stock=4,
         shelf_location="S-02-01",
     )
     uow = FakeUnitOfWork({"B-ORIGINAL": target_batch, "B-OTHER": other_batch})
@@ -72,8 +72,8 @@ def test_rollback_sale_restores_only_the_original_batch() -> None:
 
     service.rollback_sale("B-ORIGINAL", "2.000", actor_id="A001", source="ORD-VOID")
 
-    assert target_batch.shelf_stock == Decimal("3.000")
-    assert other_batch.shelf_stock == Decimal("4.000")
+    assert target_batch.shelf_stock == 3
+    assert other_batch.shelf_stock == 4
     assert uow.audit_logs.records[-1]["metadata"] == {
         "batch_id": "B-ORIGINAL",
         "quantity": "2",
@@ -84,8 +84,8 @@ def test_rollback_sale_restores_only_the_original_batch() -> None:
 def test_putaway_rejects_when_warehouse_stock_is_insufficient() -> None:
     batch = FakeBatch(
         batch_id="B001",
-        warehouse_stock=Decimal("1.000"),
-        shelf_stock=Decimal("0.000"),
+        warehouse_stock=1,
+        shelf_stock=0,
         shelf_location=None,
     )
     service = StockService(FakeUnitOfWork({"B001": batch}))
@@ -97,8 +97,8 @@ def test_putaway_rejects_when_warehouse_stock_is_insufficient() -> None:
 def test_remove_shelf_stock_returns_quantity_to_warehouse_and_records_target() -> None:
     batch = FakeBatch(
         batch_id="B001",
-        warehouse_stock=Decimal("2.000"),
-        shelf_stock=Decimal("3.000"),
+        warehouse_stock=2,
+        shelf_stock=3,
         shelf_location="A-01-01",
     )
     uow = FakeUnitOfWork({"B001": batch})
@@ -114,8 +114,8 @@ def test_remove_shelf_stock_returns_quantity_to_warehouse_and_records_target() -
     )
 
     assert status == "held_unavailable"
-    assert batch.warehouse_stock == Decimal("3.000")
-    assert batch.shelf_stock == Decimal("2.000")
+    assert batch.warehouse_stock == 3
+    assert batch.shelf_stock == 2
     assert batch.shelf_location == "A-01-01"
     assert uow.audit_logs.records[-1]["metadata"] == {
         "batch_id": "B001",
@@ -134,11 +134,53 @@ def test_remove_shelf_stock_returns_quantity_to_warehouse_and_records_target() -
 def test_stock_actions_reject_fractional_quantities() -> None:
     batch = FakeBatch(
         batch_id="B001",
-        warehouse_stock=Decimal("0.000"),
-        shelf_stock=Decimal("3.000"),
+        warehouse_stock=0,
+        shelf_stock=3,
         shelf_location="A-01-01",
     )
     service = StockService(FakeUnitOfWork({"B001": batch}))
 
     with pytest.raises(ValidationError):
         service.sell("B001", "1.500", actor_id="A001", source="ORD-001")
+
+
+def test_archived_batches_reject_all_stock_mutations() -> None:
+    methods = (
+        lambda service: service.add_warehouse_stock(
+            "B-ARCH", "1", actor_id="A001", source="INB-1"
+        ),
+        lambda service: service.putaway(
+            "B-ARCH", "1", location="A-01-01", actor_id="A001", source="PUT-1"
+        ),
+        lambda service: service.transfer(
+            "B-ARCH", location="A-02-01", actor_id="A001", source="TRN-1"
+        ),
+        lambda service: service.remove_shelf_stock(
+            "B-ARCH", "1", actor_id="A001", source="REM-1"
+        ),
+        lambda service: service.scrap(
+            "B-ARCH",
+            "1",
+            location="warehouse",
+            actor_id="A001",
+            source="SCR-1",
+            reason="damaged",
+        ),
+        lambda service: service.rollback_sale(
+            "B-ARCH", "1", actor_id="A001", source="VOID-1"
+        ),
+        lambda service: service.sell("B-ARCH", "1", actor_id="A001", source="ORD-1"),
+    )
+
+    for call in methods:
+        batch = FakeBatch(
+            batch_id="B-ARCH",
+            warehouse_stock=5,
+            shelf_stock=5,
+            shelf_location="A-01-01",
+            batch_status=0,
+        )
+        service = StockService(FakeUnitOfWork({"B-ARCH": batch}))
+
+        with pytest.raises(ConflictError, match="已归档"):
+            call(service)

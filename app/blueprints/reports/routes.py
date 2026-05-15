@@ -29,6 +29,7 @@ def _inventory_filter_query(filters: dict[str, object]) -> dict[str, object]:
         ("batch_id", "batchId"),
         ("expiring_before", "expiringBefore"),
         ("state", "state"),
+        ("include_archived", "includeArchived"),
     )
     for query_key, filter_key in mappings:
         value = filters.get(filter_key)
@@ -143,6 +144,7 @@ def inventory_report():
         {
             "products": ProductRepository(session).list_all(),
             "suppliers": suppliers,
+            "StaffRole": StaffRole,
             "total": payload["total"],
             "page": page,
             "page_size": payload["filters"]["pageSize"],

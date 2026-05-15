@@ -50,10 +50,8 @@ class TestFormatDisplay:
         result = format_display(clean)
         assert result == "2026-12-31T23:59:59"
 
-    def test_handles_permanent_end_time(self):
-        permanent = datetime(9999, 12, 31, 23, 59, 59)
-        result = format_display(permanent)
-        assert result == "9999-12-31T23:59:59"
+    def test_handles_none(self):
+        assert format_display(None) == ""
 
 
 class TestFormatAuditDisplay:

@@ -2259,7 +2259,7 @@ T045 Role-sensitive help delivery
 
 #### Service 层 — 归档/恢复 + 并发安全 + 库存操作拦截
 
-- [ ] T195 实现 ProductBatchService.archive_batch / restore_batch + 并发安全 in `app/services/product_batch_service.py`
+- [X] T195 实现 ProductBatchService.archive_batch / restore_batch + 并发安全 in `app/services/product_batch_service.py`
   模块: `Service / BatchStatus Actions`
   输入依赖: `T193`, `T194`
   涉及文件或模块: `app/services/product_batch_service.py`
@@ -2277,7 +2277,7 @@ T045 Role-sensitive help delivery
   3. `create_batch` 中显式传 `batch_status=1`
   验收标准: 非零库存归档返回 409；并发安全（行锁 + 锁内二次校验）；重复归档/恢复返回 409。
 
-- [ ] T196 所有库存写入路径服务端校验 BatchStatus = 1 in `app/services/stock_service.py`, `app/services/inbound_service.py`
+- [X] T196 所有库存写入路径服务端校验 BatchStatus = 1 in `app/services/stock_service.py`, `app/services/inbound_service.py`
   模块: `Service / BatchStatus Enforcement`
   输入依赖: `T193`
   涉及文件或模块: `app/services/stock_service.py`, `app/services/inbound_service.py`
@@ -2307,14 +2307,14 @@ T045 Role-sensitive help delivery
   3. `CheckoutService` 的 `list_sellable_batches()` 已在 T194 通过 Repository 层过滤 `BatchStatus=1`，POS 层面不重复校验，但 `StockService.sell()` 的校验作为最终保障。
   验收标准: 已归档批次被任意写入路径提交时返回 409，消息含"已归档"；7 个 StockService 方法 + 1 个 InboundService revert 方法共 8 处全部覆盖；文件改动集中在 `stock_service.py` 和 `inbound_service.py`。
 
-- [ ] T197 [P] AlertService 强制过滤已归档批次 in `app/services/alert_service.py`
+- [X] T197 [P] AlertService 强制过滤已归档批次 in `app/services/alert_service.py`
   模块: `Service / Alert BatchStatus Filter`
   输入依赖: `T193`
   涉及文件或模块: `app/services/alert_service.py`
   目标: `_list_batches()` 方法追加 `.where(ProductBatch.batch_status == 1)`。不接受参数，不可切换。
   验收标准: 已归档批次即使过期也不出现在预警中；恢复活跃后重新进入预警扫描。
 
-- [ ] T198 [P] ReportService 库存报表支持 include_archived in `app/services/report_service.py`
+- [X] T198 [P] ReportService 库存报表支持 include_archived in `app/services/report_service.py`
   模块: `Service / Report BatchStatus Filter`
   输入依赖: `T193`
   涉及文件或模块: `app/services/report_service.py`
@@ -2323,7 +2323,7 @@ T045 Role-sensitive help delivery
 
 #### Route 层
 
-- [ ] T199 新增归档/恢复路由 + 列表页 show_archived 参数 in `app/blueprints/products/routes.py`
+- [X] T199 新增归档/恢复路由 + 列表页 show_archived 参数 in `app/blueprints/products/routes.py`
   模块: `Routes / BatchStatus Endpoints`
   输入依赖: `T195`
   涉及文件或模块: `app/blueprints/products/routes.py`
@@ -2334,7 +2334,7 @@ T045 Role-sensitive help delivery
   4. RBAC: ADMIN, WAREHOUSE
   验收标准: 归档/恢复返回正确状态码；JSON/Form 双模式支持。
 
-- [ ] T200 [P] 货架工作台 + 库存报表路由传入 include_archived in `app/blueprints/inventory/routes.py`, `app/blueprints/reports/routes.py`
+- [X] T200 [P] 货架工作台 + 库存报表路由传入 include_archived in `app/blueprints/inventory/routes.py`, `app/blueprints/reports/routes.py`
   模块: `Routes / Shelf + Report Filter`
   输入依赖: `T194`, `T198`
   涉及文件或模块: `app/blueprints/inventory/routes.py`, `app/blueprints/reports/routes.py`
@@ -2345,7 +2345,7 @@ T045 Role-sensitive help delivery
 
 #### Template 层
 
-- [ ] T201 [P] 商品与批次页：归档过滤 + 完结归档/恢复活跃按钮 + 显示已完结开关 in `app/templates/products/list.html`
+- [X] T201 [P] 商品与批次页：归档过滤 + 完结归档/恢复活跃按钮 + 显示已完结开关 in `app/templates/products/list.html`
   模块: `Templates / Product List BatchStatus`
   输入依赖: `T199`
   涉及文件或模块: `app/templates/products/list.html`
@@ -2356,14 +2356,14 @@ T045 Role-sensitive help delivery
   4. 筛选栏新增"显示已完结"切换按钮（`show_archived=1` / 不传）
   验收标准: 默认隐藏已归档；开关可切换；按钮仅对符合条件批次显示。
 
-- [ ] T202 [P] 入库/报废下拉框过滤已归档批次 in `app/templates/inventory/inbound.html`, `app/templates/inventory/scrap.html`
+- [X] T202 [P] 入库/报废下拉框过滤已归档批次 in `app/templates/inventory/inbound.html`, `app/templates/inventory/scrap.html`
   模块: `Templates / Inbound Scrap Dropdowns`
   输入依赖: `T193`（仅依赖 `is_archived` 属性）
   涉及文件或模块: `app/templates/inventory/inbound.html`, `app/templates/inventory/scrap.html`
   目标: 批次 `<option>` 循环加 `{% if batch.batch_status == 1 %}`，无开关（始终隐藏已归档）。
   验收标准: 已归档批次不出现在入库/报废下拉选项中。
 
-- [ ] T203 [P] 货架工作台 + 库存报表模板：归档过滤 + 恢复按钮 + 开关 in `app/templates/inventory/shelf.html`, `app/templates/reports/inventory.html`
+- [X] T203 [P] 货架工作台 + 库存报表模板：归档过滤 + 恢复按钮 + 开关 in `app/templates/inventory/shelf.html`, `app/templates/reports/inventory.html`
   模块: `Templates / Shelf + Report BatchStatus`
   输入依赖: `T200`
   涉及文件或模块: `app/templates/inventory/shelf.html`, `app/templates/reports/inventory.html`
@@ -2375,7 +2375,7 @@ T045 Role-sensitive help delivery
 
 #### 测试 — BatchStatus
 
-- [ ] T204 [P] 编写 BatchStatus 单元测试 in `tests/unit/test_product_batch_service.py`（如不存在则新建）及现有 stock service 测试文件
+- [X] T204 [P] 编写 BatchStatus 单元测试 in `tests/unit/test_product_batch_service.py`（如不存在则新建）及现有 stock service 测试文件
   模块: `Tests / BatchStatus Unit`
   输入依赖: `T195`, `T196`
   涉及文件或模块: `tests/unit/test_product_batch_service.py`, `tests/unit/test_stock_service.py`（或等效已有文件）
@@ -2393,7 +2393,7 @@ T045 Role-sensitive help delivery
   11. 已归档批次调用 `sell` → 409
   验收标准: 11 个测试用例全部通过，409 消息含"已归档"。
 
-- [ ] T205 [P] 编写 BatchStatus 集成/契约测试 in `tests/contract/test_product_pages_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/integration/test_checkout_flow.py`
+- [X] T205 [P] 编写 BatchStatus 集成/契约测试 in `tests/contract/test_product_pages_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/integration/test_checkout_flow.py`
   模块: `Tests / BatchStatus Integration`
   输入依赖: `T199`, `T201-T203`
   涉及文件或模块: `tests/contract/test_product_pages_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/integration/test_checkout_flow.py`
@@ -2569,7 +2569,7 @@ T045 Role-sensitive help delivery
      - `"all"` 或 None → 不追加 status 条件
   验收标准: 永久促销在 `StartTime <= now` 后被 `list_active()` 返回；未来开始的永久促销只进入 not_started，不进入 active；permanent 筛选正确匹配 IsPermanent=1；expired 筛选排除永久促销；日期筛选不丢失 EndTime=NULL 记录。
 
-- [ ] T210 [P] 适配促销路由序列化 + format_display NULL 保护 + 业务状态标签 in `app/blueprints/promotions/routes.py`, `app/utils/formatting.py`
+- [X] T210 [P] 适配促销路由序列化 + format_display NULL 保护 + 业务状态标签 in `app/blueprints/promotions/routes.py`, `app/utils/formatting.py`
   模块: `Routes+Utils / IsPermanent Serialization + Status Label`
   输入依赖: `T207`, `T208`
   涉及文件或模块: `app/blueprints/promotions/routes.py`, `app/utils/formatting.py`
@@ -2585,7 +2585,7 @@ T045 Role-sensitive help delivery
 
 #### Template 适配
 
-- [ ] T211 促销列表、详情、表单页：IsPermanent 复选框 + EndTime 灰显 + **吸收 Phase 21 状态筛选 UI + 永久即时筛选** in `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`, `app/templates/promotions/form.html`
+- [X] T211 促销列表、详情、表单页：IsPermanent 复选框 + EndTime 灰显 + **吸收 Phase 21 状态筛选 UI + 永久即时筛选** in `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`, `app/templates/promotions/form.html`
   模块: `Templates / IsPermanent UI + Status Filter`
   输入依赖: `T207`, `T208`, `T210`
   涉及文件或模块: `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`, `app/templates/promotions/form.html`
@@ -2607,7 +2607,7 @@ T045 Role-sensitive help delivery
 
 #### 测试 — IsPermanent
 
-- [ ] T212 [P] 编写 IsPermanent + 派生状态单元测试 in `tests/unit/test_promotion_engine.py` 及新增 `tests/unit/test_promotion_admin_service.py`
+- [X] T212 [P] 编写 IsPermanent + 派生状态单元测试 in `tests/unit/test_promotion_engine.py` 及新增 `tests/unit/test_promotion_admin_service.py`
   模块: `Tests / IsPermanent + Status Unit`
   输入依赖: `T208`, `T209`
   涉及文件或模块: `tests/unit/test_promotion_engine.py`, `tests/unit/test_promotion_admin_service.py`（如不存在则新建）
@@ -2629,7 +2629,7 @@ T045 Role-sensitive help delivery
   9. 所有旧 `end_time.year == 9999` 断言替换为 `is_permanent_flag == True`
   验收标准: 9 个场景全部通过；代码中无残留 `9999` 年哨兵引用（除历史迁移注释/文档）；派生状态逻辑覆盖完整 5 态。
 
-- [ ] T213 [P] 编写 IsPermanent + 派生状态 + 永久即时筛选契约测试 in `tests/contract/test_promotion_pages_contract.py`
+- [X] T213 [P] 编写 IsPermanent + 派生状态 + 永久即时筛选契约测试 in `tests/contract/test_promotion_pages_contract.py`
   模块: `Tests / IsPermanent + Status + Permanent Filter Contract`
   输入依赖: `T211`
   涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`
@@ -2744,7 +2744,7 @@ T045 Role-sensitive help delivery
   5. 所有访问 `warehouse_stock`、`shelf_stock`、`quantity` 的代码中 Decimal 运算（如 `Decimal("0")` 比较）改为 int 运算
   验收标准: 库存变动仍拒绝小数和负数；返回值类型为 int；format_quantity 输出不含 `.000`。
 
-- [ ] T216 [P] 模板适配：移除 `| int` 过滤器、`.000` 格式残余 in 所有显示 WarehouseStock / ShelfStock / Quantity 的模板
+- [X] T216 [P] 模板适配：移除 `| int` 过滤器、`.000` 格式残余 in 所有显示 WarehouseStock / ShelfStock / Quantity 的模板
   模块: `Templates / Integer Display`
   输入依赖: `T215`
   涉及文件或模块: `app/templates/products/list.html`, `app/templates/inventory/shelf.html`, `app/templates/inventory/shelf_edit.html`, `app/templates/reports/inventory.html`, `app/templates/pos/checkout_result.html`, 以及所有渲染库存/数量的模板
@@ -2755,7 +2755,7 @@ T045 Role-sensitive help delivery
   4. 检查所有 `f"{detail.quantity:.3f}"` 等格式字符串 → 改为 `str(detail.quantity)`
   验收标准: 模板渲染整数值，无 `.000` 尾缀；无 Decimal→int 转换异常。
 
-- [ ] T217 [P] 更新测试：移除 Decimal 数量断言，改为 int in `tests/unit/test_stock_service.py`, `tests/integration/test_checkout_flow.py`, `tests/contract/test_inventory_contract.py`, `tests/integration/test_inventory_flow.py`, `tests/contract/test_product_pages_contract.py`, `tests/unit/test_product_generated_ids.py`
+- [X] T217 [P] 更新测试：移除 Decimal 数量断言，改为 int in `tests/unit/test_stock_service.py`, `tests/integration/test_checkout_flow.py`, `tests/contract/test_inventory_contract.py`, `tests/integration/test_inventory_flow.py`, `tests/contract/test_product_pages_contract.py`, `tests/unit/test_product_generated_ids.py`
   模块: `Tests / Integer Quantity Assertions`
   输入依赖: `T215`
   涉及文件或模块: 所有包含 `Decimal("...000")` 数量断言的测试文件
@@ -2774,7 +2774,7 @@ T045 Role-sensitive help delivery
 
 **Independent Test**: 对含旧数据的测试数据库执行迁移脚本两次，断言第二次不报错、数据不变、约束生效。
 
-- [ ] T218 [P] 编写 SQL 迁移 smoke test + 双路径 schema 一致性验证 in `tests/integration/test_schema_migration.py`（新建）
+- [X] T218 [P] 编写 SQL 迁移 smoke test + 双路径 schema 一致性验证 in `tests/integration/test_schema_migration.py`（新建）
   模块: `Tests / Migration Smoke + Dual-Path`
   输入依赖: `T192`, `T206`, `T214`
   涉及文件或模块: `tests/integration/test_schema_migration.py`
@@ -2798,7 +2798,7 @@ T045 Role-sensitive help delivery
 
 ### Phase 22-5: 全量回归 + 人工验收 (Priority: P1)
 
-- [ ] T219 运行三组 schema 变更的全量测试回归 + 浏览器人工验收
+- [X] T219 运行三组 schema 变更的全量测试回归 + 浏览器人工验收
   模块: `验收 / Full Regression`
   输入依赖: `T191-T218`
   涉及文件或模块: 所有上述文件

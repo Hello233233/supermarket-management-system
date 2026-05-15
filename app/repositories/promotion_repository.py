@@ -5,12 +5,20 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, false, or_, select, true
 from sqlalchemy.orm import selectinload
 
 from app.models.enums import RecordStatus
 from app.models.promotion import PromotionRelation, PromotionStrategy
 from app.repositories.base import BaseRepository
+
+
+def _is_permanent_condition():
+    return PromotionStrategy.is_permanent_flag == true()
+
+
+def _is_not_permanent_condition():
+    return PromotionStrategy.is_permanent_flag == false()
 
 
 class PromotionRepository(BaseRepository):
@@ -44,7 +52,7 @@ class PromotionRepository(BaseRepository):
             conditions.append(PromotionStrategy.start_time <= current_time)
             conditions.append(
                 or_(
-                    PromotionStrategy.is_permanent_flag.is_(True),
+                    _is_permanent_condition(),
                     PromotionStrategy.end_time >= current_time,
                 )
             )
@@ -52,7 +60,7 @@ class PromotionRepository(BaseRepository):
             conditions.append(PromotionStrategy.status == int(RecordStatus.INACTIVE))
         elif status == "expired":
             conditions.append(PromotionStrategy.status == int(RecordStatus.ACTIVE))
-            conditions.append(PromotionStrategy.is_permanent_flag.is_(False))
+            conditions.append(_is_not_permanent_condition())
             conditions.append(PromotionStrategy.end_time < current_time)
         elif status == "not_started":
             conditions.append(PromotionStrategy.status == int(RecordStatus.ACTIVE))
@@ -71,7 +79,7 @@ class PromotionRepository(BaseRepository):
                 )
             )
         if permanent == "1":
-            conditions.append(PromotionStrategy.is_permanent_flag.is_(True))
+            conditions.append(_is_permanent_condition())
 
         for keyword in keywords:
             pattern = f"%{keyword}%"
@@ -109,7 +117,7 @@ class PromotionRepository(BaseRepository):
             .where(PromotionStrategy.start_time <= current_time)
             .where(
                 or_(
-                    PromotionStrategy.is_permanent_flag.is_(True),
+                    _is_permanent_condition(),
                     PromotionStrategy.end_time >= current_time,
                 )
             )

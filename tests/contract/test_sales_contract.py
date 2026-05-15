@@ -134,6 +134,8 @@ def test_sales_endpoints_enforce_roles_and_return_contract_shapes(client, db_ses
     assert detail_response.status_code == 200
     assert detail_payload["orderId"] == order_id
     assert detail_payload["items"][0]["batchId"] == "B-SALES"
+    assert detail_payload["items"][0]["quantity"] == "1"
+    assert ".000" not in detail_payload["items"][0]["quantity"]
     assert detail_payload["voidActions"]["canRequest"] is True
     assert ".000" not in detail_payload["transactionTime"], (
         "sales detail transactionTime must not leak microsecond precision"

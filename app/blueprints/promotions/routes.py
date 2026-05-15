@@ -17,6 +17,22 @@ from app.utils.formatting import format_display
 
 promotions_bp = Blueprint("promotions", __name__, url_prefix="/promotions")
 
+BUSINESS_STATUS_LABELS = {
+    "active": "启用",
+    "permanent-active": "永久生效",
+    "inactive": "停用",
+    "expired": "已过期",
+    "not_started": "未生效",
+}
+
+BUSINESS_STATUS_BADGES = {
+    "active": "text-bg-success",
+    "permanent-active": "text-bg-info",
+    "inactive": "text-bg-secondary",
+    "expired": "text-bg-danger",
+    "not_started": "text-bg-warning",
+}
+
 
 def _payload() -> dict[str, object]:
     if request.is_json:
@@ -31,6 +47,7 @@ def _wants_json() -> bool:
 
 
 def _serialize_strategy(item) -> dict[str, object]:
+    business_status = PromotionAdminService.derive_business_status(item)
     return {
         "strategyId": item.strategy_id,
         "strategyName": item.strategy_name,
@@ -42,9 +59,29 @@ def _serialize_strategy(item) -> dict[str, object]:
         "memberLevelReq": item.member_level_req,
         "productId": item.product_id,
         "startTime": format_display(item.start_time),
-        "endTime": format_display(item.end_time),
+        "endTime": item.end_time.isoformat() if item.end_time else None,
+        "isPermanent": bool(item.is_permanent_flag),
+        "endTimeDisplay": (
+            "永久生效"
+            if item.is_permanent_flag
+            else (format_display(item.end_time) if item.end_time else "")
+        ),
+        "businessStatus": business_status,
+        "businessStatusLabel": BUSINESS_STATUS_LABELS[business_status],
         "status": item.status,
     }
+
+
+def _business_status(item) -> str:
+    return PromotionAdminService.derive_business_status(item)
+
+
+def _business_status_label(item) -> str:
+    return BUSINESS_STATUS_LABELS[_business_status(item)]
+
+
+def _business_status_badge(item) -> str:
+    return BUSINESS_STATUS_BADGES[_business_status(item)]
 
 
 def _search_query() -> str:
@@ -78,6 +115,9 @@ def _render_promotions_list(session, *, status_code: int = 200):
             page_title="促销策略",
             strategies=strategies,
             filters=filters,
+            business_status=_business_status,
+            business_status_label=_business_status_label,
+            business_status_badge=_business_status_badge,
         ),
         status_code,
     )
@@ -179,6 +219,9 @@ def promotion_detail(strategy_id: str):
         "promotions/detail.html",
         page_title=f"促销策略 {strategy.strategy_id}",
         strategy=strategy,
+        business_status=_business_status(strategy),
+        business_status_label=_business_status_label(strategy),
+        business_status_badge=_business_status_badge(strategy),
     )
 
 

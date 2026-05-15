@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from datetime import date
-from decimal import Decimal
 from math import ceil
 
 from sqlalchemy import select
@@ -38,7 +37,7 @@ SELLABLE_STATE_LABELS = {
 
 
 class AlertService:
-    LOW_STOCK_THRESHOLD = Decimal("2.000")
+    LOW_STOCK_THRESHOLD = 2
     NEAR_EXPIRY_DAYS = 3
     PAGE_SIZE = 20
 
@@ -92,6 +91,7 @@ class AlertService:
         statement = (
             select(ProductBatch)
             .options(joinedload(ProductBatch.product).joinedload(Product.supplier))
+            .where(ProductBatch.batch_status == 1)
             .order_by(ProductBatch.batch_id)
         )
         return list(self.session.scalars(statement))

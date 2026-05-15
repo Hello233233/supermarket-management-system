@@ -94,7 +94,7 @@ class PromotionEngine:
         product_stage: list[AppliedPromotion] = []
         for product_id, product_lines in grouped_lines.items():
             base_amount = sum((line.line_total for line in product_lines), start=Decimal("0.00"))
-            total_quantity = sum((line.quantity for line in product_lines), start=Decimal("0.000"))
+            total_quantity = sum((line.quantity for line in product_lines), start=0)
             candidate = self._best_promotion(
                 [item for item in product_promotions if item.product_id == product_id],
                 base_amount=base_amount,
@@ -110,7 +110,7 @@ class PromotionEngine:
         member_stage = self._best_promotion(
             [item for item in member_promotions if self._member_matches(item, member)],
             base_amount=total_amount,
-            quantity=sum((line.quantity for line in lines), start=Decimal("0.000")),
+            quantity=sum((line.quantity for line in lines), start=0),
         )
         member_discount = (
             member_stage.discount_amount if member_stage is not None else Decimal("0.00")
@@ -134,7 +134,7 @@ class PromotionEngine:
                 and subtotal_after_stage >= item.threshold_amount
             ],
             base_amount=subtotal_after_stage,
-            quantity=sum((line.quantity for line in lines), start=Decimal("0.000")),
+            quantity=sum((line.quantity for line in lines), start=0),
         )
         if order_stage is not None:
             applied = [*applied, order_stage]

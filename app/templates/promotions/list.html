@@ -97,13 +97,20 @@
           <button class="btn {% if filters.status == 'inactive' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="inactive">
             停用
           </button>
+          <button class="btn {% if filters.status == 'expired' %}btn-danger{% else %}btn-outline-danger{% endif %}" type="submit" name="status" value="expired">
+            已过期
+          </button>
+          <button class="btn {% if filters.status == 'not_started' %}btn-warning{% else %}btn-outline-warning{% endif %}" type="submit" name="status" value="not_started">
+            未生效
+          </button>
           <input type="hidden" name="page" value="1">
         </div>
       </div>
       <div class="col-md-12">
         <div class="form-check">
           <input class="form-check-input" type="checkbox" id="permanent" name="permanent" value="1"
-            {% if filters.permanent == '1' %}checked{% endif %}>
+            {% if filters.permanent == '1' %}checked{% endif %}
+            data-permanent-filter>
           <label class="form-check-label" for="permanent">仅看永久生效</label>
         </div>
       </div>
@@ -171,13 +178,9 @@
               全局
               {% endif %}
             </td>
-            <td>{{ strategy.start_time.strftime("%Y-%m-%d %H:%M:%S") }} {% if strategy.is_permanent %}起 永久生效{% else %}至 {{ strategy.end_time.strftime("%Y-%m-%d %H:%M:%S") }}{% endif %}</td>
+            <td>{{ strategy.start_time.strftime("%Y-%m-%d %H:%M:%S") }} {% if strategy.is_permanent %}起 永久生效{% elif strategy.end_time %}至 {{ strategy.end_time.strftime("%Y-%m-%d %H:%M:%S") }}{% else %}至 -{% endif %}</td>
             <td>
-              {% if strategy.status == 1 %}
-              <span class="badge text-bg-success">启用</span>
-              {% else %}
-              <span class="badge text-bg-secondary">停用</span>
-              {% endif %}
+              <span class="badge {{ business_status_badge(strategy) }}">{{ business_status_label(strategy) }}</span>
             </td>
             <td>
               <a class="btn btn-sm btn-outline-primary" href="{{ url_for('promotions.promotion_detail', strategy_id=strategy.strategy_id) }}">详情</a>
@@ -197,4 +200,21 @@
 
 {% block extra_scripts %}
 <script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
+<script>
+  (() => {
+    const permanentToggle = document.querySelector("[data-permanent-filter]");
+    if (!permanentToggle) return;
+    permanentToggle.addEventListener("change", () => {
+      const params = new URLSearchParams(window.location.search);
+      params.delete("page");
+      if (permanentToggle.checked) {
+        params.set("permanent", "1");
+      } else {
+        params.delete("permanent");
+      }
+      const query = params.toString();
+      window.location = `${window.location.pathname}${query ? `?${query}` : ""}`;
+    });
+  })();
+</script>
 {% endblock %}

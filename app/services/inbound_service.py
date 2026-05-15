@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
@@ -100,14 +99,19 @@ class InboundService:
         payload = json.loads(inbound_log.operation_description)
         metadata = payload.get("metadata", {})
         batch_id = str(metadata.get("batch_id", "")).strip()
-        quantity = Decimal(str(metadata.get("quantity", "0")))
-        if not batch_id or quantity <= 0:
+        try:
+            quantity = StockService._normalize(metadata.get("quantity", "0"))
+        except ValidationError as exc:
+            raise ConflictError("入库日志元数据无效，无法回退。") from exc
+        if not batch_id:
             raise ConflictError("入库日志元数据无效，无法回退。")
 
         with UnitOfWork.from_session(self.session) as uow:
             batch = uow.product_batches.get_by_id_for_update(batch_id)
             if batch is None:
                 raise NotFoundError(f"未找到批次 {batch_id}。")
+            if batch.batch_status != 1:
+                raise ConflictError("已归档批次不能执行入库回退。")
             if batch.warehouse_stock < quantity:
                 raise ConflictError(
                     "该入库记录关联的仓库库存已被消耗，无法回退。"

@@ -126,8 +126,8 @@ def seed_batch(
     *,
     batch_id: str = "B001",
     product_id: str = "PRD1",
-    warehouse_stock: str = "0.000",
-    shelf_stock: str = "0.000",
+    warehouse_stock: str = "0",
+    shelf_stock: str = "0",
     expiry_offset_days: int = 30,
     shelf_location: str | None = None,
 ) -> ProductBatch:
@@ -138,8 +138,8 @@ def seed_batch(
         manufacture_date=today - timedelta(days=7),
         expiry_date=today + timedelta(days=expiry_offset_days),
         purchase_price=Decimal("8.00"),
-        warehouse_stock=Decimal(warehouse_stock),
-        shelf_stock=Decimal(shelf_stock),
+        warehouse_stock=int(Decimal(warehouse_stock)),
+        shelf_stock=int(Decimal(shelf_stock)),
         shelf_location=shelf_location,
     )
     db_session.add(batch)

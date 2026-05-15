@@ -318,8 +318,8 @@ class TestProductListBatchActionButtons:
             manufacture_date=date.today() - timedelta(days=5),
             expiry_date=date.today() + timedelta(days=25),
             purchase_price=Decimal("6.00"),
-            warehouse_stock=Decimal("1.000"),
-            shelf_stock=Decimal("0.000"),
+            warehouse_stock=1,
+            shelf_stock=0,
         )
         batch_b = ProductBatch(
             batch_id="B-MULTI-B",
@@ -327,8 +327,8 @@ class TestProductListBatchActionButtons:
             manufacture_date=date.today() - timedelta(days=3),
             expiry_date=date.today() + timedelta(days=20),
             purchase_price=Decimal("5.00"),
-            warehouse_stock=Decimal("2.000"),
-            shelf_stock=Decimal("0.000"),
+            warehouse_stock=2,
+            shelf_stock=0,
         )
         db_session.add_all([supplier, product_a, product_b, batch_a, batch_b])
         db_session.commit()
@@ -452,8 +452,8 @@ class TestBatchEditPage:
             manufacture_date=today - timedelta(days=10),
             expiry_date=today + timedelta(days=20),
             purchase_price=Decimal("9.50"),
-            warehouse_stock=Decimal("5.000"),
-            shelf_stock=Decimal("3.000"),
+            warehouse_stock=5,
+            shelf_stock=3,
             shelf_location="A-01-03",
         )
         db_session.add(batch)
@@ -480,8 +480,8 @@ class TestBatchEditPage:
             manufacture_date=today - timedelta(days=5),
             expiry_date=today + timedelta(days=25),
             purchase_price=Decimal("7.00"),
-            warehouse_stock=Decimal("0.000"),
-            shelf_stock=Decimal("0.000"),
+            warehouse_stock=0,
+            shelf_stock=0,
         )
         db_session.add(batch)
         db_session.commit()
@@ -515,8 +515,8 @@ class TestBatchEditPage:
             manufacture_date=today - timedelta(days=5),
             expiry_date=today + timedelta(days=25),
             purchase_price=Decimal("7.00"),
-            warehouse_stock=Decimal("0.000"),
-            shelf_stock=Decimal("0.000"),
+            warehouse_stock=0,
+            shelf_stock=0,
         )
         db_session.add(batch)
         db_session.commit()
@@ -552,8 +552,8 @@ class TestBatchEditPage:
             manufacture_date=today - timedelta(days=5),
             expiry_date=today + timedelta(days=25),
             purchase_price=Decimal("7.00"),
-            warehouse_stock=Decimal("5.000"),
-            shelf_stock=Decimal("3.000"),
+            warehouse_stock=5,
+            shelf_stock=3,
         )
         db_session.add(batch)
         db_session.commit()
@@ -580,8 +580,8 @@ class TestBatchEditPage:
             manufacture_date=today - timedelta(days=5),
             expiry_date=today + timedelta(days=25),
             purchase_price=Decimal("7.00"),
-            warehouse_stock=Decimal("0.000"),
-            shelf_stock=Decimal("0.000"),
+            warehouse_stock=0,
+            shelf_stock=0,
         )
         db_session.add(batch)
         db_session.commit()
@@ -629,9 +629,9 @@ class TestBatchCreatePost:
         db_session.expire_all()
         batch = db_session.get(ProductBatch, payload["batchId"])
         assert batch is not None
-        assert batch.warehouse_stock == Decimal("0.000"), \
+        assert batch.warehouse_stock == 0, \
             "New batch warehouse_stock must default to 0"
-        assert batch.shelf_stock == Decimal("0.000"), \
+        assert batch.shelf_stock == 0, \
             "New batch shelf_stock must default to 0"
 
     def test_batch_create_fails_for_nonexistent_product(self, app, client, db_session):
@@ -748,9 +748,9 @@ class TestBatchCreatePost:
         db_session.expire_all()
         batch = db_session.get(ProductBatch, payload["batchId"])
         assert batch is not None
-        assert batch.warehouse_stock == Decimal("0.000"), \
+        assert batch.warehouse_stock == 0, \
             "warehouse_stock must be 0 even if submitted"
-        assert batch.shelf_stock == Decimal("0.000"), \
+        assert batch.shelf_stock == 0, \
             "shelf_stock must be 0 even if submitted"
 
 
@@ -849,8 +849,8 @@ class TestProductUpdateDoesNotCreateOrModifyBatches:
             manufacture_date=today - timedelta(days=5),
             expiry_date=today + timedelta(days=25),
             purchase_price=Decimal("4.00"),
-            warehouse_stock=Decimal("10.000"),
-            shelf_stock=Decimal("5.000"),
+            warehouse_stock=10,
+            shelf_stock=5,
             shelf_location="A-01-01",
         )
         db_session.add_all([supplier, product, existing_batch])
@@ -886,9 +886,9 @@ class TestProductUpdateDoesNotCreateOrModifyBatches:
         # Existing batch must be unchanged
         refreshed_batch = db_session.get(ProductBatch, "B-PUBND-EXIST")
         assert refreshed_batch is not None
-        assert refreshed_batch.warehouse_stock == Decimal("10.000"), \
+        assert refreshed_batch.warehouse_stock == 10, \
             "Product update must not change warehouse_stock"
-        assert refreshed_batch.shelf_stock == Decimal("5.000"), \
+        assert refreshed_batch.shelf_stock == 5, \
             "Product update must not change shelf_stock"
         assert refreshed_batch.purchase_price == Decimal("4.00"), \
             "Product update must not change purchase_price"
@@ -932,8 +932,8 @@ class TestBatchQrApi:
             manufacture_date=date.today() - timedelta(days=7),
             expiry_date=date.today() + timedelta(days=30),
             purchase_price=Decimal("5.00"),
-            warehouse_stock=Decimal("0"),
-            shelf_stock=Decimal("0"),
+            warehouse_stock=0,
+            shelf_stock=0,
         )
         db_session.add_all([supplier, product, batch])
         db_session.commit()
@@ -973,8 +973,8 @@ class TestBatchQrApi:
             manufacture_date=date.today() - timedelta(days=7),
             expiry_date=date.today() + timedelta(days=30),
             purchase_price=Decimal("6.00"),
-            warehouse_stock=Decimal("0"),
-            shelf_stock=Decimal("0"),
+            warehouse_stock=0,
+            shelf_stock=0,
         )
         db_session.add_all([supplier, product, batch])
         db_session.commit()
@@ -1048,8 +1048,8 @@ class TestBatchQrApi:
             manufacture_date=date.today() - timedelta(days=7),
             expiry_date=date.today() + timedelta(days=30),
             purchase_price=Decimal("8.00"),
-            warehouse_stock=Decimal("0"),
-            shelf_stock=Decimal("0"),
+            warehouse_stock=0,
+            shelf_stock=0,
         )
         batch_b = ProductBatch(
             batch_id="B-QR-B",
@@ -1057,8 +1057,8 @@ class TestBatchQrApi:
             manufacture_date=date.today() - timedelta(days=7),
             expiry_date=date.today() + timedelta(days=30),
             purchase_price=Decimal("15.00"),
-            warehouse_stock=Decimal("0"),
-            shelf_stock=Decimal("0"),
+            warehouse_stock=0,
+            shelf_stock=0,
         )
         db_session.add_all([supplier, product_a, product_b, batch_a, batch_b])
         db_session.commit()
@@ -1067,3 +1067,117 @@ class TestBatchQrApi:
         # Request B-QR-B under P-QR-A (batch belongs to product_b, not product_a)
         response = client.get(f"/products/{product_a.product_id}/batches/{batch_b.batch_id}/qr")
         assert response.status_code == 409
+
+
+# ---------------------------------------------------------------------------
+# Phase 22: BatchStatus archive/restore contracts
+# ---------------------------------------------------------------------------
+
+
+def test_archive_batch_endpoint_marks_zero_stock_batch_archived(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    _supplier, product = seed_product_graph(db_session)
+    batch = seed_batch(db_session, batch_id="B-ARCHIVE-API", warehouse_stock="0", shelf_stock="0")
+
+    _login(client, account="warehouse")
+    response = client.post(
+        f"/products/{product.product_id}/batches/{batch.batch_id}/archive",
+        json={},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "archived"
+    db_session.expire_all()
+    archived = db_session.get(ProductBatch, "B-ARCHIVE-API")
+    assert archived is not None
+    assert archived.batch_status == 0
+
+
+def test_archive_batch_endpoint_rejects_non_zero_stock(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    _supplier, product = seed_product_graph(db_session)
+    batch = seed_batch(db_session, batch_id="B-ARCHIVE-BLOCK", warehouse_stock="2", shelf_stock="1")
+
+    _login(client, account="warehouse")
+    response = client.post(
+        f"/products/{product.product_id}/batches/{batch.batch_id}/archive",
+        json={},
+    )
+
+    assert response.status_code == 409
+    assert "批次仍有库存" in response.get_json()["error"]
+    assert "当前仓库 2 + 货架 1 = 3" in response.get_json()["error"]
+
+
+def test_restore_batch_endpoint_marks_archived_batch_active(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    _supplier, product = seed_product_graph(db_session)
+    batch = seed_batch(db_session, batch_id="B-RESTORE-API")
+    batch.batch_status = 0
+    db_session.commit()
+
+    _login(client, account="warehouse")
+    response = client.post(
+        f"/products/{product.product_id}/batches/{batch.batch_id}/restore",
+        json={},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "active"
+    db_session.expire_all()
+    restored = db_session.get(ProductBatch, "B-RESTORE-API")
+    assert restored is not None
+    assert restored.batch_status == 1
+
+
+def test_product_list_hides_archived_batches_unless_show_archived_enabled(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    _supplier, _product = seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-ACTIVE-LIST")
+    archived = seed_batch(db_session, batch_id="B-ARCHIVED-LIST")
+    archived.batch_status = 0
+    db_session.commit()
+
+    _login(client, account="warehouse")
+    default_page = client.get("/products")
+    default_html = default_page.get_data(as_text=True)
+    assert default_page.status_code == 200
+    assert "B-ACTIVE-LIST" in default_html
+    assert "B-ARCHIVED-LIST" not in default_html
+    assert "显示已完结" in default_html
+
+    archived_page = client.get("/products", query_string={"show_archived": "1"})
+    archived_html = archived_page.get_data(as_text=True)
+    assert archived_page.status_code == 200
+    assert "B-ARCHIVED-LIST" in archived_html
+    assert "恢复活跃" in archived_html
+
+
+def test_product_list_shows_archive_button_only_for_active_zero_stock_batches(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    _supplier, _product = seed_product_graph(db_session)
+    zero = seed_batch(db_session, batch_id="B-ZERO-ACTION", warehouse_stock="0", shelf_stock="0")
+    non_zero = seed_batch(
+        db_session,
+        batch_id="B-NONZERO-ACTION",
+        warehouse_stock="1",
+        shelf_stock="0",
+    )
+    archived = seed_batch(db_session, batch_id="B-ARCHIVED-ACTION")
+    archived.batch_status = 0
+    db_session.commit()
+
+    _login(client, account="warehouse")
+    page = client.get("/products", query_string={"show_archived": "1"})
+    html = page.get_data(as_text=True)
+
+    assert page.status_code == 200
+    assert f"/products/{zero.product_id}/batches/{zero.batch_id}/archive" in html
+    assert f"/products/{non_zero.product_id}/batches/{non_zero.batch_id}/archive" not in html
+    assert f"/products/{archived.product_id}/batches/{archived.batch_id}/restore" in html

@@ -50,7 +50,7 @@
     {% set product_id_value = values.get('product_id', strategy.product_id if strategy else '') %}
     {% set status_value = values.get('status', strategy.status if strategy else 1) %}
     {% set start_time_value = values.get('start_time', strategy.start_time.strftime('%Y/%m/%d') if strategy else '') %}
-    {% set end_time_value = values.get('end_time', strategy.end_time.strftime('%Y/%m/%d') if strategy else '') %}
+    {% set end_time_value = values.get('end_time', strategy.end_time.strftime('%Y/%m/%d') if strategy and strategy.end_time else '') %}
     {% set remarks_value = values.get('remarks', strategy.remarks if strategy and strategy.remarks else '') %}
     <form method="post" action="{{ form_action or url_for('promotions.create_promotion') }}" class="row g-3">
       {% if strategy %}
@@ -156,7 +156,8 @@
       <div class="col-md-6">
         <label class="form-label" for="end_time">结束时间</label>
         <div class="sales-date-field" data-date-field>
-          <input class="form-control sales-date-field__input" id="end_time" name="end_time" type="text" inputmode="numeric" autocomplete="off" value="{{ end_time_value }}" placeholder="年/月/日" data-date-input data-date-label="结束时间" required>
+          {% set permanent_checked = values.get('permanent') == '1' or (strategy and strategy.is_permanent) %}
+          <input class="form-control sales-date-field__input" id="end_time" name="end_time" type="text" inputmode="numeric" autocomplete="off" value="{{ '' if permanent_checked else end_time_value }}" placeholder="年/月/日" data-date-input data-date-label="结束时间" {% if not permanent_checked %}required{% endif %} {% if permanent_checked %}disabled{% endif %}>
           <button class="sales-date-field__toggle" type="button" aria-label="打开结束时间日历" data-date-toggle>
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M11 1a.75.75 0 0 1 .75.75V2h.5A1.75 1.75 0 0 1 14 3.75v8.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5A1.75 1.75 0 0 1 3.75 2h.5v-.25a.75.75 0 0 1 1.5 0V2h4.5v-.25A.75.75 0 0 1 11 1Zm1.25 4.5h-8.5a.25.25 0 0 0-.25.25v6.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-6.5a.25.25 0 0 0-.25-.25Zm-8.5-2a.25.25 0 0 0-.25.25V4h8.5v-.25a.25.25 0 0 0-.25-.25h-.5v.25a.75.75 0 0 1-1.5 0V3.5h-4.5v.25a.75.75 0 0 1-1.5 0V3.5h-.5Z"/>
@@ -187,13 +188,12 @@
       </div>
       <div class="col-12">
         <div class="form-check">
-          {% set permanent_checked = values.get('permanent') == '1' or (strategy and strategy.is_permanent) %}
           <input class="form-check-input" type="checkbox" id="permanent" name="permanent" value="1"
             {% if permanent_checked %}checked{% endif %}
             data-permanent-toggle>
           <label class="form-check-label" for="permanent">永久生效</label>
         </div>
-        <div class="form-text" data-permanent-hint>取消了永久生效就要重新写你要的结束时间，默认给30天</div>
+        <div class="form-text" data-permanent-hint>非永久生效促销必须填写结束时间。</div>
       </div>
       <div class="col-12">
         <label class="form-label" for="remarks">备注</label>
@@ -226,14 +226,6 @@
     const endTimeToggle = endTimeContainer?.querySelector("[data-date-toggle]");
     const endTimePanel = endTimeContainer?.querySelector("[data-date-panel]");
 
-    const formatDate = (date) => {
-      return [
-        date.getFullYear(),
-        String(date.getMonth() + 1).padStart(2, "0"),
-        String(date.getDate()).padStart(2, "0"),
-      ].join("/");
-    };
-
     let blockEndTimeEdit = false;
 
     const stopCalendarOpen = (event) => {
@@ -247,6 +239,8 @@
     const setEndTimeReadonly = (readonly) => {
       blockEndTimeEdit = readonly;
       endTimeInput.readOnly = readonly;
+      endTimeInput.disabled = readonly;
+      endTimeInput.required = !readonly;
       if (endTimeToggle) {
         endTimeToggle.hidden = readonly;
         endTimeToggle.disabled = readonly;
@@ -261,13 +255,9 @@
 
     const updateEndTimeState = () => {
       if (permanentToggle.checked) {
-        endTimeInput.value = "9999/12/31";
+        endTimeInput.value = "";
         setEndTimeReadonly(true);
       } else {
-        const today = new Date();
-        const thirtyDaysLater = new Date(today);
-        thirtyDaysLater.setDate(today.getDate() + 30);
-        endTimeInput.value = formatDate(thirtyDaysLater);
         setEndTimeReadonly(false);
       }
     };

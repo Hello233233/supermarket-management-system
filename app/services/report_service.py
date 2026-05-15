@@ -42,6 +42,7 @@ class InventoryReportFilters:
     batch_id: str | None = None
     expiring_before: date | None = None
     state: str = "all"
+    include_archived: bool = False
     page: int = 1
     page_size: int = 20
 
@@ -126,11 +127,11 @@ class ReportService:
         filters = self._parse_inventory_filters(payload)
         batches = [
             batch
-            for batch in self._list_batches()
+            for batch in self._list_batches(include_archived=filters.include_archived)
             if self._matches_inventory_filters(batch, filters)
         ]
-        warehouse_total = sum((batch.warehouse_stock for batch in batches), start=Decimal("0.000"))
-        shelf_total = sum((batch.shelf_stock for batch in batches), start=Decimal("0.000"))
+        warehouse_total = sum((batch.warehouse_stock for batch in batches), start=0)
+        shelf_total = sum((batch.shelf_stock for batch in batches), start=0)
         total = len(batches)
         total_pages = max(1, ceil(total / filters.page_size)) if total else 1
         if total and filters.page > total_pages:
@@ -151,6 +152,7 @@ class ReportService:
                 if filters.expiring_before
                 else None,
                 "state": filters.state,
+                "includeArchived": filters.include_archived,
                 "page": filters.page,
                 "pageSize": filters.page_size,
             },
@@ -181,12 +183,14 @@ class ReportService:
         )
         return list(self.session.scalars(statement))
 
-    def _list_batches(self) -> list[ProductBatch]:
+    def _list_batches(self, *, include_archived: bool = False) -> list[ProductBatch]:
         statement = (
             select(ProductBatch)
             .options(joinedload(ProductBatch.product).joinedload(Product.supplier))
             .order_by(ProductBatch.batch_id)
         )
+        if not include_archived:
+            statement = statement.where(ProductBatch.batch_status == 1)
         return list(self.session.scalars(statement))
 
     def _parse_sales_filters(self, payload: Mapping[str, object]) -> SalesReportFilters:
@@ -231,6 +235,9 @@ class ReportService:
             batch_id=str(payload.get("batch_id") or payload.get("batchId") or "").strip() or None,
             expiring_before=parsed_expiring_before,
             state=state,
+            include_archived=ReportService._parse_bool(
+                payload.get("include_archived") or payload.get("includeArchived")
+            ),
             page=self._parse_positive_int(payload.get("page"), default=1),
         )
 
@@ -329,6 +336,8 @@ class ReportService:
             "expiryDate": batch.expiry_date.isoformat(),
             "shelfLocation": batch.shelf_location,
             "sellableState": sellable_state,
+            "batchStatus": batch.batch_status,
+            "isArchived": batch.is_archived,
         }
 
     @staticmethod
@@ -354,3 +363,7 @@ class ReportService:
         if parsed < 1:
             raise ValidationError("分页参数不正确。")
         return parsed
+
+    @staticmethod
+    def _parse_bool(raw_value: object) -> bool:
+        return str(raw_value or "").strip().lower() in {"1", "true", "yes", "on"}

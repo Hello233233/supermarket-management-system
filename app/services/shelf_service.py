@@ -32,6 +32,7 @@ class ShelfWorkbenchFilters:
     shelf_level: str = ""
     shelf_location: str = ""
     state: str = "all"
+    include_archived: bool = False
 
 
 class ShelfService:
@@ -49,6 +50,7 @@ class ShelfService:
             shelf_number=filters.shelf_number or None,
             shelf_level=filters.shelf_level or None,
             state=filters.state,
+            include_archived=filters.include_archived,
         )
         return {
             "filters": {
@@ -59,6 +61,7 @@ class ShelfService:
                 "shelfLevel": filters.shelf_level,
                 "shelfLocation": filters.shelf_location,
                 "state": filters.state,
+                "includeArchived": filters.include_archived,
             },
             "stateOptions": SHELF_STATE_OPTIONS,
             "batches": [self._serialize_workbench_batch(batch) for batch in batches],
@@ -189,6 +192,9 @@ class ShelfService:
             shelf_level=shelf_level,
             shelf_location=shelf_location,
             state=state,
+            include_archived=self._parse_bool(
+                payload.get("include_archived") or payload.get("includeArchived")
+            ),
         )
 
     @staticmethod
@@ -201,6 +207,7 @@ class ShelfService:
             ("shelf_number", filters.shelf_number),
             ("shelf_level", filters.shelf_level),
             ("state", filters.state if filters.state != "all" else ""),
+            ("include_archived", "1" if filters.include_archived else ""),
         ):
             if value:
                 values.add(key, value)
@@ -221,4 +228,10 @@ class ShelfService:
             "sellable": sellable,
             "state": "sellable" if sellable else "unsellable",
             "stateLabel": "可售" if sellable else "不可售",
+            "batchStatus": batch.batch_status,
+            "isArchived": batch.is_archived,
         }
+
+    @staticmethod
+    def _parse_bool(raw_value: object) -> bool:
+        return str(raw_value or "").strip().lower() in {"1", "true", "yes", "on"}

@@ -38,7 +38,16 @@ class StockService:
     @staticmethod
     def is_batch_sellable(batch, *, on_date: date | None = None) -> bool:
         reference_date = on_date or date.today()
-        return batch.shelf_stock > 0 and batch.expiry_date >= reference_date
+        return (
+            getattr(batch, "batch_status", 1) == 1
+            and batch.shelf_stock > 0
+            and batch.expiry_date >= reference_date
+        )
+
+    @staticmethod
+    def _require_active_batch(batch) -> None:
+        if getattr(batch, "batch_status", 1) != 1:
+            raise ConflictError("已归档批次不能执行此操作。")
 
     @staticmethod
     def normalize_shelf_location(payload: Mapping[str, object] | str) -> str:
@@ -77,6 +86,7 @@ class StockService:
         batch = self.uow.product_batches.get_by_id_for_update(batch_id)
         if batch is None:
             raise NotFoundError(f"未找到批次 {batch_id}。")
+        self._require_active_batch(batch)
         batch.warehouse_stock += amount
         metadata = {"batch_id": batch_id, "quantity": str(amount), "source": source}
         if remark:
@@ -102,6 +112,7 @@ class StockService:
         batch = self.uow.product_batches.get_by_id_for_update(batch_id)
         if batch is None:
             raise NotFoundError(f"未找到批次 {batch_id}。")
+        self._require_active_batch(batch)
         if batch.warehouse_stock < amount:
             raise ConflictError("仓库库存不足，无法上架。")
         batch.warehouse_stock -= amount
@@ -124,6 +135,7 @@ class StockService:
         batch = self.uow.product_batches.get_by_id_for_update(batch_id)
         if batch is None:
             raise NotFoundError(f"未找到批次 {batch_id}。")
+        self._require_active_batch(batch)
         if batch.shelf_stock <= 0:
             raise ConflictError("只有已在货架上的库存才能移位。")
         batch.shelf_location = location
@@ -153,6 +165,7 @@ class StockService:
         batch = self.uow.product_batches.get_by_id_for_update(batch_id)
         if batch is None:
             raise NotFoundError(f"未找到批次 {batch_id}。")
+        self._require_active_batch(batch)
         if batch.shelf_stock < amount:
             raise ConflictError("货架库存不足，无法执行该操作。")
         previous_location = batch.shelf_location
@@ -203,6 +216,7 @@ class StockService:
         batch = self.uow.product_batches.get_by_id_for_update(batch_id)
         if batch is None:
             raise NotFoundError(f"未找到批次 {batch_id}。")
+        self._require_active_batch(batch)
 
         if location == "warehouse":
             if batch.warehouse_stock < amount:
@@ -239,6 +253,7 @@ class StockService:
         batch = self.uow.product_batches.get_by_id_for_update(batch_id)
         if batch is None:
             raise NotFoundError(f"未找到批次 {batch_id}。")
+        self._require_active_batch(batch)
         batch.shelf_stock += amount
         self.uow.audit_logs.record(
             actor_id=actor_id,
@@ -254,6 +269,7 @@ class StockService:
         batch = self.uow.product_batches.get_by_id_for_update(batch_id)
         if batch is None:
             raise NotFoundError(f"未找到批次 {batch_id}。")
+        self._require_active_batch(batch)
         if batch.shelf_stock < amount:
             raise ConflictError("货架库存不足，无法结账。")
         batch.shelf_stock -= amount

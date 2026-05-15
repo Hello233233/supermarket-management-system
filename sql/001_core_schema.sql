@@ -371,6 +371,74 @@ BEGIN
 
         IF EXISTS (
             SELECT 1
+            FROM sys.indexes
+            WHERE object_id = OBJECT_ID(N'ProductBatches')
+              AND name = N'IX_ProductBatches_Product_Expiry'
+        )
+        AND EXISTS (
+            SELECT 1
+            FROM sys.columns
+            WHERE object_id = OBJECT_ID(N'ProductBatches')
+              AND name IN (N'WarehouseStock', N'ShelfStock')
+              AND system_type_id IN (106, 108)
+        )
+        BEGIN
+            DROP INDEX IX_ProductBatches_Product_Expiry ON ProductBatches;
+        END;
+
+        IF EXISTS (
+            SELECT 1
+            FROM sys.indexes
+            WHERE object_id = OBJECT_ID(N'ProductBatches')
+              AND name = N'IX_ProductBatches_Expiry_Shelf'
+        )
+        AND EXISTS (
+            SELECT 1
+            FROM sys.columns
+            WHERE object_id = OBJECT_ID(N'ProductBatches')
+              AND name IN (N'WarehouseStock', N'ShelfStock')
+              AND system_type_id IN (106, 108)
+        )
+        BEGIN
+            DROP INDEX IX_ProductBatches_Expiry_Shelf ON ProductBatches;
+        END;
+
+        IF EXISTS (
+            SELECT 1
+            FROM sys.indexes
+            WHERE object_id = OBJECT_ID(N'OrderDetails')
+              AND name = N'IX_OrderDetails_OrderID'
+        )
+        AND EXISTS (
+            SELECT 1
+            FROM sys.columns
+            WHERE object_id = OBJECT_ID(N'OrderDetails')
+              AND name = N'Quantity'
+              AND system_type_id IN (106, 108)
+        )
+        BEGIN
+            DROP INDEX IX_OrderDetails_OrderID ON OrderDetails;
+        END;
+
+        IF EXISTS (
+            SELECT 1
+            FROM sys.indexes
+            WHERE object_id = OBJECT_ID(N'OrderDetails')
+              AND name = N'IX_OrderDetails_BatchID'
+        )
+        AND EXISTS (
+            SELECT 1
+            FROM sys.columns
+            WHERE object_id = OBJECT_ID(N'OrderDetails')
+              AND name = N'Quantity'
+              AND system_type_id IN (106, 108)
+        )
+        BEGIN
+            DROP INDEX IX_OrderDetails_BatchID ON OrderDetails;
+        END;
+
+        IF EXISTS (
+            SELECT 1
             FROM sys.check_constraints
             WHERE parent_object_id = OBJECT_ID(N'ProductBatches')
               AND name = N'CK_ProductBatches_Stocks'

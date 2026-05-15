@@ -47,10 +47,12 @@ def _batch_to_dict(batch) -> dict[str, object]:
         "warehouseStock": str(batch.warehouse_stock),
         "shelfStock": str(batch.shelf_stock),
         "shelfLocation": batch.shelf_location,
+        "batchStatus": batch.batch_status,
+        "isArchived": batch.is_archived,
     }
 
 
-def _product_to_dict(product) -> dict[str, object]:
+def _product_to_dict(product, *, show_archived: bool = False) -> dict[str, object]:
     return {
         "productId": product.product_id,
         "supplierId": product.supplier_id,
@@ -59,7 +61,11 @@ def _product_to_dict(product) -> dict[str, object]:
         "retailPrice": str(product.retail_price),
         "productStatus": product.product_status,
         "category": product.category,
-        "batches": [_batch_to_dict(batch) for batch in product.batches],
+        "batches": [
+            _batch_to_dict(batch)
+            for batch in product.batches
+            if show_archived or batch.batch_status == 1
+        ],
     }
 
 
@@ -87,11 +93,15 @@ def _supplier_form_options(session, product=None):
 @products_bp.get("")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def list_products():
+    show_archived = str(request.args.get("show_archived") or "").strip() == "1"
     result = ProductService(get_session()).list_products(request.args)
     if request.is_json or "application/json" in request.headers.get("Accept", ""):
         return jsonify(
             {
-                "products": [_product_to_dict(product) for product in result.items],
+                "products": [
+                    _product_to_dict(product, show_archived=show_archived)
+                    for product in result.items
+                ],
                 "pagination": {
                     "page": result.filters.page,
                     "pageSize": result.filters.page_size,
@@ -110,6 +120,7 @@ def list_products():
         has_previous=result.has_previous,
         has_next=result.has_next,
         ProductStatus=ProductStatus,
+        show_archived=show_archived,
     )
 
 
@@ -256,6 +267,42 @@ def update_batch(product_id: str, batch_id: str):
         })
     flash(f"已更新批次 {batch_id}。", "success")
     return redirect(url_for("products.list_products"))
+
+
+@products_bp.post("/<product_id>/batches/<batch_id>/archive")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def archive_batch(product_id: str, batch_id: str):
+    batch = ProductBatchService(get_session()).archive_batch(
+        product_id,
+        batch_id,
+        actor_id=g.current_staff.staff_id,
+    )
+    if request.is_json:
+        return jsonify({
+            "batchId": batch.batch_id,
+            "productId": product_id,
+            "status": "archived",
+        })
+    flash(f"已归档批次 {batch_id}。", "success")
+    return redirect(url_for("products.list_products"))
+
+
+@products_bp.post("/<product_id>/batches/<batch_id>/restore")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def restore_batch(product_id: str, batch_id: str):
+    batch = ProductBatchService(get_session()).restore_batch(
+        product_id,
+        batch_id,
+        actor_id=g.current_staff.staff_id,
+    )
+    if request.is_json:
+        return jsonify({
+            "batchId": batch.batch_id,
+            "productId": product_id,
+            "status": "active",
+        })
+    flash(f"已恢复批次 {batch_id}。", "success")
+    return redirect(url_for("products.list_products", show_archived=1))
 
 
 @products_bp.get("/<product_id>/batches/<batch_id>/qr")

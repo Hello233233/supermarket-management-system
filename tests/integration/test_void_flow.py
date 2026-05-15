@@ -78,7 +78,7 @@ def test_void_approval_rolls_back_stock_points_and_status(client, db_session) ->
 
     batch = db_session.get(ProductBatch, "B-VOID")
     assert batch is not None
-    assert batch.shelf_stock == Decimal("5.000")
+    assert batch.shelf_stock == 5
 
     member = db_session.get(Member, "M100")
     assert member is not None
@@ -162,7 +162,7 @@ def test_void_rejection_keeps_stock_points_and_blocks_repeat_review(client, db_s
 
     batch = db_session.get(ProductBatch, "B-VOID")
     assert batch is not None
-    assert batch.shelf_stock == Decimal("4.000")
+    assert batch.shelf_stock == 4
 
     member = db_session.get(Member, "M100")
     assert member is not None

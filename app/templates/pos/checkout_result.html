@@ -54,7 +54,7 @@
               <tr>
                 <td>{{ detail.batch.product.product_name }}</td>
                 <td>{{ detail.batch_id }}</td>
-                <td>{{ detail.quantity | int }}</td>
+                <td>{{ detail.quantity }}</td>
                 <td>{{ "%.2f"|format(detail.sales_price) }}</td>
               </tr>
               {% endfor %}

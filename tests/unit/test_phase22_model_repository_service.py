@@ -3,14 +3,19 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 import pytest
-from sqlalchemy import Boolean, Integer, SmallInteger
+from sqlalchemy import Boolean, Integer, SmallInteger, select
+from sqlalchemy.dialects import mssql
 
 from app.models.enums import PromotionType, RecordStatus
 from app.models.order_detail import OrderDetail
 from app.models.product_batch import ProductBatch
 from app.models.promotion import PromotionStrategy
 from app.repositories.product_batch_repository import ProductBatchRepository
-from app.repositories.promotion_repository import PromotionRepository
+from app.repositories.promotion_repository import (
+    PromotionRepository,
+    _is_not_permanent_condition,
+    _is_permanent_condition,
+)
 from app.services.checkout_service import CheckoutService
 from app.services.promotion_admin_service import PromotionAdminService
 from app.services.stock_service import StockService
@@ -32,6 +37,24 @@ def test_phase22_models_expose_integer_stock_batch_status_and_permanent_flag() -
 
     assert batch.total_stock == 5
     assert batch.is_archived is True
+
+
+def test_phase22_promotion_bit_conditions_compile_for_sql_server() -> None:
+    permanent_sql = str(
+        select(PromotionStrategy)
+        .where(_is_permanent_condition())
+        .compile(dialect=mssql.dialect())
+    )
+    not_permanent_sql = str(
+        select(PromotionStrategy)
+        .where(_is_not_permanent_condition())
+        .compile(dialect=mssql.dialect())
+    )
+
+    assert "[PromotionStrategies].[IsPermanent] = 1" in permanent_sql
+    assert "[PromotionStrategies].[IsPermanent] = 0" in not_permanent_sql
+    assert " IS 1" not in permanent_sql
+    assert " IS 0" not in not_permanent_sql
 
 
 def test_phase22_promotion_model_is_active_handles_permanent_null_end_time() -> None:

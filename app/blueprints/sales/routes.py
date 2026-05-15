@@ -6,6 +6,7 @@ from flask import Blueprint, flash, g, jsonify, redirect, render_template, reque
 
 from app.models.enums import OrderStatus, StaffRole
 from app.policies.rbac import roles_required
+from app.services.common import format_quantity
 from app.services.sales_query_service import SalesQueryService
 from app.services.void_approval_service import VoidApprovalService
 from app.services.void_rejection_service import VoidRejectionService
@@ -60,7 +61,7 @@ def _serialize_order_detail(order) -> dict[str, object]:
                 "productName": detail.batch.product.product_name
                 if detail.batch and detail.batch.product
                 else None,
-                "quantity": f"{detail.quantity:.3f}",
+                "quantity": format_quantity(detail.quantity),
                 "salesPrice": f"{detail.sales_price:.2f}",
                 "lineTotal": f"{detail.quantity * detail.sales_price:.2f}",
             }

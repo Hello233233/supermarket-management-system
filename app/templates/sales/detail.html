@@ -82,7 +82,7 @@
           <tr>
             <td>{{ detail.batch_id }}</td>
             <td>{{ detail.batch.product.product_name if detail.batch and detail.batch.product else detail.batch_id }}</td>
-            <td class="text-end">{{ detail.quantity | int }}</td>
+            <td class="text-end">{{ detail.quantity }}</td>
             <td class="text-end">{{ "%.2f"|format(detail.sales_price) }}</td>
             <td class="text-end">{{ "%.2f"|format(detail.quantity * detail.sales_price) }}</td>
           </tr>

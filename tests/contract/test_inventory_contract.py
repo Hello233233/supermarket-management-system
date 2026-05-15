@@ -378,8 +378,8 @@ def test_product_edit_validates_master_data_and_batch_inputs(client, db_session)
         manufacture_date=today - timedelta(days=3),
         expiry_date=today + timedelta(days=30),
         purchase_price=Decimal("8.00"),
-        warehouse_stock=Decimal("2.000"),
-        shelf_stock=Decimal("1.000"),
+        warehouse_stock=2,
+        shelf_stock=1,
         shelf_location="A-01-01",
     )
     other_batch = ProductBatch(
@@ -388,8 +388,8 @@ def test_product_edit_validates_master_data_and_batch_inputs(client, db_session)
         manufacture_date=today - timedelta(days=3),
         expiry_date=today + timedelta(days=30),
         purchase_price=Decimal("7.00"),
-        warehouse_stock=Decimal("1.000"),
-        shelf_stock=Decimal("0.000"),
+        warehouse_stock=1,
+        shelf_stock=0,
     )
     db_session.add_all(
         [active_supplier, disabled_supplier, product, other_product, batch, other_batch]
@@ -420,8 +420,8 @@ def test_product_edit_validates_master_data_and_batch_inputs(client, db_session)
     assert refreshed_product.category == "Fresh Dairy"
     # Batch must not be changed by product update
     assert refreshed_batch is not None
-    assert refreshed_batch.warehouse_stock == Decimal("2.000")
-    assert refreshed_batch.shelf_stock == Decimal("1.000")
+    assert refreshed_batch.warehouse_stock == 2
+    assert refreshed_batch.shelf_stock == 1
 
     invalid_cases = [
         ({**valid_payload, "supplier_id": "NOPE", "product_name": "Should Not Save"}, 404),
@@ -622,7 +622,7 @@ def test_inventory_endpoints_enforce_roles_and_validate_payloads(client, db_sess
     assert inbound.status_code == 201
     assert inbound_payload["recordId"].startswith("INB-")
     assert inbound_payload["batchId"] == "B001"
-    assert Decimal(inbound_payload["warehouseStock"]) == Decimal("10.000")
+    assert inbound_payload["warehouseStock"] == "10"
     inbound_log = (
         db_session.query(SystemLog)
         .filter(SystemLog.operation_type == "stock.inbound")
@@ -643,7 +643,7 @@ def test_inventory_endpoints_enforce_roles_and_validate_payloads(client, db_sess
     revert_payload = revert.get_json()
     assert revert.status_code == 200
     assert revert_payload["status"] == "reverted"
-    assert Decimal(revert_payload["warehouseStock"]) == Decimal("0.000")
+    assert revert_payload["warehouseStock"] == "0"
 
     reinbound = client.post(
         "/inventory/inbound",
@@ -800,7 +800,7 @@ def test_inbound_revert_rejects_repeated_reversal(client, db_session) -> None:
     db_session.expire_all()
     batch = db_session.get(ProductBatch, "B010")
     assert batch is not None
-    assert batch.warehouse_stock == Decimal("0.000")
+    assert batch.warehouse_stock == 0
 
 
 # ---------------------------------------------------------------------------
@@ -840,8 +840,8 @@ def test_product_update_rejects_batch_stock_changes(client, db_session) -> None:
         manufacture_date=today - timedelta(days=3),
         expiry_date=today + timedelta(days=27),
         purchase_price=Decimal("8.00"),
-        warehouse_stock=Decimal("4.000"),
-        shelf_stock=Decimal("2.000"),
+        warehouse_stock=4,
+        shelf_stock=2,
     )
     db_session.add_all([supplier, product, existing_batch])
     db_session.commit()
@@ -871,9 +871,9 @@ def test_product_update_rejects_batch_stock_changes(client, db_session) -> None:
     # But batch stock must be unchanged
     refreshed_batch = db_session.get(ProductBatch, "B-INV-BND-001")
     assert refreshed_batch is not None
-    assert refreshed_batch.warehouse_stock == Decimal("4.000"), \
+    assert refreshed_batch.warehouse_stock == 4, \
         "Product update must not change warehouse_stock (stock changes go through inbound)"
-    assert refreshed_batch.shelf_stock == Decimal("2.000"), \
+    assert refreshed_batch.shelf_stock == 2, \
         "Product update must not change shelf_stock (stock changes go through shelf ops)"
     assert refreshed_batch.purchase_price == Decimal("8.00"), \
         "Product update must not change purchase_price (batch fields belong to batch edit)"
@@ -994,3 +994,137 @@ def test_inventory_json_responses_use_integer_quantities(client, db_session) -> 
     assert "." not in remove_json.get("shelfStock", "")
 
     # Shelf page renders HTML; integer display verified via scrapped response above
+
+
+# ---------------------------------------------------------------------------
+# Phase 22: BatchStatus filtering and write-path blocking
+# ---------------------------------------------------------------------------
+
+
+def test_inbound_and_scrap_pages_hide_archived_batches(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-ACTIVE-OPTION")
+    archived = seed_batch(db_session, batch_id="B-ARCHIVED-OPTION")
+    archived.batch_status = 0
+    db_session.commit()
+
+    _login(client, account="warehouse")
+    inbound_html = client.get("/inventory/inbound").get_data(as_text=True)
+    scrap_html = client.get("/inventory/scrap").get_data(as_text=True)
+
+    assert "B-ACTIVE-OPTION" in inbound_html
+    assert "B-ACTIVE-OPTION" in scrap_html
+    assert "B-ARCHIVED-OPTION" not in inbound_html
+    assert "B-ARCHIVED-OPTION" not in scrap_html
+
+
+def test_archived_batch_cannot_be_used_for_inbound_or_scrap(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    archived = seed_batch(
+        db_session,
+        batch_id="B-ARCHIVED-WRITE",
+        warehouse_stock="5",
+        shelf_stock="0",
+    )
+    archived.batch_status = 0
+    db_session.commit()
+
+    _login(client, account="warehouse")
+    inbound = client.post(
+        "/inventory/inbound",
+        json={"batch_id": "B-ARCHIVED-WRITE", "quantity": "1"},
+    )
+    scrap = client.post(
+        "/inventory/scrap",
+        json={
+            "batch_id": "B-ARCHIVED-WRITE",
+            "quantity": "1",
+            "location": "warehouse",
+            "reason": "expired",
+        },
+    )
+
+    assert inbound.status_code == 409
+    assert "已归档" in inbound.get_json()["error"]
+    assert scrap.status_code == 409
+    assert "已归档" in scrap.get_json()["error"]
+
+
+def test_shelf_workbench_include_archived_switch_controls_archived_visibility(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-SHELF-ACTIVE", shelf_stock="1")
+    archived = seed_batch(db_session, batch_id="B-SHELF-ARCHIVED", shelf_stock="1")
+    archived.batch_status = 0
+    db_session.commit()
+
+    _login(client, account="warehouse")
+    default_html = client.get("/shelf").get_data(as_text=True)
+    include_html = client.get("/shelf", query_string={"include_archived": "1"}).get_data(
+        as_text=True
+    )
+
+    assert "B-SHELF-ACTIVE" in default_html
+    assert "B-SHELF-ARCHIVED" not in default_html
+    assert "包含已完结" in default_html
+    assert "B-SHELF-ARCHIVED" in include_html
+
+
+def test_inventory_report_defaults_to_active_batches_and_can_include_archived(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-REPORT-ACTIVE", warehouse_stock="1")
+    archived = seed_batch(db_session, batch_id="B-REPORT-ARCHIVED", warehouse_stock="1")
+    archived.batch_status = 0
+    db_session.commit()
+
+    _login(client, account="warehouse")
+    default_payload = client.get("/reports/inventory", headers={"Accept": "application/json"})
+    include_payload = client.get(
+        "/reports/inventory",
+        query_string={"include_archived": "1"},
+        headers={"Accept": "application/json"},
+    )
+
+    assert default_payload.status_code == 200
+    assert [item["batchId"] for item in default_payload.get_json()["batches"]] == [
+        "B-REPORT-ACTIVE"
+    ]
+    assert include_payload.status_code == 200
+    assert {
+        item["batchId"] for item in include_payload.get_json()["batches"]
+    } == {"B-REPORT-ACTIVE", "B-REPORT-ARCHIVED"}
+
+
+def test_alerts_hide_archived_batches_and_show_them_after_restore(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    archived = seed_batch(
+        db_session,
+        batch_id="B-ALERT-ARCHIVED",
+        shelf_stock="1",
+        expiry_offset_days=-1,
+    )
+    archived.batch_status = 0
+    db_session.commit()
+
+    _login(client, account="warehouse")
+    hidden = client.get("/alerts", headers={"Accept": "application/json"})
+    assert hidden.status_code == 200
+    assert hidden.get_json()["alerts"] == []
+
+    restore = client.post("/products/PRD1/batches/B-ALERT-ARCHIVED/restore", json={})
+    assert restore.status_code == 200
+    visible = client.get("/alerts", headers={"Accept": "application/json"})
+    assert visible.status_code == 200
+    assert [item["batchId"] for item in visible.get_json()["alerts"]] == [
+        "B-ALERT-ARCHIVED"
+    ]

@@ -68,6 +68,12 @@
           <input type="hidden" name="page" value="1">
         </div>
       </div>
+      <div class="col-auto">
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="checkbox" id="include_archived" name="include_archived" value="1" {% if include_archived %}checked{% endif %}>
+          <label class="form-check-label" for="include_archived">包含已完结</label>
+        </div>
+      </div>
       <div class="col-12 d-flex gap-2">
         <button class="btn btn-primary" type="submit">筛选</button>
         <a class="btn btn-outline-secondary" href="{{ url_for('inventory.shelf_page') }}">重置</a>
@@ -87,6 +93,7 @@
         <th>当前货位</th>
         <th>到期日</th>
         <th>状态</th>
+        <th>批次状态</th>
         <th class="text-end">操作</th>
       </tr>
     </thead>
@@ -104,13 +111,20 @@
             {{ batch.stateLabel }}
           </span>
         </td>
+        <td>
+          {% if batch.isArchived %}
+          <span class="badge text-bg-secondary">已完结</span>
+          {% else %}
+          <span class="badge text-bg-success">活跃</span>
+          {% endif %}
+        </td>
         <td class="text-end">
           <a class="btn btn-sm btn-outline-primary" href="{{ url_for('inventory.edit_shelf_batch', batch_id=batch.batchId) }}{% if return_query %}?{{ return_query }}{% endif %}">选择批次</a>
         </td>
       </tr>
       {% else %}
       <tr>
-        <td colspan="8" class="text-center text-muted py-4">没有符合条件的批次记录。</td>
+        <td colspan="9" class="text-center text-muted py-4">没有符合条件的批次记录。</td>
       </tr>
       {% endfor %}
     </tbody>

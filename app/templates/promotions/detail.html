@@ -73,15 +73,11 @@
       <dd class="col-sm-9">{{ strategy.start_time.strftime("%Y-%m-%d %H:%M:%S") }}</dd>
 
       <dt class="col-sm-3">结束时间</dt>
-      <dd class="col-sm-9">{% if strategy.is_permanent %}永久生效{% else %}{{ strategy.end_time.strftime("%Y-%m-%d %H:%M:%S") }}{% endif %}</dd>
+      <dd class="col-sm-9">{% if strategy.is_permanent %}永久生效{% elif strategy.end_time %}{{ strategy.end_time.strftime("%Y-%m-%d %H:%M:%S") }}{% else %}-{% endif %}</dd>
 
       <dt class="col-sm-3">状态</dt>
       <dd class="col-sm-9">
-        {% if strategy.status == 1 %}
-        <span class="badge text-bg-success">启用</span>
-        {% else %}
-        <span class="badge text-bg-secondary">停用</span>
-        {% endif %}
+        <span class="badge {{ business_status_badge }}">{{ business_status_label }}</span>
       </dd>
 
       <dt class="col-sm-3">备注</dt>

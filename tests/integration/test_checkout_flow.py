@@ -101,7 +101,7 @@ def test_checkout_flow_applies_promotions_updates_stock_and_points(client, db_se
     )
     assert len(details) == 1
     assert details[0].batch_id == "B-MANUAL"
-    assert details[0].quantity == Decimal("2.000")
+    assert details[0].quantity == 2
 
     promotions = (
         db_session.query(PromotionRelation)
@@ -116,7 +116,7 @@ def test_checkout_flow_applies_promotions_updates_stock_and_points(client, db_se
 
     batch = db_session.get(ProductBatch, "B-MANUAL")
     assert batch is not None
-    assert batch.shelf_stock == Decimal("1.000")
+    assert batch.shelf_stock == 1
 
     member = db_session.get(Member, "M100")
     assert member is not None
@@ -151,7 +151,7 @@ def test_checkout_rejects_oversold_duplicate_batch_quantities(client, db_session
     db_session.expire_all()
     batch = db_session.get(ProductBatch, "B-LIMIT")
     assert batch is not None
-    assert batch.shelf_stock == Decimal("1.000")
+    assert batch.shelf_stock == 1
     assert db_session.query(Order).count() == 0
 
 
@@ -185,5 +185,38 @@ def test_checkout_rejects_invalid_integer_and_overstock_quantities(
     db_session.expire_all()
     batch = db_session.get(ProductBatch, "B-LIMIT")
     assert batch is not None
-    assert batch.shelf_stock == Decimal("1.000")
+    assert batch.shelf_stock == 1
     assert db_session.query(Order).count() == 0
+
+
+def test_pos_catalog_and_checkout_reject_archived_batches(client, db_session) -> None:
+    seed_staff(db_session, staff_id="C001", account="cashier", role=1)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-POS-ACTIVE", shelf_stock="2", expiry_offset_days=8)
+    archived = seed_batch(
+        db_session,
+        batch_id="B-POS-ARCHIVED",
+        shelf_stock="2",
+        expiry_offset_days=7,
+    )
+    archived.batch_status = 0
+    db_session.commit()
+
+    _login(client)
+
+    lookup = client.get("/api/pos/products", query_string={"product_id": "PRD1"})
+    assert lookup.status_code == 200
+    payload = lookup.get_json()
+    assert payload["defaultBatchId"] == "B-POS-ACTIVE"
+    assert [item["batchId"] for item in payload["batches"]] == ["B-POS-ACTIVE"]
+
+    archived_lookup = client.get("/api/pos/batches/B-POS-ARCHIVED")
+    assert archived_lookup.status_code == 409
+    assert "不可售" in archived_lookup.get_json()["error"]
+
+    checkout = client.post(
+        "/api/pos/checkout",
+        json={"items": [{"batch_id": "B-POS-ARCHIVED", "quantity": "1"}]},
+    )
+    assert checkout.status_code == 409
+    assert "不可售" in checkout.get_json()["error"]

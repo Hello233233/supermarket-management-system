@@ -119,6 +119,7 @@ def shelf_page():
         products=products,
         batches=workbench["batches"],
         filters=workbench["filters"],
+        include_archived=workbench["filters"]["includeArchived"],
         return_query=workbench["returnQuery"],
         state_options=workbench["stateOptions"],
         shelf_areas=SHELF_AREAS,

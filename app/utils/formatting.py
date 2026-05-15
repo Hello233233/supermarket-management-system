@@ -14,8 +14,10 @@ def truncate_to_seconds(dt: datetime) -> datetime:
     return dt.replace(microsecond=0)
 
 
-def format_display(dt: datetime) -> str:
+def format_display(dt: datetime | None) -> str:
     """Format to seconds precision for business-visible output."""
+    if dt is None:
+        return ""
     return dt.replace(microsecond=0).isoformat()
 
 

@@ -22,12 +22,14 @@
             <option value="">请选择批次</option>
             {% for product in products %}
               {% for batch in product.batches %}
+              {% if batch.batch_status == 1 %}
               <option
                 value="{{ batch.batch_id }}"
                 data-product-id="{{ product.product_id }}"
               >
                 {{ batch.batch_id }} / 仓库 {{ batch.warehouse_stock }}
               </option>
+              {% endif %}
               {% endfor %}
             {% endfor %}
           </select>

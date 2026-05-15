@@ -234,7 +234,7 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
         OrderDetail(
             order_id=order.order_id,
             batch_id="B-SALES",
-            quantity=Decimal("1.000"),
+            quantity=1,
             sales_price=Decimal("12.50"),
         )
     )
@@ -1104,7 +1104,8 @@ def test_promotion_json_api_creates_with_permanent_flag(client, db_session) -> N
 
     strategy = db_session.get(PromotionStrategy, created_id)
     assert strategy is not None
-    assert strategy.end_time.year == 9999
+    assert strategy.is_permanent_flag is True
+    assert strategy.end_time is None
 
 
 def test_promotion_json_api_permanent_does_not_relax_start_time(client, db_session) -> None:

@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+from decimal import Decimal
+
 from flask import render_template
 
-from app.models.enums import PromotionType, StaffRole
+from app.models.enums import PromotionType, RecordStatus, StaffRole
+from app.models.promotion import PromotionStrategy
 from app.services.member_level_service import MemberLevelService
 from tests.conftest import seed_product_graph, seed_promotion, seed_staff
 
@@ -281,7 +285,167 @@ def test_promotion_form_permanent_hint_text(app, client, db_session) -> None:
     page = client.get("/promotions/new")
     html = page.get_data(as_text=True)
     assert page.status_code == 200
-    assert "取消了永久生效就要重新写你要的结束时间" in html or "默认给30天" in html
+    assert "非永久生效促销必须填写结束时间" in html
+    assert "默认给30天" not in html
+    assert "9999/12/31" not in html
+
+
+def test_promotion_json_serializes_permanent_null_end_and_business_status(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    now = datetime.utcnow()
+    strategy = PromotionStrategy(
+        strategy_id="PROMO-PERM-JSON",
+        strategy_name="Permanent JSON",
+        discount_type=PromotionType.DISCOUNT.value,
+        discount_value=Decimal("0.10"),
+        threshold_amount=Decimal("100.00"),
+        start_time=now - timedelta(days=1),
+        end_time=None,
+        is_permanent_flag=True,
+        status=RecordStatus.ACTIVE.value,
+    )
+    db_session.add(strategy)
+    db_session.commit()
+
+    _login(client, account="finance")
+    response = client.get("/promotions", headers={"Accept": "application/json"})
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    item = next(
+        entry for entry in payload["strategies"] if entry["strategyId"] == strategy.strategy_id
+    )
+    assert item["isPermanent"] is True
+    assert item["endTime"] is None
+    assert item["endTimeDisplay"] == "永久生效"
+    assert item["businessStatus"] == "permanent-active"
+    assert item["businessStatusLabel"] == "永久生效"
+
+
+def test_promotion_list_has_derived_status_controls_and_permanent_instant_filter(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+
+    _login(client, account="finance")
+    page = client.get("/promotions")
+    html = page.get_data(as_text=True)
+
+    assert page.status_code == 200
+    assert 'name="status" value="expired"' in html
+    assert 'name="status" value="not_started"' in html
+    assert 'data-permanent-filter' in html
+    assert "URLSearchParams" in html
+    assert "permanentToggle.addEventListener" in html
+
+
+def test_promotion_list_and_detail_show_derived_status_labels(client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    now = datetime.utcnow()
+    strategies = [
+        PromotionStrategy(
+            strategy_id="PROMO-STATUS-PERM",
+            strategy_name="Permanent Active",
+            discount_type=PromotionType.DISCOUNT.value,
+            discount_value=Decimal("0.10"),
+            threshold_amount=Decimal("100.00"),
+            start_time=now - timedelta(days=1),
+            end_time=None,
+            is_permanent_flag=True,
+            status=RecordStatus.ACTIVE.value,
+        ),
+        PromotionStrategy(
+            strategy_id="PROMO-STATUS-FUTURE",
+            strategy_name="Future Permanent",
+            discount_type=PromotionType.DISCOUNT.value,
+            discount_value=Decimal("0.10"),
+            threshold_amount=Decimal("100.00"),
+            start_time=now + timedelta(days=1),
+            end_time=None,
+            is_permanent_flag=True,
+            status=RecordStatus.ACTIVE.value,
+        ),
+        PromotionStrategy(
+            strategy_id="PROMO-STATUS-EXPIRED",
+            strategy_name="Expired Normal",
+            discount_type=PromotionType.DISCOUNT.value,
+            discount_value=Decimal("0.10"),
+            threshold_amount=Decimal("100.00"),
+            start_time=now - timedelta(days=4),
+            end_time=now - timedelta(days=1),
+            is_permanent_flag=False,
+            status=RecordStatus.ACTIVE.value,
+        ),
+        PromotionStrategy(
+            strategy_id="PROMO-STATUS-INACTIVE",
+            strategy_name="Inactive Normal",
+            discount_type=PromotionType.DISCOUNT.value,
+            discount_value=Decimal("0.10"),
+            threshold_amount=Decimal("100.00"),
+            start_time=now - timedelta(days=1),
+            end_time=now + timedelta(days=1),
+            is_permanent_flag=False,
+            status=RecordStatus.INACTIVE.value,
+        ),
+    ]
+    db_session.add_all(strategies)
+    db_session.commit()
+
+    _login(client, account="finance")
+    list_html = client.get("/promotions").get_data(as_text=True)
+    detail_html = client.get("/promotions/PROMO-STATUS-PERM").get_data(as_text=True)
+    future_json = client.get(
+        "/promotions",
+        query_string={"status": "not_started"},
+        headers={"Accept": "application/json"},
+    ).get_json()
+
+    assert "永久生效" in list_html
+    assert "未生效" in list_html
+    assert "已过期" in list_html
+    assert "停用" in list_html
+    assert "永久生效" in detail_html
+    future = next(
+        item for item in future_json["strategies"] if item["strategyId"] == "PROMO-STATUS-FUTURE"
+    )
+    assert future["businessStatus"] == "not_started"
+    assert future["businessStatusLabel"] == "未生效"
+
+
+def test_promotion_edit_form_for_permanent_strategy_disables_blank_end_time(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    strategy = PromotionStrategy(
+        strategy_id="PROMO-PERM-FORM",
+        strategy_name="Permanent Form",
+        discount_type=PromotionType.DISCOUNT.value,
+        discount_value=Decimal("0.10"),
+        threshold_amount=Decimal("100.00"),
+        start_time=datetime.utcnow() - timedelta(days=1),
+        end_time=None,
+        is_permanent_flag=True,
+        status=RecordStatus.ACTIVE.value,
+    )
+    db_session.add(strategy)
+    db_session.commit()
+
+    _login(client, account="finance")
+    page = client.get("/promotions/PROMO-PERM-FORM/edit")
+    html = page.get_data(as_text=True)
+
+    assert page.status_code == 200
+    assert 'id="permanent" name="permanent" value="1"' in html
+    permanent_input_start = html.index('id="permanent"')
+    assert "checked" in html[permanent_input_start : permanent_input_start + 160]
+    end_input_start = html.index('id="end_time"')
+    assert 'value=""' in html[end_input_start : end_input_start + 260]
+    assert "disabled" in html[end_input_start : end_input_start + 260]
 
 
 # ── Phase 17 T164: Promotion form percentage echo & switch contract tests ──
