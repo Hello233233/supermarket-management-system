@@ -70,6 +70,7 @@ QR contract notes:
 | GET | `/inventory/inbound` | 入库登记页 | 仓储员、管理员 |
 | POST | `/inventory/inbound` | 执行入库 | 仓储员、管理员 |
 | POST | `/inventory/inbound/{recordId}/revert` | 入库回退 | 仓储员、管理员 |
+| GET | `/inventory/scrap` | 库存报废页，可通过 `batch_id` 查询参数预选批次 | 仓储员、管理员 |
 | GET | `/inventory/scrap/preview` | 报废前批次预检 | 仓储员、管理员 |
 | POST | `/inventory/scrap` | 执行报废 | 仓储员、管理员 |
 | GET | `/shelf` | 货架管理页 | 仓储员、管理员 |
@@ -86,6 +87,7 @@ Shelf operation contract notes:
 - 后端通过统一的 `format_quantity()` 辅助函数处理所有数量到字符串/JSON 的转换，禁止各 service 分散使用 `:.3f` 等小数格式化。
 - `/inventory/inbound` 页面必须提供商品到已有批次的选择关系；当服务端收到 `product_id` 且该商品只有一个批次时可自动解析批次，存在多个批次时必须要求显式选择。
 - `/inventory/inbound` 不创建批次、不修改批次主数据，也不接收生产日期、到期日期、采购价或货架位置等批次维护字段；页面只允许输入入库数量和备注，成功后只增加目标批次 `WarehouseStock` 并写入 `stock.inbound` 结构化日志。
+- `GET /inventory/scrap?batch_id={batchId}` 必须在页面初始渲染时预选对应活跃批次，并触发现有报废预检展示批次、商品、仓库库存、货架库存、货架位置和到期日期；查询参数只能作为页面预填辅助，最终 `POST /inventory/scrap` 仍必须重新校验批次存在、未归档、库存位置、正整数数量和报废原因。
 - `/inventory/scrap/preview` 必须在最终报废前返回批次、商品、仓库库存、货架库存、货架位置和到期日期；预检不能替代最终 POST 的事务校验。
 - `GET /shelf` 必须作为批次/货位列表与筛选页提供批次、商品、仓库库存、货架库存、当前货位、到期日期、可售状态和进入批次作业页的入口；页面不得渲染上架、转移、下架动作表单，也不得要求用户自由填写完整货架位置文本。
 - `GET /shelf` 必须支持按 `batch_id`、`product_id`、区域/货架/层位组件和 `state` 筛选；`state` 至少支持 `all`、`sellable`、`unsellable`，其中 `sellable` 表示未过期且 `ShelfStock > 0`。
@@ -139,6 +141,7 @@ Promotion contract notes:
 | Method | Path | Purpose | Roles |
 |--------|------|---------|-------|
 | GET | `/alerts` | 库存预警页面 | 仓储员、管理员 |
+| GET | `/alerts/export` | 库存预警 Excel 导出 | 仓储员、管理员 |
 | GET | `/traceability/{batchId}` | 批次生命周期追踪 | 仓储员、管理员、财务 |
 | GET | `/reports/sales` | 销售报表页 | 财务、管理员 |
 | GET | `/reports/inventory` | 库存报表页 | 财务、仓储员、管理员 |
@@ -169,7 +172,9 @@ Promotion contract notes:
 - `/reports/inventory`、`/reports/export?report=inventory` 和 `/alerts` 默认排除已归档批次；若库存报表提供包含已归档开关，页面和导出必须使用同一口径。
 - `/system/logs`、批次追溯页面和其他审计类页面展示系统日志/审计/追溯时间时，必须保留历史小数秒语义但显示到小数点后 2 位；`/system/logs/export` 和未来审计/追溯导出必须显示到小数点后 5 位。
 - 页面、JSON、Excel、报表、追溯和日志中的 `datetime` 输出必须调用统一格式化 helper；不得裸输出 `datetime.isoformat()`。
-- 预警商品报表导出本轮不进入实现，当前 `/alerts` 页面不显示导出按钮。规格决策为后续采用独立 `GET /alerts/export`，不扩展 `/reports/export`；未来仅管理员、仓储员可见/可调用，筛选参数与 `/alerts` 一致，至少包含预警类型/分类、商品编号、供应商编号、批次号、货架位置、到期日前、低库存阈值和是否包含过期批次；Excel 字段至少包含预警类型、紧急程度、批次号、商品编号、商品名称、供应商、仓库库存、货架库存、货架位置、到期日期、剩余天数、触发阈值和处理建议；导出范围为当前筛选条件下全部结果，而非当前分页。
+- `/alerts` 是预警发现与处理入口，不得直接执行库存写入。页面和 JSON 主列表必须按商品聚合，汇总同一商品所有活跃批次的仓库库存、货架库存和总库存，并展示阈值、预警类型、严重程度和处理建议。普通低库存等非到期预警不得展开所有普通批次，也不得提供商品汇总行级别的下架/报废动作。
+- `/alerts` 仅对临期或已过期批次提供批次级处理入口：单个到期风险批次可直接提供 `/shelf/{batchId}/edit` 和 `/inventory/scrap?batch_id={batchId}` 链接；多个到期风险批次必须通过“查看到期批次”或展开式批次列表逐批提供入口。批次追溯链接仍可指向 `/traceability/{batchId}`，但不得迫使主列表回退为每批次一行。
+- `GET /alerts/export` 必须独立于 `/reports/export`。仅管理员、仓储员可见/可调用；未登录用户、收银员和财务不得看到按钮或成功调用接口。响应必须是 `.xlsx` 文件，主 sheet 为“商品预警汇总”，字段至少包含商品编号、商品名称、供应商、仓库库存总和、货架库存总和、总库存、阈值、预警类型、严重程度、到期风险批次数、最近到期日、最近到期批次号和处理建议。若提供第二个 sheet“到期批次明细”，只能包含临期或已过期风险批次，字段至少包含商品编号、商品名称、批次号、仓库库存、货架库存、货位、到期日、剩余天数和建议操作。导出范围为当前筛选条件下全部商品预警结果，而非当前分页。
 
 ### Online Help Contract Notes
 

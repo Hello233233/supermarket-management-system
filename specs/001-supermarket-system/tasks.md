@@ -330,6 +330,7 @@
   输入依赖: `T024`, `T038`, `T039`
   输出产物: 库存预警页面与查询服务
   验收标准: 低库存、临期、过期与不可售批次能按紧急程度展示，并区分“可售”“预警”“不可售”三种业务含义。
+  后续修订: 2026-05-15 Phase 23 将 `/alerts` 主视图从普通批次级列表调整为商品聚合预警入口；T041 保留为历史基础实现，后续以 T220-T230 的商品聚合、到期风险批次入口和导出契约为准。
 
 - [X] T042 [US4] Implement batch traceability aggregation in `app/blueprints/reports/routes.py`, `app/services/traceability_service.py`, `app/templates/reports/traceability.html`
   模块: `US4 / Traceability`
@@ -637,6 +638,7 @@ T045 Role-sensitive help delivery
   验收标准: 明确是否采用独立 `/alerts/export` 或扩展 `/reports/export`；明确 RBAC、筛选参数、Excel 字段、是否导出全部筛选结果和页面按钮归属；本任务仅做规格决策，不进入实现；后续任务能直接据此修改 route、template 和测试。
   规格决策记录: 本轮继续延后预警商品报表导出实现，当前 `/alerts` 页面不放导出按钮；后续采用独立 `GET /alerts/export`，不扩展 `/reports/export`。RBAC 为管理员、仓储员可见/可调用；筛选参数复用 `/alerts` 口径，至少包含预警类型/分类、商品编号、供应商编号、批次号、货架位置、到期日前、低库存阈值和是否包含过期批次；Excel 字段至少包含预警类型、紧急程度、批次号、商品编号、商品名称、供应商、仓库库存、货架库存、货架位置、到期日期、剩余天数、触发阈值和处理建议；导出全部符合当前筛选条件的结果，不限当前页；按钮未来归属 `/alerts` 页面筛选区或筛选区右侧操作位。
   后续实现拆分: 新增 `/alerts/export` route 与导出 service；在 `/alerts` 模板筛选区为管理员/仓储员显示按钮并保留筛选参数；补契约测试覆盖 RBAC、筛选参数和 Excel 字段；补集成测试覆盖页面入口、全量筛选导出和未授权角色不可见/不可调。
+  后续修订: 2026-05-15 Phase 23 supersedes 本任务中的“继续延后 / 当前不放按钮”执行口径；保留本任务作为历史规格决策记录，后续以 T220-T230 的商品聚合预警、到期批次处理入口和独立 `/alerts/export` 契约为准。
 
 ---
 
@@ -674,7 +676,7 @@ T045 Role-sensitive help delivery
   | `GET /shelf/{batchId}/edit` (`inventory.edit_shelf_batch`) | `inventory/shelf_edit.html` | 管理员、仓库员 | 批次货架作业 | `inventory.shelf.edit` | 从货架管理列表“选择批次”入口可达。 |
   | `GET /alerts` (`reports.alerts`) | `reports/alerts.html` | 管理员、仓库员 | 库存预警 | `reports.alerts` | 库存作业导航与工作台“库存预警”入口可达。 |
   | `GET /traceability` (`reports.traceability_lookup`) | `reports/traceability_lookup.html` | 管理员、仓库员、财务 | 批次追溯查询 | `reports.traceability_lookup` | 库存作业导航与工作台“批次追溯”入口可达。 |
-  | `GET /traceability/{batchId}` (`reports.traceability`) | `reports/traceability.html` | 管理员、仓库员、财务 | 批次追溯 | `reports.traceability` | 从批次追溯查询表单和库存预警批次链接可达。 |
+  | `GET /traceability/{batchId}` (`reports.traceability`) | `reports/traceability.html` | 管理员、仓库员、财务 | 批次追溯 | `reports.traceability` | 从批次追溯查询表单和库存预警到期风险批次链接可达。 |
   | `GET /reports/sales` (`reports.sales_report`) | `reports/sales.html` | 管理员、财务 | 销售报表 | `reports.sales` | 财务分析导航与工作台“销售报表”入口可达。 |
   | `GET /reports/inventory` (`reports.inventory_report`) | `reports/inventory.html` | 管理员、仓库员、财务 | 库存报表 | `reports.inventory` | 库存作业导航与工作台“库存报表”入口可达。 |
   | `GET /promotions` (`promotions.list_promotions`) | `promotions/list.html` | 管理员、财务 | 促销策略列表 | `promotions.list` | 财务分析导航与工作台“促销策略”入口可达，只承载搜索、筛选、列表和页面入口。 |
@@ -2162,7 +2164,7 @@ T045 Role-sensitive help delivery
 - 数量迁移预检失败时阻断整个迁移并报告具体表、列、记录数。
 - **Schema 双路径一致性**：每次对 `sql/001_core_schema.sql` 的修改必须同时验证两条路径——① 新建数据库时执行完整的 `CREATE TABLE ...`，② 已有数据库执行 `ALTER TABLE ...` 迁移。两路径的最终 schema（列类型、NULL 约束、DEFAULT、CHECK）必须一致。
 - Phase 21 衍生状态筛选已并入本 Phase：促销列表的 `all|active|inactive|expired|not_started` 状态筛选、"仅看永久生效"复选框即时筛选、列表/详情业务状态 badge，全部基于 Phase 22 的 IsPermanent + EndTime=NULL 构建；派生业务状态内部包含 `permanent-active`，且 `active` 筛选包含普通 `active` 与 `permanent-active`。
-- 预警导出（FR-030B 延期）不在本 Phase 范围。
+- 预警导出与商品聚合预警职责收口不在本 Phase 范围；该后续范围已由 2026-05-15 Phase 23 接管。
 
 ---
 
@@ -2849,10 +2851,175 @@ T045 Role-sensitive help delivery
 **与现有 Phase 的冲突处理**:
 - 与 **Phase 21**：Phase 21 的未执行任务（T186–T190）已 superseded/absorbed by Phase 22-2，不再单独执行。T208-T213 直接基于 IsPermanent + EndTime=NULL 构建派生状态筛选，不再经过 9999 年哨兵中间态。Phase 21 仅保留已完成文档 T185。
 - 与 **Phase 20**（时间精度）有交集：Phase 20 的促销时间精度规则由 Phase 22 接管永久生效表达，最终以 `IsPermanent=1, EndTime=NULL` 为准；Phase 20 仍保留 `DATETIME2` 精度和用户可见时间格式化要求。
-- 与预警导出（FR-030B 延期需求）无关，不在本 Phase 范围。
+- 与预警导出和商品聚合预警职责收口无关；该后续范围已由 2026-05-15 Phase 23 接管。
 
 ---
 
 **总任务数**: T191–T219，共 **29 个任务**
 
 **Schema 双路径覆盖**：T192、T206、T214 对 `sql/001_core_schema.sql` 的每次修改须同时覆盖新建库 `CREATE TABLE` 和已有库 `ALTER TABLE` 两个入口；T218.10 用自动化测试验证两条路径最终 schema 完全一致。
+
+---
+
+## Phase 23: Remediation - Alert Aggregation, Expiry Actions, and Export / 库存预警商品聚合、到期批次处理入口与导出收口
+
+**Status**: 规划完成，待实施。2026-05-15 已将 Phase 23 规格写入 `spec.md`、`plan.md`、`contracts/http-interface.md`、`sql/004_helpdoc_seed.sql` 和本任务清单；本阶段尚未实现代码。
+
+**Purpose**: 收口 `/alerts` 页面职责，使库存预警以商品聚合为主视图，仅对临期或过期批次提供批次级处理入口，并新增独立 `GET /alerts/export` Excel 导出能力。
+
+**Numbering Note**: 当前最大任务为 `T219`，本阶段顺延使用 `T220-T230`；不回填 Phase 21 已废弃的 `T186-T190`，不重排旧任务。T069 的“当前不放导出按钮”作为历史决策保留，但执行口径由本 Phase supersede。
+
+**Independent Test**: 同一商品存在多个批次时，`/alerts` 主表按商品聚合展示库存总和；普通低库存预警不显示下架/报废入口；临期或过期批次可逐批跳转到货架作业或报废页；`/alerts/export` 导出商品预警汇总并按权限限制访问。
+
+### Phase 23-1: 测试先行 (Priority: P1)
+
+- [ ] T220 [P] [US4] Add alert product aggregation page contract tests in `tests/contract/test_reporting_system_contract.py`
+  模块: `Tests / Alert Product Aggregation`
+  输入依赖: `T041`, `T197`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
+  涉及文件或模块: `tests/contract/test_reporting_system_contract.py`
+  目标:
+  1. 覆盖 `/alerts` 页面按商品聚合展示，而不是普通每批次一行。
+  2. 覆盖同一商品多批次时仓库库存总和、货架库存总和、总库存计算正确。
+  3. 覆盖普通低库存预警只展示处理建议，不显示直接“去下架 / 去报废”入口。
+  4. 覆盖批次追溯能力仍存在，但不要求主表每批次一行。
+  验收标准: HTML/JSON 断言能证明主视图为商品维度汇总，普通非到期批次未被展开为主表行。
+
+- [ ] T221 [P] [US4] Add expiry-risk action entry tests in `tests/contract/test_reporting_system_contract.py`
+  模块: `Tests / Alert Expiry Actions`
+  输入依赖: `T041`, `T087`, `T099`, `T197`, `specs/001-supermarket-system/contracts/http-interface.md`
+  涉及文件或模块: `tests/contract/test_reporting_system_contract.py`
+  目标:
+  1. 商品只有一个临期或过期批次时，页面提供该批次的 `/shelf/{batchId}/edit` 和 `/inventory/scrap?batch_id={batchId}` 链接。
+  2. 商品存在多个到期风险批次时，页面不对商品汇总行直接执行操作，而是展示“查看到期批次”或展开式批次列表。
+  3. 多个风险批次列表中每个批次分别提供“去下架 / 去报废 / 追溯”入口。
+  4. 入口只导航，不在 `/alerts` 内渲染库存写入表单或提交按钮。
+  验收标准: 单风险批次和多风险批次两类 HTML 断言均通过，且 `/alerts` 页面不包含 `action="/shelf/remove"` 或 `action="/inventory/scrap"`。
+
+- [ ] T222 [P] [US2] Add scrap preselection contract tests in `tests/contract/test_inventory_contract.py`
+  模块: `Tests / Scrap Preselect`
+  输入依赖: `T087`, `T202`, `specs/001-supermarket-system/contracts/http-interface.md`
+  涉及文件或模块: `tests/contract/test_inventory_contract.py`
+  目标:
+  1. 覆盖 `/inventory/scrap?batch_id=...` 可以预选对应活跃批次。
+  2. 覆盖预选后页面展示或触发现有预检信息：商品、仓库库存、货架库存、货位、到期日。
+  3. 覆盖不存在或已归档批次不会绕过最终 `POST /inventory/scrap` 服务端校验。
+  验收标准: 页面预选只作为用户便利，最终报废提交仍要求批次存在、未归档、正整数数量、库存位置和原因。
+
+- [ ] T223 [P] [US4] Add alerts export contract tests in `tests/contract/test_reporting_system_contract.py`
+  模块: `Tests / Alert Export Contract`
+  输入依赖: `T043`, `T069`, `T220`, `T221`, `specs/001-supermarket-system/contracts/http-interface.md`
+  涉及文件或模块: `tests/contract/test_reporting_system_contract.py`
+  目标:
+  1. 覆盖 `/alerts/export` 权限：管理员、仓库员可调用；未登录用户、收银员和财务禁止。
+  2. 覆盖 `/alerts/export` 返回 Excel 文件，MIME、文件名和 workbook 可被解析。
+  3. 覆盖“商品预警汇总”字段：商品编号、商品名称、供应商、仓库库存总和、货架库存总和、总库存、阈值、预警类型、严重程度、到期风险批次数、最近到期日、最近到期批次号、处理建议。
+  4. 覆盖可选“到期批次明细” sheet 只包含临期或已过期风险批次，不展开普通非风险批次。
+  验收标准: Excel 字段与 `contracts/http-interface.md` 完全一致；导出范围覆盖当前筛选下全部商品预警结果，而非当前分页。
+
+- [ ] T224 [P] [US4] Add alert aggregation and export integration tests in `tests/integration/test_reporting_system_flow.py`
+  模块: `Tests / Alert Integration`
+  输入依赖: `T220-T223`
+  涉及文件或模块: `tests/integration/test_reporting_system_flow.py`
+  目标:
+  1. 构造同一商品多个批次，验证 `/alerts` 商品聚合库存总和和预警类型。
+  2. 验证普通低库存预警没有直接下架/报废入口。
+  3. 验证一个到期风险批次和多个到期风险批次的入口行为。
+  4. 验证 `/alerts/export` 与页面汇总口径一致。
+  5. 验证 HelpDoc 不再提示 alerts 无导出按钮。
+  验收标准: 集成流覆盖页面、JSON、Excel 和 HelpDoc 的一致性，批次追溯入口仍可访问。
+
+### Phase 23-2: 商品聚合读模型与页面入口 (Priority: P1)
+
+- [ ] T225 [US4] Implement product-level alert aggregation in `app/services/alert_service.py`
+  模块: `Service / Alert Aggregation`
+  输入依赖: `T220`, `T221`, `T197`
+  涉及文件或模块: `app/services/alert_service.py`
+  目标:
+  1. 将 `/alerts` payload 主列表调整为商品预警汇总，按 `ProductID` 聚合同一商品全部活跃批次。
+  2. 汇总 `warehouseStockTotal`、`shelfStockTotal`、`totalStock`，并输出阈值、预警类型、严重程度、到期风险批次数、最近到期日、最近到期批次号和处理建议。
+  3. 只为临期或已过期批次输出 `expiryRiskBatches` 明细；普通非风险批次不得全部展开。
+  4. 保持已归档批次默认排除，保持数量整数格式化。
+  验收标准: T220/T224 中商品聚合和库存总和断言通过；暂存不可售批次仍不混同为普通低库存或临期预警。
+
+- [ ] T226 [US4] Update alerts page to render product summaries and expiry-risk action links in `app/templates/reports/alerts.html`
+  模块: `Template / Alert Page`
+  输入依赖: `T221`, `T225`
+  涉及文件或模块: `app/templates/reports/alerts.html`
+  目标:
+  1. 主表按商品显示商品编号、商品名称、供应商、仓库库存总和、货架库存总和、总库存、阈值、预警类型、严重程度和处理建议。
+  2. 普通低库存等非到期预警不显示“去下架 / 去报废”入口。
+  3. 单个到期风险批次直接显示 `/shelf/{batchId}/edit` 和 `/inventory/scrap?batch_id={batchId}` 链接。
+  4. 多个到期风险批次显示“查看到期批次”或展开列表，并逐批提供下架、报废和追溯入口。
+  5. 页面只提供导航链接，不渲染库存写入表单。
+  验收标准: T220/T221 页面契约测试通过；移动端和桌面表格文本不重叠。
+
+- [ ] T227 [US2] Implement scrap page batch preselection in `app/blueprints/inventory/routes.py` and `app/templates/inventory/scrap.html`
+  模块: `Inventory / Scrap Preselect`
+  输入依赖: `T222`, `T202`
+  涉及文件或模块: `app/blueprints/inventory/routes.py`, `app/templates/inventory/scrap.html`
+  目标:
+  1. `GET /inventory/scrap?batch_id=...` 将目标批次作为页面初始预选值。
+  2. 若批次存在且活跃，页面加载后展示或触发现有预检信息。
+  3. 若批次不存在或已归档，页面给出明确反馈但不放宽最终 POST 校验。
+  4. 保持报废页按商品筛选批次和最终事务校验不变。
+  验收标准: T222 通过；直接绕过页面提交非法批次仍被服务端拒绝。
+
+### Phase 23-3: 独立 alerts Excel 导出 (Priority: P1)
+
+- [ ] T228 [US4] Implement independent alerts export route and workbook generation in `app/blueprints/reports/routes.py` and `app/services/export_service.py`
+  模块: `Export / Alert Workbook`
+  输入依赖: `T223`, `T225`
+  涉及文件或模块: `app/blueprints/reports/routes.py`, `app/services/export_service.py`, `app/services/alert_service.py`
+  目标:
+  1. 新增 `GET /alerts/export`，RBAC 为管理员、仓库员，不复用 `/reports/export`。
+  2. 主 sheet “商品预警汇总”导出商品聚合字段。
+  3. 如生成第二个 sheet “到期批次明细”，仅包含临期或已过期风险批次。
+  4. 导出全部符合当前筛选条件的商品预警结果，不限当前分页。
+  验收标准: T223/T224 Excel 契约和集成测试通过；财务、收银员和未登录用户不可调用。
+
+- [ ] T229 [US4] Add alerts export button and HelpDoc alignment in `app/templates/reports/alerts.html`, `sql/004_helpdoc_seed.sql`, and `app/services/help_service.py`
+  模块: `UI+Help / Alert Export Help`
+  输入依赖: `T226`, `T228`, `T224`
+  涉及文件或模块: `app/templates/reports/alerts.html`, `sql/004_helpdoc_seed.sql`, `app/services/help_service.py`
+  目标:
+  1. 在 `/alerts` 筛选区或筛选区右侧操作位显示“导出 Excel”按钮。
+  2. 按管理员、仓库员可见；收银员、财务不可见且不可调用。
+  3. HelpDoc 不再提示“当前页面不提供预警导出按钮”，改为说明商品聚合汇总、到期批次处理入口和独立 `alerts/export`。
+  4. 若 `HelpService` 默认文案仍有旧描述，同步修正。
+  验收标准: T224 HelpDoc 一致性断言通过；SQL seed 重复执行仍幂等。
+
+### Phase 23-4: 回归与验收 (Priority: P1)
+
+- [ ] T230 [US4] Run alert aggregation/export regression and document results
+  模块: `Validation / Alert Phase 23`
+  输入依赖: `T220-T229`
+  涉及文件或模块: `tests/contract/test_reporting_system_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/integration/test_reporting_system_flow.py`, `/alerts`, `/alerts/export`, `/inventory/scrap?batch_id=...`
+  目标:
+  1. 运行与预警、报废预选、货架入口、导出和 HelpDoc 相关的契约与集成测试。
+  2. 浏览器人工验证：商品聚合主表、单到期风险批次入口、多到期风险批次展开、导出按钮、Excel workbook、报废页预选。
+  3. 确认批次追溯入口仍保留，但主表不是每批次一行。
+  4. 若存在与本 Phase 无关的预存失败，记录测试名和原因。
+  验收标准: Phase 23 相关测试通过；人工验证结果记录到本任务或验收说明中。
+
+### Phase 23 Dependencies & Execution Notes
+
+**Phase 内依赖**:
+- T220-T224 为测试先行，可并行编写，其中 T224 依赖 T220-T223 的场景定义。
+- T225 依赖 T220/T221，先完成商品聚合读模型。
+- T226 依赖 T225，负责页面呈现和处理入口。
+- T227 可与 T225/T226 并行，但必须满足 T222。
+- T228 依赖 T223 和 T225，避免导出沿用旧批次级口径。
+- T229 依赖 T226/T228，保证页面行为和 HelpDoc 同步。
+- T230 必须在 T220-T229 完成后执行。
+
+**与现有 Phase 的关系**:
+- 与 **T041**：Phase 23 不删除库存预警能力，而是将现有批次级 alert payload 升级为商品聚合主视图，并保留到期风险批次明细。
+- 与 **T042**：批次追溯能力继续保留；追溯入口可出现在到期风险批次明细中，但不决定主表粒度。
+- 与 **T069**：本 Phase supersedes T069 的“继续延后 / 当前不放导出按钮”执行口径；独立 `/alerts/export` 仍沿用 T069 已确认的不复用 `/reports/export` 和管理员/仓库员 RBAC。
+- 与 **T087/T202**：报废页已有预检和已归档过滤；Phase 23 只新增 `batch_id` 查询参数预选，不改变最终报废事务规则。
+- 与 **T099/T050**：下架仍通过 `/shelf/{batchId}/edit` 的批次上下文执行，`/alerts` 不渲染或提交下架表单。
+- 与 **Phase 22**：不修改 SQL schema，不引入多货位库存表；继续依赖 `ProductBatches.WarehouseStock`、`ShelfStock`、`ShelfLocation` 和 `BatchStatus`。
+
+**建议执行顺序**: T220-T224 → T225 → T226/T227 → T228 → T229 → T230
+
+**总任务数**: T220–T230，共 **11 个任务**。

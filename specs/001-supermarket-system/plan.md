@@ -261,3 +261,46 @@ tests/contract/test_inventory_contract.py
 tests/integration/test_checkout_flow.py
 tests/integration/test_schema_migration.py
 ```
+
+## Phase 23 Plan Addendum: 库存预警商品聚合、到期批次处理入口与导出契约
+
+本段补充 Phase 23 的库存预警页职责收口计划，不替换前述库存、货架和报表能力。Phase 23 的目标是在不修改 SQL schema、不引入多货位分布模型的前提下，将 `/alerts` 从普通批次列表调整为商品聚合预警入口，并补齐到期风险批次处理入口与独立 Excel 导出契约。
+
+**Scope**:
+- `/alerts` 主视图按商品聚合。同一商品下所有活跃批次的 `WarehouseStock`、`ShelfStock` 汇总为仓库库存总和、货架库存总和和总库存；主表展示阈值、预警类型、严重程度和处理建议。
+- 普通低库存等非到期预警只保留商品级汇总和处理建议，不展开所有批次，不显示商品汇总行级别的“去下架 / 去报废”入口。
+- 临期或已过期批次保留批次级处理入口。单个到期风险批次可直接跳转 `/shelf/{batchId}/edit` 和 `/inventory/scrap?batch_id={batchId}`；多个到期风险批次必须通过“查看到期批次”或展开列表逐批展示处理入口。
+- `/alerts` 不直接执行库存写入。下架继续由批次货架作业页处理，报废继续由库存报废页和 `POST /inventory/scrap` 处理；报废页新增 `batch_id` 查询参数预选逻辑但不得替代最终服务端校验。
+- 新增独立 `GET /alerts/export`，不复用 `/reports/export`。导出主 sheet 为“商品预警汇总”；如需到期批次依据，第二个 sheet 为“到期批次明细”，且只包含临期或已过期风险批次。
+
+**Constitution Re-check**:
+
+| Principle | Status | Notes |
+|-----------|--------|-------|
+| I. Technology Stack | PASS | 仍使用 Python/Flask、Jinja2、Bootstrap 5、SQL Server 和 openpyxl，不引入替代框架。 |
+| II. RBAC Permission | PASS | `/alerts` 与 `/alerts/export` 均限定管理员、仓储员；财务仍通过库存报表和追溯完成核对。 |
+| III. Batch-Based Inventory | PASS | 库存真值仍来自 `ProductBatches`，商品聚合仅是读模型；到期处理入口仍绑定具体 `BatchID`。 |
+| IV. Transaction Consistency | PASS | `/alerts` 只导航不写库存；下架、报废继续复用既有事务服务。 |
+| V. System Logging | PASS | Phase 23 不新增库存写入路径；既有下架、报废日志规则保持不变。 |
+
+**Gate Result**: PASS。Phase 23 是读模型、页面入口和导出契约收口，不修改 SQL schema，不改变库存动作事务边界，不放宽已归档批次过滤或正整数库存规则。
+
+**File Layout**:
+```text
+specs/001-supermarket-system/spec.md
+specs/001-supermarket-system/contracts/http-interface.md
+specs/001-supermarket-system/tasks.md
+sql/004_helpdoc_seed.sql
+
+app/services/alert_service.py              # 商品聚合预警读模型 + 到期风险批次明细
+app/services/export_service.py             # 独立 alerts workbook 生成或委托新 helper
+app/blueprints/reports/routes.py           # GET /alerts/export
+app/blueprints/inventory/routes.py         # GET /inventory/scrap?batch_id=... 预选上下文
+app/templates/reports/alerts.html          # 商品聚合主表、到期批次入口、导出按钮
+app/templates/inventory/scrap.html         # batch_id 查询参数预选和预检触发
+app/services/help_service.py               # 若默认帮助仍含旧预警导出描述则同步修正
+
+tests/contract/test_reporting_system_contract.py
+tests/contract/test_inventory_contract.py
+tests/integration/test_reporting_system_flow.py
+```
