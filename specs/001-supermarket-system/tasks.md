@@ -3137,7 +3137,7 @@ T045 Role-sensitive help delivery
   目标:
   1. 脚本头部包含：用途说明、执行前提（001/002已存在）、清库建议、004提醒。
   2. 声明日期变量（@d0~@d365, @f7~@f365），所有日期值和ID生成均引用变量。
-  3. 按FK依赖顺序分节：Staff(8人) → Suppliers(6家) → Products(17个) → ProductBatches(32个) → Members(12人) → PromotionStrategies(16个) → Orders(12单) → OrderDetails(~36行) → PromotionRelations(~13条) → SystemLogs(18条)。
+  3. 按FK依赖顺序分节：Staff(8人) → Suppliers(6家) → Products(17个) → ProductBatches(31个) → Members(12人) → PromotionStrategies(15个) → Orders(12单) → OrderDetails(~36行) → PromotionRelations(~13条) → SystemLogs(18条)。
   4. 每节包含中文注释标注覆盖的维度（角色/状态/边界值等）。
   5. 使用生产环境真实ID格式：PRD/BAT/VIP/ORD+日期+序号、M+自增、SUP+自增、DIS+年份+序号。
   6. 密码统一使用 'password123' 的Werkzeug scrypt哈希。
@@ -3191,3 +3191,367 @@ T045 Role-sensitive help delivery
 **建议执行顺序**: T236 → T237 + T238 → T239
 
 **总任务数**: T236–T239，共 **4 个任务**。
+
+---
+
+## Phase 25: Business Reachability Remediation / 业务可达性核验修正与改进项收口
+
+**Status**: T240-T270 待实施。
+
+**Purpose**: 根据 `tmp/业务可达性分析报告.md`（2026-05-19 二次核验修订版）修复真实缺陷、规格偏差和明确风险，同时把报告中降级为“体验/维护性改进”的项目作为本 Phase 的可交付增强项处理。剔除项 L2/L3/L4/L5/L11 不进入实现范围。
+
+**Independent Test**: 完成后，销售报表结束日期半开区间、促销 JSON 秒级格式、已归档批次入库预览拒绝、备份文件名唯一性、会员搜索防枚举、预警日志扫描收敛、货架分页、POS 库存刷新和各改进项均有自动化或浏览器验收覆盖；`pytest` 聚焦测试、相关契约/集成测试和 `ruff check .` 通过。
+
+**设计输入**: `tmp/业务可达性分析报告.md`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, 现有 Phase 22/23 时间格式与预警导出约定。
+
+### Phase 25-1: 测试与契约先行 (Priority: P1)
+
+- [ ] T240 [P] [US4] Add sales report half-open end-boundary regression tests in `tests/integration/test_reporting_system_flow.py`
+  模块: `Tests / Sales Report Boundary`
+  输入依赖: `tmp/业务可达性分析报告.md`, `T041`, `T160`
+  涉及文件或模块: `tests/integration/test_reporting_system_flow.py`, `app/services/report_service.py`
+  目标:
+  1. 构造结束日期为 D 的销售报表查询，包含三笔订单：D 当天 23:59:59、D+1 00:00:00、D+1 00:00:00.000001。
+  2. 断言报表只包含 D 当天订单，不包含等于或晚于 D+1 00:00:00 的订单。
+  3. 覆盖页面报表和 `/reports/export?report=sales` 共享同一筛选口径。
+  验收标准: 当前实现因 `order.transaction_time > filters.end` 会失败；修复后通过，并证明 FR-028C 半开区间成立。
+
+- [ ] T241 [P] [US4] Add promotion JSON datetime formatting regression tests in `tests/contract/test_promotion_pages_contract.py`
+  模块: `Tests / Promotion Datetime`
+  输入依赖: `tmp/业务可达性分析报告.md`, `T028`, `T175`
+  涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`, `app/blueprints/promotions/routes.py`, `app/services/promotion_admin_service.py`
+  目标:
+  1. 构造 `end_time` 带微秒的促销策略，例如 `2026-06-15T23:59:59.987654`。
+  2. 调用返回 JSON 的促销列表或详情接口，断言 `endTime` 和 `endTimeDisplay` 均不包含小数秒。
+  3. 断言 `startTime`、`endTime` 都经过统一 helper 输出，不出现裸 `datetime.isoformat()` 的微秒泄漏。
+  验收标准: 当前 `endTime=item.end_time.isoformat()` 会失败；修复后符合 FR-030D。
+
+- [ ] T242 [P] [US2] Add archived inbound batch preview rejection tests in `tests/contract/test_inventory_contract.py`
+  模块: `Tests / Inbound Preview Archive Guard`
+  输入依赖: `tmp/业务可达性分析报告.md`, `T227`, `T203`
+  涉及文件或模块: `tests/contract/test_inventory_contract.py`, `app/blueprints/inventory/routes.py`
+  目标:
+  1. 构造 `BatchStatus=0` 且零库存的已归档批次。
+  2. 调用 `GET /inventory/inbound/batch-preview?batch_id={archivedBatch}`。
+  3. 断言接口返回 404 或 409，并且响应文案明确“批次不存在或已归档，无法预览/入库”。
+  4. 断言活跃批次预览仍正常返回生产日期、到期日期、仓库库存、货架库存和货位。
+  验收标准: 当前接口只判空不判 `batch_status` 会失败；修复后符合 FR-056 默认隐藏已归档批次。
+
+- [ ] T243 [P] [US4] Add SQL Server backup filename uniqueness tests in `tests/contract/test_reporting_system_contract.py`
+  模块: `Tests / Database Backup Naming`
+  输入依赖: `tmp/业务可达性分析报告.md`, `T077`, `T209`
+  涉及文件或模块: `tests/contract/test_reporting_system_contract.py`, `app/services/system_service.py`
+  目标:
+  1. 固定同一个 `generated_at` 秒级时间，连续调用 `_build_backup_file_name()` 两次或模拟两次 `create_backup()`。
+  2. 断言备份文件名包含秒以下精度或唯一后缀，不能得到相同路径。
+  3. 断言文件名仍只包含安全字符，保留数据库名、`full`、时间戳和 `.bak` 后缀。
+  验收标准: 当前 `%Y%m%d%H%M%S` 命名会失败；修复后同秒备份不会因 `WITH INIT` 覆盖旧文件。
+
+- [ ] T244 [P] [US1] Add member phone search anti-enumeration tests in `tests/contract/test_member_pages_contract.py`
+  模块: `Tests / Member Search Guard`
+  输入依赖: `tmp/业务可达性分析报告.md`, `T027`
+  涉及文件或模块: `tests/contract/test_member_pages_contract.py`, `app/blueprints/members/routes.py`
+  目标:
+  1. 对同一登录会话或同一来源连续请求 `/api/members/search?phone=...` 超过阈值。
+  2. 断言超过阈值后返回 429 或等价业务错误，不继续泄露会员存在性。
+  3. 断言正常低频查询仍可绑定会员，且管理员/收银员 RBAC 不回退。
+  4. 若采用审计告警，断言触发 `member.search_throttled` 或等价日志。
+  验收标准: 当前无频率限制会失败；修复后会员手机号搜索具备基本防枚举能力。
+
+- [ ] T245 [P] [US4] Create alert shelf-remove log scan narrowing tests in `tests/unit/test_alert_service.py`
+  模块: `Tests / Alert Log Scan Performance`
+  输入依赖: `tmp/业务可达性分析报告.md`, `T225`
+  涉及文件或模块: `tests/unit/test_alert_service.py`, `app/services/alert_service.py`, `app/repositories/system_repository.py`
+  目标:
+  1. 创建活跃批次和已归档批次各自的 `stock.shelf_remove` 日志。
+  2. 断言 `_latest_shelf_remove_statuses()` 只处理与活跃批次或限定日期范围有关的日志，不全量解析历史归档日志。
+  3. 断言最终 `/alerts` 预警结果仍排除已归档批次，暂存不可售状态仍可被活跃批次识别。
+  验收标准: 当前仅按 `operation_type` 全量读取会失败；修复后功能不变、扫描范围收敛。
+
+- [ ] T246 [P] [US2] Add shelf pagination and active-batch loading tests in `tests/contract/test_inventory_contract.py`
+  模块: `Tests / Shelf Pagination & Batch Loading`
+  输入依赖: `tmp/业务可达性分析报告.md`, `T024`, `T202`
+  涉及文件或模块: `tests/contract/test_inventory_contract.py`, `app/services/shelf_service.py`, `app/repositories/product_repository.py`
+  目标:
+  1. 构造超过一页的批次数据，访问 `/shelf?page=2` 后断言只返回当前页批次，并提供上一页/下一页状态。
+  2. 断言筛选条件 `batch_id`、`product_id`、货位、状态、`include_archived` 在分页时保持。
+  3. 对入库/报废页面的商品加载路径增加断言：默认只加载活跃批次；显式管理视图需要已归档批次时才加载。
+  验收标准: 当前 `/shelf` 无分页且 `list_all()` 无条件加载全部批次会失败；修复后查询规模受控。
+
+- [ ] T247 [P] [US1] Add POS freshness and cashier-experience tests in `tests/contract/test_pos_contract.py`
+  模块: `Tests / POS Freshness & UX`
+  输入依赖: `tmp/业务可达性分析报告.md`, `T030`, `T031`
+  涉及文件或模块: `tests/contract/test_pos_contract.py`, `app/static/js/pos.js`, `app/templates/pos/index.html`, `app/templates/pos/checkout_result.html`
+  目标:
+  1. 覆盖按商品编号查询时前端可直接添加 `defaultBatchId` 对应 FEFO 批次，同时仍可人工选择其他候选批次。
+  2. 覆盖购物车数量增减或提交结账前会刷新批次库存；服务端库存变少时，前端提示最新库存而不是只依赖旧 `shelfStock`。
+  3. 覆盖购物车出现“一键清空”操作，清空后草稿、促销预览和会员绑定状态按既有规则处理。
+  4. 覆盖结账结果页展示行小计、本单获得积分，并使用统一时间格式 helper。
+  验收标准: 当前 POS 前端和小票页缺少这些能力会失败；修复后收银体验增强且不破坏结账事务。
+
+- [ ] T248 [P] [US3] Add staff audit, void-rejection resubmission, and session-role maintenance tests in `tests/unit/test_staff_service.py`, `tests/unit/test_order_state_machine.py`, `tests/contract/test_sales_contract.py`, and `tests/contract/test_reporting_system_contract.py`
+  模块: `Tests / Admin Audit & Void Polish`
+  输入依赖: `tmp/业务可达性分析报告.md`, `T012`, `T033`, `T077`
+  涉及文件或模块: `tests/unit/test_staff_service.py`, `tests/unit/test_order_state_machine.py`, `tests/contract/test_sales_contract.py`, `tests/contract/test_reporting_system_contract.py`
+  目标:
+  1. 员工编辑角色、在职状态、手机号、密码时，断言 `staff.update` 日志 metadata 包含敏感字段 before/after；密码只记录“已变更”布尔，不记录明文或哈希。
+  2. 若采纳“驳回后可再次申请作废”的产品改进，断言 `VOID_REJECTED -> PENDING_VOID` 可通过收银员/管理员重新提交，并保留二次申请日志。
+  3. 断言正常 RBAC 不读取 session 中的 `staff_role`；维护模式下数据库维护页仍可用受控的 session role fallback。
+  验收标准: 当前审计明细、驳回再申请和 session role 维护性测试会失败；修复后改进项具备回归保护。
+
+- [ ] T249 [P] [US4] Add HelpDoc fallback, traceability status, shelf-transfer copy, and date-helper consistency tests in `tests/contract/test_reporting_system_contract.py`, `tests/contract/test_inventory_contract.py`, and `tests/unit/test_datetime_formatting.py`
+  模块: `Tests / Low Risk Polish`
+  输入依赖: `tmp/业务可达性分析报告.md`, `T042`, `T199`, `T229`
+  涉及文件或模块: `tests/contract/test_reporting_system_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/unit/test_datetime_formatting.py`
+  目标:
+  1. 缺少 HelpDoc seed 时，帮助面板展示面向用户的友好兜底提示，同时保留 missing 标记供验收定位。
+  2. 批次追溯页展示活跃/已归档状态标签。
+  3. 货架转移页面明确“转移当前全部货架库存位置”，避免误认为可部分转移。
+  4. 为 `date` 输出增加轻量 helper 或一致性测试，保证库存报表 date 字段保持 `YYYY-MM-DD`。
+  验收标准: 当前页面/格式一致性不足会失败；修复后低风险改进可验证。
+
+### Phase 25-2: 真实问题修复 (Priority: P1)
+
+- [ ] T250 [US4] Fix sales report end-date half-open filtering in `app/services/report_service.py`
+  模块: `Service / Sales Report`
+  输入依赖: `T240`
+  涉及文件或模块: `app/services/report_service.py`
+  目标:
+  1. 将 `_matches_sales_filters()` 的结束时间判断从 `order.transaction_time > filters.end` 改为 `order.transaction_time >= filters.end` 时排除，保持语义为 `< filters.end`。
+  2. 确认 `SalesQueryService.parse_datetime_filter(..., is_end=True)` 仍返回次日 `00:00:00`。
+  3. 确认销售报表页面、JSON、导出路径共用修复后的筛选结果。
+  验收标准: T240 通过；FR-028C 半开区间不再误包含边界订单。
+
+- [ ] T251 [US4] Fix promotion JSON datetime formatting in `app/blueprints/promotions/routes.py` and `app/services/promotion_admin_service.py`
+  模块: `Route+Service / Promotion Datetime`
+  输入依赖: `T241`
+  涉及文件或模块: `app/blueprints/promotions/routes.py`, `app/services/promotion_admin_service.py`, `app/utils/formatting.py`
+  目标:
+  1. `_serialize_strategy()` 中 `endTime` 改为 `format_display(item.end_time)` 或等价统一 helper。
+  2. 对 `start_time`、`end_time` 的 datetime 输入执行秒级截断，避免新写入促销业务时间携带微秒。
+  3. 保持永久促销 `endTime=None`、`endTimeDisplay="永久生效"` 的现有语义。
+  验收标准: T241 通过；促销页面、JSON 和编辑回填均不展示小数秒。
+
+- [ ] T252 [US2] Reject archived batches in inbound preview in `app/blueprints/inventory/routes.py`
+  模块: `Route / Inbound Preview`
+  输入依赖: `T242`
+  涉及文件或模块: `app/blueprints/inventory/routes.py`, `app/templates/inventory/inbound.html`
+  目标:
+  1. `preview_inbound_batch()` 在 `batch is None or batch.batch_status != 1` 时返回明确错误。
+  2. 前端预览失败时隐藏批次上下文，并展示或保留现有错误反馈，不暴露已归档批次详情。
+  3. 不改变 `POST /inventory/inbound`、入库回退和库存写入路径的强校验。
+  验收标准: T242 通过；已归档批次默认从入库预览视图隐藏。
+
+- [ ] T253 [US4] Make SQL Server backup file names unique in `app/services/system_service.py`
+  模块: `Service / Backup`
+  输入依赖: `T243`
+  涉及文件或模块: `app/services/system_service.py`
+  目标:
+  1. `_build_backup_file_name()` 增加微秒、毫秒或短随机/递增唯一后缀，确保同库同秒调用不产生同名 `.bak`。
+  2. 保持文件名只包含 `[A-Za-z0-9_.-]` 安全字符。
+  3. 备份结果 metadata 中继续记录 `backupFileName`、`backupPath`、`generatedAt` 和验证方法。
+  验收标准: T243 通过；同秒多次备份不会因 `WITH INIT` 覆盖。
+
+- [ ] T254 [US1] Add member phone search throttling and audit guard in `app/blueprints/members/routes.py`
+  模块: `Route / Member Search Security`
+  输入依赖: `T244`
+  涉及文件或模块: `app/blueprints/members/routes.py`, `app/services/member_service.py`, `app/utils/security.py`, `app/services/audit_log_service.py`
+  目标:
+  1. 增加轻量频率限制：按登录员工、session 或来源 IP 对 `/api/members/search` 做短窗口计数。
+  2. 超过阈值时返回 429 或等价 JSON 错误，页面可显示“查询过于频繁，请稍后再试”。
+  3. 记录 `member.search_throttled` 或等价审计日志，metadata 包含 actor、来源、窗口和次数，不记录完整批量手机号列表。
+  4. 不改变正常收银绑定会员路径。
+  验收标准: T244 通过；会员手机号搜索具备基础防枚举能力。
+
+- [ ] T255 [US4] Narrow shelf-remove log scanning in `app/services/alert_service.py`
+  模块: `Service / Alert Performance`
+  输入依赖: `T245`
+  涉及文件或模块: `app/services/alert_service.py`, `app/repositories/system_repository.py`
+  目标:
+  1. 先取得活跃批次集合，再仅保留这些批次相关的 `stock.shelf_remove` 状态。
+  2. 对日志查询增加合理日期窗口或 page size 上限；若无法在 SQL 层按 JSON metadata 过滤，至少避免解析无关历史日志后影响最终结果。
+  3. 保持暂存不可售、低库存、临期/过期预警现有行为不回退。
+  验收标准: T245 和 Phase 23 预警回归通过；该改动只降低扫描成本，不改变业务结果。
+
+- [ ] T256 [US2] Add shelf pagination and use-case-specific active batch loading in `app/services/shelf_service.py`, `app/repositories/product_batch_repository.py`, and `app/repositories/product_repository.py`
+  模块: `Service+Repository+Template / Inventory Performance`
+  输入依赖: `T246`
+  涉及文件或模块: `app/services/shelf_service.py`, `app/repositories/product_batch_repository.py`, `app/repositories/product_repository.py`, `app/blueprints/inventory/routes.py`, `app/templates/inventory/shelf.html`, `app/templates/inventory/inbound.html`, `app/templates/inventory/scrap.html`
+  目标:
+  1. 为 `/shelf` 增加 `page`、`pageSize`、`totalPages`、`hasPrevious`、`hasNext`，并在模板中渲染分页控件。
+  2. `ProductBatchRepository.list_for_shelf_workbench()` 支持分页和 total count，筛选条件保持原语义。
+  3. 为入库/报废下拉新增只加载活跃批次的 repository/service 方法，避免 `ProductRepository.list_all()` 无条件加载全部批次。
+  4. 保留商品管理列表显式 `show_archived=1` 时查看已归档批次的能力。
+  验收标准: T246 通过；仓储页面批次量增长时查询与渲染规模可控。
+
+### Phase 25-3: 收银与审计改进项 (Priority: P2)
+
+- [ ] T257 [US1] Improve POS default FEFO add, stock freshness, and clear-cart flows in `app/templates/pos/index.html` and `app/static/js/pos.js`
+  模块: `Template+JS / POS Polish`
+  输入依赖: `T247`, `T251`, `T256`
+  涉及文件或模块: `app/templates/pos/index.html`, `app/static/js/pos.js`, `app/static/css/pos.css`, `app/blueprints/pos/routes.py`, `app/services/pos_catalog_service.py`
+  目标:
+  1. 商品编号查询结果使用 `defaultBatchId` 渲染“快速添加 FEFO 批次”操作，同时保留候选批次逐项添加。
+  2. 购物车数量增减或提交结账前调用批次查询刷新当前 `shelfStock`；库存不足时更新行内库存和提示，不只依赖加入时缓存。
+  3. 增加“一键清空购物车”按钮；清空后删除 sessionStorage 草稿、清空购物车行和促销预览，但会员绑定状态按现有规则保留到本页会话。
+  4. 避免新按钮造成移动端布局溢出。
+  验收标准: T247 中 POS 相关断言通过；收银效率和并发库存提示提升。
+
+- [ ] T258 [US1] Enhance checkout receipt summary in `app/templates/pos/checkout_result.html`
+  模块: `Template / Receipt`
+  输入依赖: `T247`, `T251`
+  涉及文件或模块: `app/templates/pos/checkout_result.html`, `app/services/checkout_service.py`, `app/utils/formatting.py`
+  目标:
+  1. 商品明细表增加“行小计”列，值为 `quantity * sales_price`，格式为两位小数。
+  2. 有会员订单展示“本单获得积分”，优先复用结账日志 metadata 或按 `actual_amount` 一致计算；散客订单显示“不产生积分”。
+  3. 小票交易时间改用统一时间格式 helper，而不是模板内直接 `strftime()`。
+  验收标准: T247 中小票断言通过；展示增强不改变订单金额和积分写入规则。
+
+- [ ] T259 [US2] Add clear archived/active status labels to traceability in `app/services/traceability_service.py`
+  模块: `Service+Template / Traceability Polish`
+  输入依赖: `T249`
+  涉及文件或模块: `app/services/traceability_service.py`, `app/templates/reports/traceability.html`
+  目标:
+  1. 追溯上下文返回 `batchStatus`、`isArchived` 或等价字段。
+  2. 页面在批次摘要区展示“活跃”或“已归档”标签。
+  3. 不改变已归档批次仍可完整追溯的 FR-057 行为。
+  验收标准: T249 中追溯状态标签断言通过。
+
+- [ ] T260 [US2] Clarify shelf transfer full-stock semantics in `app/templates/inventory/shelf_edit.html`
+  模块: `Template / Shelf Transfer Polish`
+  输入依赖: `T249`
+  涉及文件或模块: `app/templates/inventory/shelf_edit.html`, `app/services/help_service.py`, `sql/004_helpdoc_seed.sql`
+  目标:
+  1. 在货架转移表单中明确文案为“转移当前全部货架库存位置”或等价短句。
+  2. HelpDoc 同步说明转移不输入数量；部分下架/转回仓库使用下架处理表单。
+  3. 不新增部分转移库存模型或多货位库存表。
+  验收标准: T249 中货架转移文案断言通过；服务端 `stock.transfer()` 语义不变。
+
+- [ ] T261 [US4] Replace technical HelpDoc missing fallback with friendly guidance in `app/services/help_service.py` and `app/templates/help/panel.html`
+  模块: `Service+Template / HelpDoc Polish`
+  输入依赖: `T249`
+  涉及文件或模块: `app/services/help_service.py`, `app/templates/help/panel.html`, `sql/004_helpdoc_seed.sql`
+  目标:
+  1. `_missing_help_doc()` 的用户可见标题和正文改为业务友好提示，例如“此页面帮助尚未初始化”。
+  2. 保留缺口诊断信息在 metadata、HTML 注释、管理员可见小字或日志中，方便验收定位 `ModuleFileName`。
+  3. 不掩盖 seed 缺失事实，接口仍可返回 `missing=true` 或等价字段。
+  验收标准: T249 中 HelpDoc fallback 断言通过；未执行 seed 的环境不再向普通用户展示生硬 SQL 错误。
+
+- [ ] T262 [US4] Add date output helper consistency for inventory report date fields in `app/utils/formatting.py` and `app/services/report_service.py`
+  模块: `Utility+Service / Date Formatting Polish`
+  输入依赖: `T249`
+  涉及文件或模块: `app/utils/formatting.py`, `app/services/report_service.py`, `tests/unit/test_datetime_formatting.py`
+  目标:
+  1. 增加 `format_date_display(date | None)` 或等价 helper，统一输出 `YYYY-MM-DD`。
+  2. 将库存报表中的 `expiryDate`、`expiringBefore` 等 date 字段改为 helper 输出。
+  3. 保持 FR-030D 对 datetime 的严格 helper 要求不变，date helper 仅用于一致性。
+  验收标准: T249 中 date helper 断言通过；库存报表 JSON 字段格式不变但来源统一。
+
+- [ ] T263 [US5] Add field-level metadata for staff update audit logs in `app/services/staff_service.py`
+  模块: `Service / Staff Audit Enhancement`
+  输入依赖: `T248`
+  涉及文件或模块: `app/services/staff_service.py`, `app/services/audit_log_service.py`, `app/repositories/system_repository.py`
+  目标:
+  1. 在应用 payload 前捕获 `staff_name`、`role`、`employment_status`、`staff_phone` 等字段旧值。
+  2. 提交日志时使用结构化 metadata 记录 changed fields 的 before/after；角色和在职状态同时给出 code 与 label。
+  3. 密码变更只记录 `password_changed: true`，不得记录明文、哈希或可逆摘要。
+  4. 无实际变化时可记录空 changes 或提示“无字段变化”，但不得误报权限变更。
+  验收标准: T248 中员工审计断言通过；FR-029 覆盖权限调整日志，审计能力增强。
+
+- [ ] T264 [US3] Allow explicit resubmission after void rejection in `app/services/order_state_machine.py` and `app/templates/sales/detail.html`
+  模块: `State Machine+Template / Void Polish`
+  输入依赖: `T248`
+  涉及文件或模块: `app/services/order_state_machine.py`, `app/services/void_request_service.py`, `app/templates/sales/detail.html`, `app/blueprints/sales/routes.py`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
+  目标:
+  1. 更新规格和契约：已驳回订单可由收银员/管理员再次提交作废申请，但只有明确再次提交时才从 `VOID_REJECTED` 回到 `PENDING_VOID`。
+  2. 状态机新增 `VOID_REJECTED -> PENDING_VOID` 出边；`VOIDED` 仍无出边。
+  3. 销售详情页对 `VOID_REJECTED` 订单展示“重新提交作废申请”，并要求填写新原因。
+  4. 日志区分首次申请和再次申请，保留驳回历史，不回滚库存或积分。
+  验收标准: T248 中作废驳回再申请断言通过；误驳回可纠正，重复审批和已作废订单仍被拒绝。
+
+- [ ] T265 [US4] Isolate and document session `staff_role` maintenance fallback in `app/__init__.py` and `app/utils/security.py`
+  模块: `App Core / Session Maintenance`
+  输入依赖: `T248`
+  涉及文件或模块: `app/__init__.py`, `app/utils/security.py`, `app/policies/rbac.py`, `app/services/help_service.py`
+  目标:
+  1. 明确正常鉴权只依赖 `g.current_staff.staff_auth`，不读取 session role。
+  2. 将维护模式数据库维护页使用 session role 的逻辑封装为命名 helper 或添加短注释，说明仅用于数据库不可用时展示维护页。
+  3. 若移除 session role 存储，必须提供等价维护模式访问能力；否则保留存储但限制使用范围。
+  4. 增加测试防止未来把 session role 当作正常 RBAC 来源。
+  验收标准: T248 中 session role 维护性断言通过；安全边界更清楚。
+
+### Phase 25-4: 文档、HelpDoc 与回归验收 (Priority: P1)
+
+- [ ] T266 [P] Sync Phase 25 behavior into `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, and `sql/004_helpdoc_seed.sql`
+  模块: `Docs / Phase 25 Contract Sync`
+  输入依赖: `T250-T265`
+  涉及文件或模块: `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `specs/001-supermarket-system/quickstart.md`, `sql/004_helpdoc_seed.sql`, `tmp/业务可达性分析报告.md`
+  目标:
+  1. 同步销售报表半开区间、促销 JSON 秒级输出、入库预览归档拒绝、备份唯一命名、会员搜索防枚举的最终契约。
+  2. 对 POS 快速 FEFO 添加、清空购物车、小票展示、追溯状态标签、货架转移文案、HelpDoc 兜底说明补充用户可见帮助。
+  3. 若 T264 实施，规格中明确驳回后再次申请的状态机边界；若产品决定不实施，必须在本任务记录“延后/不实施”的明确理由。
+  4. 不重新引入剔除项 L2/L3/L4/L5/L11。
+  验收标准: 文档与实现一致；HelpDoc seed 重复执行仍幂等。
+
+- [ ] T267 Phase 25 focused automated regression for `tests/contract/`, `tests/integration/`, and `tests/unit/`
+  模块: `Validation / Phase 25 Focused`
+  输入依赖: `T240-T266`
+  涉及文件或模块: `tests/contract/test_reporting_system_contract.py`, `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/contract/test_member_pages_contract.py`, `tests/contract/test_pos_contract.py`, `tests/contract/test_sales_contract.py`, `tests/integration/test_reporting_system_flow.py`, `tests/unit/test_alert_service.py`, `tests/unit/test_staff_service.py`, `tests/unit/test_datetime_formatting.py`, `tests/unit/test_order_state_machine.py`
+  目标:
+  1. 运行本 Phase 新增和修改的聚焦测试。
+  2. 对失败项区分“Phase 25 回归失败”和“既存环境/SQL Server 不可用”。
+  3. 修复所有 Phase 25 引入的失败，不在本任务中处理无关旧失败。
+  验收标准: Phase 25 聚焦测试全部通过，结果记录到本任务完成记录中。
+
+- [ ] T268 Phase 25 full relevant regression and lint for `tests/` and `app/`
+  模块: `Validation / Phase 25 Full`
+  输入依赖: `T267`
+  涉及文件或模块: `tests/contract/`, `tests/integration/`, `tests/unit/`, `app/`
+  目标:
+  1. 运行 `.venv\Scripts\python.exe -m pytest tests\contract tests\integration tests\unit` 或当前环境等价命令。
+  2. 运行 `.venv\Scripts\python.exe -m ruff check .`。
+  3. 如 SQL Server 相关测试需要真实数据库，按现有项目约定记录跳过或环境缺失原因。
+  4. 确认 Phase 22/23 的时间格式、预警导出、报表导出和 HelpDoc 行为不回退。
+  验收标准: 自动化回归和 lint 通过；任何未执行项都有明确环境原因。
+
+- [ ] T269 Browser/manual acceptance for POS, inventory, reporting, and system maintenance recorded in `specs/001-supermarket-system/tasks.md`
+  模块: `Validation / Browser Acceptance`
+  输入依赖: `T268`
+  涉及文件或模块: `/pos`, `/pos/checkout-result/{orderId}`, `/inventory/inbound`, `/shelf`, `/reports/sales`, `/reports/inventory`, `/alerts`, `/promotions`, `/system/database-maintenance`, `/help`
+  目标:
+  1. 以收银员验证：商品编号快速添加默认 FEFO 批次、候选批次人工添加、库存刷新提示、清空购物车、结账结果行小计和积分展示。
+  2. 以仓储员验证：已归档批次无法通过入库预览查看；货架管理分页；货架转移文案清楚；追溯页显示批次状态。
+  3. 以财务/管理员验证：销售报表结束边界、促销 JSON 时间格式、HelpDoc 友好兜底。
+  4. 以管理员验证：备份文件名连续两次不重复；员工更新日志包含字段级 metadata；若 T264 实施，驳回订单可再次提交作废申请。
+  验收标准: 四类角色手动验收通过；发现的残留问题记录为后续任务，不混入本 Phase 已完成项。
+
+- [ ] T270 Phase 25 closeout and report reconciliation in `tmp/业务可达性分析报告.md` and `specs/001-supermarket-system/tasks.md`
+  模块: `Validation / Closeout`
+  输入依赖: `T267-T269`
+  涉及文件或模块: `tmp/业务可达性分析报告.md`, `specs/001-supermarket-system/tasks.md`, `docs/verification-checklist.md`（如需要）
+  目标:
+  1. 在本 Phase 各任务完成记录中写明测试命令、浏览器验收结果和任何环境限制。
+  2. 对照 `tmp/业务可达性分析报告.md` 的“真实保留问题”“降级为改进项”“剔除项”，确认真实问题和改进项均有任务覆盖。
+  3. 若某改进项被产品决定延后，记录延后原因和建议后续 Phase。
+  4. 确认剔除项 L2/L3/L4/L5/L11 未被误实现或重新写入缺陷清单。
+  验收标准: Phase 25 可追踪闭环完成；tasks.md、报告和验收记录之间无冲突。
+
+### Phase 25 Dependencies & Execution Notes
+
+**Phase 内依赖**:
+- T240-T249 为测试先行，可并行编写；T248 和 T249 横跨多个低风险改进，需避免与实现任务同时修改同一测试文件。
+- T250-T256 修复真实保留问题，优先级最高；其中 T250/T251/T252/T253 可并行，T255 与 Phase 23 预警测试关联较强，T256 涉及仓储查询和模板。
+- T257-T265 为改进项实现；T257/T258 共享 POS 文件，应顺序执行；T263/T265 涉及管理员审计与安全边界，可与 POS/仓储改进并行。
+- T266 必须在行为确定后执行，尤其 T264 若不实施，需要在文档中记录决策。
+- T267-T270 为收口任务，必须在实现与文档同步完成后执行。
+
+**与现有 Phase 的关系**:
+- 与 **Phase 22**：继续遵守统一 datetime helper 和半开日期筛选要求；本 Phase 修复遗漏点。
+- 与 **Phase 23**：预警服务性能收敛不得改变商品聚合、到期批次明细和 `/alerts/export` 既有验收口径。
+- 与 **Phase 24**：无直接依赖；如综合种子数据已完成，可复用 006 数据做浏览器验收。
+- 与 **T077/T209**：备份命名改动只增强文件名唯一性，不改变真实 SQL Server `.bak` 备份/恢复流程。
+- 与 **剔除项 L2/L3/L4/L5/L11**：这些经核验不成立或证据不足，本 Phase 不为它们创建实现任务。
+
+**建议执行顺序**: T240-T249 → T250-T256 → T257-T265 → T266 → T267 → T268 → T269 → T270
+
+**总任务数**: T240–T270，共 **31 个任务**。

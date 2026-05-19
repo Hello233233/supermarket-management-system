@@ -100,7 +100,7 @@
 
 ---
 
-## 5. ProductBatches（32个）
+## 5. ProductBatches（31个）
 
 ### 策略
 - 每个 Active 商品至少1-2个 Active 批次
@@ -142,7 +142,7 @@
 | BAT{d3}0001 | PRD{d3}0002 | @d1 | @f365 | 0.80 | 120 | 40 | C-03-02 | 1 | 近日期+远效+大库存 |
 | BAT{d3}0002 | PRD{d1}0001 | @d1 | @f180 | 10.80 | 20 | 7 | D-03-02 | 1 | 正常 |
 
-**覆盖验证**: 32个批次，包含 Active(28) + Archived(4)，过期有库存(2)、临期(2)、正常(多数)、远效(多个)，仅仓(4)、仅架(4)、双库存(多)、零库存(4)，有货架位(多)、无货架位(5)，同商品多批次(PRD{d5}0001×3批, PRD{d5}0003×2, PRD{d5}0004×2等)，MfgDate=ExpiryDate边界(1)。
+**覆盖验证**: 31个批次，包含 Active(27) + Archived(4)，过期有库存(2)、临期(2)、正常(多数)、远效(多个)，仅仓(4)、仅架(4)、双库存(多)、零库存(4)，有货架位(多)、无货架位(5)，同商品多批次(PRD{d5}0001×3批, PRD{d5}0003×2, PRD{d5}0004×2等)，MfgDate=ExpiryDate边界(1)。
 
 ---
 
@@ -180,16 +180,16 @@
 | DIS2026-07 | 全场满200减30 | reduction | 30.00 | 200.00 | NULL | @d7 | @f30 | 0 | 1 | NULL | reduction+高门槛+大折扣 |
 | DIS2026-08 | 满30减3（已过期） | reduction | 3.00 | 30.00 | NULL | @d60 | @d7 | 0 | 1 | NULL | reduction+低门槛+已过期 |
 | DIS2026-09 | 伊利酸奶买赠 | bogo | NULL | 0 | NULL | @d5 | @f30 | 0 | 1 | PRD{d5}0002 | bogo+单品+临时+进行中 |
-| DIS2026-010 | 心相印抽纸买一送一 | bogo | NULL | 0 | NULL | @d1 | @f15 | 0 | 1 | PRD{d5}0007 | bogo+高价单品+短期 |
-| DIS2026-011 | 柠檬茶买二送一 | bogo | NULL | 0 | NULL | @d1 | @f60 | 0 | 1 | PRD{d5}0006 | bogo+进行中 |
-| DIS2026-012 | 伊利品牌永久95折 | discount | 0.05 | NULL | NULL | @d30 | NULL | 1 | 1 | PRD{d5}0001 | discount+永久+单品 |
-| DIS2026-013 | 白金会员永久9折 | discount | 0.10 | NULL | platinum | @d20 | NULL | 1 | 1 | NULL | discount+永久+等级限定 |
-| DIS2026-014 | 停用的满减 | reduction | 15.00 | 150.00 | NULL | @d10 | @f60 | 0 | 0 | NULL | Status=Inactive+进行中时段 |
-| DIS2026-015 | 预约型国庆促销 | discount | 0.15 | NULL | NULL | @f90 | @f180 | 0 | 1 | NULL | discount+未开始+未来促销 |
+| DIS2026-10 | 心相印抽纸买一送一 | bogo | NULL | 0 | NULL | @d1 | @f15 | 0 | 1 | PRD{d5}0007 | bogo+高价单品+短期 |
+| DIS2026-11 | 柠檬茶买二送一 | bogo | NULL | 0 | NULL | @d1 | @f60 | 0 | 1 | PRD{d5}0006 | bogo+进行中 |
+| DIS2026-12 | 伊利品牌永久95折 | discount | 0.05 | NULL | NULL | @d30 | NULL | 1 | 1 | PRD{d5}0001 | discount+永久+单品 |
+| DIS2026-13 | 白金会员永久9折 | discount | 0.10 | NULL | platinum | @d20 | NULL | 1 | 1 | NULL | discount+永久+等级限定 |
+| DIS2026-14 | 停用的满减 | reduction | 15.00 | 150.00 | NULL | @d10 | @f60 | 0 | 0 | NULL | Status=Inactive+进行中时段 |
+| DIS2026-15 | 预约型国庆促销 | discount | 0.15 | NULL | NULL | @f90 | @f180 | 0 | 1 | NULL | discount+未开始+未来促销 |
 
-**覆盖验证**: discount(5)、reduction(4)、bogo(3)，Status=1(12)、Status=0(1)，永久(2)、临时(11)，未开始(1)、进行中(9)、已过期(2)，单品(7)、整单(6)，有会员等级要求(4)、无(9)，有门槛(5)、无门槛(8)。临时促销 StartTime < EndTime 且 EndTime IS NOT NULL；永久促销 IsPermanent=1 且 EndTime IS NULL。
+**覆盖验证**: discount(7)、reduction(5)、bogo(3)，Status=1(14)、Status=0(1)，永久(2)、临时(13)，未开始(1)、进行中(12)、已过期(2)，单品(6)、整单(9)，有会员等级要求(4)、无(11)，有门槛(5)、无门槛(10)。临时促销 StartTime < EndTime 且 EndTime IS NOT NULL；永久促销 IsPermanent=1 且 EndTime IS NULL。
 
-**注意**: `DIS2026-010` 和 `DIS2026-011` 年度序列超过9，格式化时需注意位数。由于 promotion_admin_service 使用 `{:02d}` 格式（仅2位），最大到 DIS2026-99。10-15 在2位格式内。
+**注意**: promotion_admin_service 使用 `{:02d}` 格式（仅2位），DIS2026-10~15 均为2位序号，在99上限内。
 
 ---
 
@@ -246,7 +246,7 @@
 | ORD{d7}0001 | — | — | 无促销(用于对比) |
 | ORD{d5}0001 | DIS2026-09 | [计算] | bogo+待作废 |
 | ORD{d3}0001 | DIS2026-06 | [计算] | 已作废订单的促销关联 |
-| ORD{d1}0001 | DIS2026-012 | [计算] | 驳回订单+永久促销 |
+| ORD{d1}0001 | DIS2026-12 | [计算] | 驳回订单+永久促销 |
 
 **覆盖验证**: 单促销(多单)、双促销叠加(1-2单)、无促销(多单)、bogo关联(1-2单)、discount关联、reduction关联。
 
