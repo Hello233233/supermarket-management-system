@@ -3109,3 +3109,85 @@ T045 Role-sensitive help delivery
 **Phase 23-5 建议执行顺序**: T231 → T232 → T233 → T234 → T235
 
 **总任务数**: T220–T235，共 **16 个任务**。
+
+---
+
+## Phase 24: Comprehensive Seed Data / 全覆盖种子数据脚本
+
+**Status**: T236-T239 待实施。
+
+**Purpose**: 生成一份中等量级（~170行INSERT）、覆盖全部数据库约束维度、使用真实中文业务名称的SQL种子脚本 `sql/006_comprehensive_seed_data.sql`。该脚本覆盖10张核心业务表（HelpDoc除外，由004覆盖），每种约束情况2-3例，可供开发联调、手动验收和约束回归使用。
+
+**使用前提与注意事项**（脚本头部注释将明确标注）:
+1. 推荐**清空整个 SupermarketDB 数据库**后重新执行 001→002→004→006 流程，避免主键或UNIQUE约束冲突。
+2. 默认 `sql/001_core_schema.sql` 和 `sql/002_constraints_and_reference_data.sql` 已执行（表和CHECK/FK约束已存在）。
+3. 不要忘记执行 `sql/004_helpdoc_seed.sql`（HelpDoc 数据不在006覆盖范围内）。
+4. 脚本使用相对日期变量（`DATEADD` 相对于 `GETDATE()`），无论何时执行数据都以"当前日期"为锚点分布。
+
+**Independent Test**: 在清空的 SupermarketDB 上依次执行 001→002→004→006，全部INSERT成功无约束违反；订单金额TotalAmount/ActualAmount与OrderDetails和PromotionRelations计算一致；所有FK引用可解析。
+
+**设计输入**: `tmp/coverage-analysis.md`（维度覆盖分析）、`tmp/design-spec.md`（设计方案规格）。
+
+### Phase 24-1: 实现脚本 (Priority: P1)
+
+- [ ] T236 [P] Generate comprehensive seed SQL script in `sql/006_comprehensive_seed_data.sql`
+  模块: `Database / Seed`
+  输入依赖: `tmp/coverage-analysis.md`, `tmp/design-spec.md`, `sql/001_core_schema.sql`, `sql/002_constraints_and_reference_data.sql`
+  涉及文件或模块: `sql/006_comprehensive_seed_data.sql`
+  目标:
+  1. 脚本头部包含：用途说明、执行前提（001/002已存在）、清库建议、004提醒。
+  2. 声明日期变量（@d0~@d365, @f7~@f365），所有日期值和ID生成均引用变量。
+  3. 按FK依赖顺序分节：Staff(8人) → Suppliers(6家) → Products(17个) → ProductBatches(32个) → Members(12人) → PromotionStrategies(16个) → Orders(12单) → OrderDetails(~36行) → PromotionRelations(~13条) → SystemLogs(18条)。
+  4. 每节包含中文注释标注覆盖的维度（角色/状态/边界值等）。
+  5. 使用生产环境真实ID格式：PRD/BAT/VIP/ORD+日期+序号、M+自增、SUP+自增、DIS+年份+序号。
+  6. 密码统一使用 'password123' 的Werkzeug scrypt哈希。
+  7. OrderDetails和PromotionRelations不指定IDENTITY列（OrderDetailID/RelationID），由数据库自动生成。
+  验收标准: 脚本在清空DB上执行无错误；所有CHECK/FK/UNIQUE约束通过；Order金额与明细和促销折扣一致。
+
+### Phase 24-2: 验证与收口 (Priority: P1)
+
+- [ ] T237 Verify seed data integrity and constraint coverage in `sql/006_comprehensive_seed_data.sql`
+  模块: `Database / Validation`
+  输入依赖: `T236`
+  涉及文件或模块: `sql/006_comprehensive_seed_data.sql`
+  目标:
+  1. 逐表核对覆盖矩阵中每个维度是否都有2-3例数据。
+  2. 验证金额一致性：每单 TotalAmount = SUM(Quantity×SalesPrice)，ActualAmount = TotalAmount - SUM(DiscountAmount)。
+  3. 验证日期约束：ManufactureDate ≤ ExpiryDate，StartTime ≤ EndTime，IsPermanent=1 ⟹ EndTime IS NULL。
+  4. 验证库存逻辑：归档批次(BatchStatus=0)零库存；过期Active批次允许有库存。
+  5. 验证FK完整性：所有引用ID在父表中存在。
+  6. 对比 `tmp/coverage-analysis.md` 中的排除清单，确认无违规数据。
+  验收标准: 全部约束验证通过；覆盖矩阵每项均有对应数据行。
+
+- [ ] T238 [P] Document seed data usage in `sql/006_comprehensive_seed_data.sql` header and update project references
+  模块: `Documentation / Seed Usage`
+  输入依赖: `T236`, `T237`
+  涉及文件或模块: `sql/006_comprehensive_seed_data.sql`, `specs/001-supermarket-system/quickstart.md`（如存在）
+  目标:
+  1. 脚本头部补充：数据量级概览表、使用步骤、常见FAQ。
+  2. 如有 quickstart.md 或开发文档，补充种子数据执行顺序说明。
+  验收标准: 新开发者可按头部注释独立完成数据库初始化。
+
+- [ ] T239 Phase 24 regression and acceptance
+  模块: `Validation / Phase 24`
+  输入依赖: `T236-T238`
+  涉及文件或模块: `sql/006_comprehensive_seed_data.sql`
+  目标:
+  1. 清空SupermarketDB后依序执行 001→002→004→006。
+  2. 浏览器登录系统，验证各页面正常加载数据（商品列表、会员列表、订单查询、促销管理、库存管理等）。
+  3. 验证订单金额、促销折扣、库存数量在页面上显示一致。
+  4. 记录验收结果。
+  验收标准: 全部页面可正常访问；无500错误；无数据不一致警告。
+
+### Phase 24 Dependencies & Execution Notes
+
+**Phase 内依赖**: T236 → T237/T238（并行） → T239
+
+**与现有 Phase 的关系**:
+- 与 **Phase 2 (T004/T005)**：依赖 001 建表和 002 约束已存在，不修改任何DDL。
+- 与 **Phase 9 (Course Acceptance Closure)**：006 的覆盖维度远超 005_acceptance_sample_data.sql，可作为后续验收的主要数据来源。
+- 与 **Phase 23**：无直接依赖。006 的临期/过期/低库存数据可间接支持 `/alerts` 页面验收。
+
+**建议执行顺序**: T236 → T237 + T238 → T239
+
+**总任务数**: T236–T239，共 **4 个任务**。
