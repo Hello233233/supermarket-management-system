@@ -304,3 +304,96 @@ tests/contract/test_reporting_system_contract.py
 tests/contract/test_inventory_contract.py
 tests/integration/test_reporting_system_flow.py
 ```
+
+## Phase 25 Plan Addendum: Business Reachability Remediation / 业务可达性核验修正与改进项收口
+
+本段补充 Phase 25 的业务可达性核验修正计划，不替换前述库存、时间格式、预警聚合、数据库维护和 HelpDoc 计划。Phase 25 的目标是根据 `tmp/业务可达性分析报告.md`（2026-05-19 二次核验修订版）修复已确认的真实缺陷和规格偏差，并把报告中降级为体验或维护性问题的项目作为受控改进项收口。
+
+**Scope**:
+- 销售报表结束日期筛选继续采用半开区间 `>= 当天 00:00:00` 且 `< 次日 00:00:00`，修复报表服务对等于结束边界订单的误包含，并保证页面和 Excel 导出口径一致。
+- 促销策略 JSON、页面展示和编辑回填继续遵守统一 datetime helper，业务配置时间写入秒级精度，不向用户可见输出泄漏 `DATETIME2` 小数秒。
+- 已归档批次在入库预览、入库/报废下拉、货架工作台、库存报表、预警和 POS 可售候选中默认隐藏；服务端库存写入路径必须继续校验 `BatchStatus=1`。
+- SQL Server `.bak` 备份继续归属管理员数据库维护页；Phase 25 只增强同秒多次备份的文件名唯一性，不改变备份/恢复流程、不复制 `.mdf`/`.ldf`。
+- 会员手机号查询增加基础防枚举控制，但不得破坏管理员和收银员的正常低频绑定会员流程。
+- 库存预警的 `stock.shelf_remove` 日志扫描做性能收敛：以活跃批次集合和每批最新相关状态为边界，不能因为纯日期截断丢失仍有效的暂存不可售状态。
+- 货架工作台增加分页和用例专属的活跃批次加载路径，避免 `list_all()` 在入库/报废等页面无条件拉取全部批次。
+- POS、结账小票、追溯状态标签、货架转移文案、HelpDoc 缺失兜底、date helper、员工更新字段级审计和维护模式 session role fallback 作为改进项处理。
+- 订单作废状态机保持现有宪法和规格约束：仅允许 `已完成 -> 待作废审批`，以及 `待作废审批 -> 已作废/审批驳回`；审批驳回是终态之一，不允许再次提交作废申请。原 T264 的“驳回后重提”改进项不实施。
+
+**Constraints**:
+- 不引入新的后端框架、前端渲染框架、CSS 框架或数据库；继续使用 Python/Flask、Jinja2、Bootstrap 5 和 SQL Server。
+- Phase 25 不新增 SQL schema；如实现需要临时状态或限流计数，优先使用进程内轻量结构或现有日志/服务边界，并在任务中记录重启后的退化行为。
+- 所有受保护接口必须执行服务端 RBAC；新增或强化的会员查询、备份、日志、库存和报表能力必须声明并保持既有角色边界。
+- 库存相关读写必须继续以 `BatchID`、`WarehouseStock`、`ShelfStock` 和 `BatchStatus` 为真值；商品聚合、分页和预警仅是读模型，不得替代批次级追溯。
+- 订单、库存和会员积分的一致性规则不得被改弱。作废批准仍必须在事务中回滚库存和积分；审批驳回只改变订单状态，不回滚库存和积分，也不允许重新进入待审批。
+- 关键业务操作和安全拦截必须保留 `SystemLogs` 或等价可审计痕迹，尤其是权限调整、员工资料更新、备份、归档批次拒绝、会员查询限流和作废请求拒绝。
+- 后续实现必须遵守测试先行：先补聚焦失败测试，再做最小实现，最后运行 Phase 25 聚焦回归、相关全量回归和 `ruff check .`。
+
+**Constitution Re-check**:
+
+| Principle | Status | Notes |
+|-----------|--------|-------|
+| I. Technology Stack | PASS | Phase 25 继续使用 Python/Flask、Jinja2、Bootstrap 5、SQL Server 和现有 pytest/ruff 工具链，不引入替代技术栈。 |
+| II. RBAC Permission | PASS | 强化会员查询、备份、系统维护、报表和库存入口时必须保持管理员、收银员、仓储员、财务的服务端权限边界；session `staff_role` 只可用于数据库不可用维护模式 fallback。 |
+| III. Batch-Based Inventory | PASS | 已归档批次处理、货架分页、预警扫描和追溯状态标签均以批次记录为真值；商品聚合和分页只改变读模型，不改变库存模型。 |
+| IV. Transaction Consistency | PASS | Phase 25 不新增订单/库存/积分跨域写入路径；作废状态机保持既有迁移，不允许审批驳回订单再次提交作废申请。 |
+| V. System Logging | PASS | 备份、员工更新、会员搜索限流和关键拒绝路径均要求可审计记录；不会实现无日志的关键状态变更。 |
+
+**Gate Result**: PASS。Phase 25 是缺陷收口与可维护性增强，不改变总体架构、SQL Server 边界、批次库存真值或作废审批核心状态机。原“驳回后可再次提交作废申请”的想法与现有规格冲突，已明确不进入实现范围。
+
+**File Layout**:
+```text
+specs/001-supermarket-system/spec.md
+specs/001-supermarket-system/contracts/http-interface.md
+specs/001-supermarket-system/tasks.md
+specs/001-supermarket-system/quickstart.md
+tmp/业务可达性分析报告.md
+sql/004_helpdoc_seed.sql
+
+app/services/report_service.py
+app/services/promotion_admin_service.py
+app/services/system_service.py
+app/services/alert_service.py
+app/services/shelf_service.py
+app/services/traceability_service.py
+app/services/help_service.py
+app/services/staff_service.py
+app/repositories/product_batch_repository.py
+app/repositories/product_repository.py
+app/blueprints/promotions/routes.py
+app/blueprints/inventory/routes.py
+app/blueprints/members/routes.py
+app/blueprints/pos/routes.py
+app/templates/pos/index.html
+app/templates/pos/checkout_result.html
+app/templates/inventory/inbound.html
+app/templates/inventory/scrap.html
+app/templates/inventory/shelf.html
+app/templates/inventory/shelf_edit.html
+app/templates/reports/traceability.html
+app/templates/help/panel.html
+app/static/js/pos.js
+app/static/css/pos.css
+app/utils/formatting.py
+app/utils/security.py
+app/__init__.py
+
+tests/contract/test_reporting_system_contract.py
+tests/contract/test_promotion_pages_contract.py
+tests/contract/test_inventory_contract.py
+tests/contract/test_member_pages_contract.py
+tests/contract/test_pos_contract.py
+tests/contract/test_sales_contract.py
+tests/integration/test_reporting_system_flow.py
+tests/unit/test_alert_service.py
+tests/unit/test_staff_service.py
+tests/unit/test_datetime_formatting.py
+tests/unit/test_order_state_machine.py
+```
+
+**Execution Notes**:
+- T240-T249 为测试先行任务；同一测试文件上的任务必须串行合并，避免 `[P]` 标记造成文件冲突。
+- T250-T256 优先修复真实保留问题；T257-T263 与 T265 是改进项，可在真实缺陷修复稳定后推进。
+- T264 保留为跳过记录或从执行队列中删除；不得实现 `VOID_REJECTED -> PENDING_VOID`。
+- T266 只同步最终采纳的 Phase 25 行为，不得把驳回后重提写回规格或契约。
+- T267-T270 完成聚焦回归、相关全量回归、浏览器/人工验收和报告闭环。

@@ -3196,7 +3196,7 @@ T045 Role-sensitive help delivery
 
 ## Phase 25: Business Reachability Remediation / 业务可达性核验修正与改进项收口
 
-**Status**: T240-T270 待实施。
+**Status**: T240-T263 与 T265-T270 待实施；T264 已按产品和宪法决策跳过。
 
 **Purpose**: 根据 `tmp/业务可达性分析报告.md`（2026-05-19 二次核验修订版）修复真实缺陷、规格偏差和明确风险，同时把报告中降级为“体验/维护性改进”的项目作为本 Phase 的可交付增强项处理。剔除项 L2/L3/L4/L5/L11 不进入实现范围。
 
@@ -3268,7 +3268,7 @@ T045 Role-sensitive help delivery
   3. 断言最终 `/alerts` 预警结果仍排除已归档批次，暂存不可售状态仍可被活跃批次识别。
   验收标准: 当前仅按 `operation_type` 全量读取会失败；修复后功能不变、扫描范围收敛。
 
-- [ ] T246 [P] [US2] Add shelf pagination and active-batch loading tests in `tests/contract/test_inventory_contract.py`
+- [ ] T246 [US2] Add shelf pagination and active-batch loading tests in `tests/contract/test_inventory_contract.py`
   模块: `Tests / Shelf Pagination & Batch Loading`
   输入依赖: `tmp/业务可达性分析报告.md`, `T024`, `T202`
   涉及文件或模块: `tests/contract/test_inventory_contract.py`, `app/services/shelf_service.py`, `app/repositories/product_repository.py`
@@ -3289,17 +3289,17 @@ T045 Role-sensitive help delivery
   4. 覆盖结账结果页展示行小计、本单获得积分，并使用统一时间格式 helper。
   验收标准: 当前 POS 前端和小票页缺少这些能力会失败；修复后收银体验增强且不破坏结账事务。
 
-- [ ] T248 [P] [US3] Add staff audit, void-rejection resubmission, and session-role maintenance tests in `tests/unit/test_staff_service.py`, `tests/unit/test_order_state_machine.py`, `tests/contract/test_sales_contract.py`, and `tests/contract/test_reporting_system_contract.py`
+- [ ] T248 [US3] Add staff audit, void-rejection finality, and session-role maintenance tests in `tests/unit/test_staff_service.py`, `tests/unit/test_order_state_machine.py`, `tests/contract/test_sales_contract.py`, and `tests/contract/test_reporting_system_contract.py`
   模块: `Tests / Admin Audit & Void Polish`
   输入依赖: `tmp/业务可达性分析报告.md`, `T012`, `T033`, `T077`
   涉及文件或模块: `tests/unit/test_staff_service.py`, `tests/unit/test_order_state_machine.py`, `tests/contract/test_sales_contract.py`, `tests/contract/test_reporting_system_contract.py`
   目标:
   1. 员工编辑角色、在职状态、手机号、密码时，断言 `staff.update` 日志 metadata 包含敏感字段 before/after；密码只记录“已变更”布尔，不记录明文或哈希。
-  2. 若采纳“驳回后可再次申请作废”的产品改进，断言 `VOID_REJECTED -> PENDING_VOID` 可通过收银员/管理员重新提交，并保留二次申请日志。
+  2. 断言审批驳回订单不得再次提交作废申请：直接 `POST /sales/{orderId}/void-request` 返回冲突或等价业务错误，页面不展示重新提交入口，FR-033/FR-034/FR-035 保持成立。
   3. 断言正常 RBAC 不读取 session 中的 `staff_role`；维护模式下数据库维护页仍可用受控的 session role fallback。
-  验收标准: 当前审计明细、驳回再申请和 session role 维护性测试会失败；修复后改进项具备回归保护。
+  验收标准: 员工审计明细、作废驳回终态和 session role 维护性断言均具备回归保护；不得放宽作废状态机。
 
-- [ ] T249 [P] [US4] Add HelpDoc fallback, traceability status, shelf-transfer copy, and date-helper consistency tests in `tests/contract/test_reporting_system_contract.py`, `tests/contract/test_inventory_contract.py`, and `tests/unit/test_datetime_formatting.py`
+- [ ] T249 [US4] Add HelpDoc fallback, traceability status, shelf-transfer copy, and date-helper consistency tests in `tests/contract/test_reporting_system_contract.py`, `tests/contract/test_inventory_contract.py`, and `tests/unit/test_datetime_formatting.py`
   模块: `Tests / Low Risk Polish`
   输入依赖: `tmp/业务可达性分析报告.md`, `T042`, `T199`, `T229`
   涉及文件或模块: `tests/contract/test_reporting_system_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/unit/test_datetime_formatting.py`
@@ -3447,7 +3447,7 @@ T045 Role-sensitive help delivery
   3. 保持 FR-030D 对 datetime 的严格 helper 要求不变，date helper 仅用于一致性。
   验收标准: T249 中 date helper 断言通过；库存报表 JSON 字段格式不变但来源统一。
 
-- [ ] T263 [US5] Add field-level metadata for staff update audit logs in `app/services/staff_service.py`
+- [ ] T263 [US4] Add field-level metadata for staff update audit logs in `app/services/staff_service.py`
   模块: `Service / Staff Audit Enhancement`
   输入依赖: `T248`
   涉及文件或模块: `app/services/staff_service.py`, `app/services/audit_log_service.py`, `app/repositories/system_repository.py`
@@ -3458,16 +3458,16 @@ T045 Role-sensitive help delivery
   4. 无实际变化时可记录空 changes 或提示“无字段变化”，但不得误报权限变更。
   验收标准: T248 中员工审计断言通过；FR-029 覆盖权限调整日志，审计能力增强。
 
-- [ ] T264 [US3] Allow explicit resubmission after void rejection in `app/services/order_state_machine.py` and `app/templates/sales/detail.html`
-  模块: `State Machine+Template / Void Polish`
+- [X] T264 [US3] Skipped - keep void rejection final; do not allow resubmission in `app/services/order_state_machine.py` or `app/templates/sales/detail.html`
+  模块: `Decision / Void State Machine`
   输入依赖: `T248`
   涉及文件或模块: `app/services/order_state_machine.py`, `app/services/void_request_service.py`, `app/templates/sales/detail.html`, `app/blueprints/sales/routes.py`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
   目标:
-  1. 更新规格和契约：已驳回订单可由收银员/管理员再次提交作废申请，但只有明确再次提交时才从 `VOID_REJECTED` 回到 `PENDING_VOID`。
-  2. 状态机新增 `VOID_REJECTED -> PENDING_VOID` 出边；`VOIDED` 仍无出边。
-  3. 销售详情页对 `VOID_REJECTED` 订单展示“重新提交作废申请”，并要求填写新原因。
-  4. 日志区分首次申请和再次申请，保留驳回历史，不回滚库存或积分。
-  验收标准: T248 中作废驳回再申请断言通过；误驳回可纠正，重复审批和已作废订单仍被拒绝。
+  1. 保持 `spec.md` 中 FR-033/FR-034/FR-035 的作废状态机约束：审批驳回订单不得再次进入待作废审批。
+  2. 不修改 `order_state_machine.py`、`void_request_service.py`、销售详情页或 HTTP contract 来支持 `VOID_REJECTED -> PENDING_VOID`。
+  3. 由 T248 补齐或保留“驳回后再次提交被拒绝”的回归测试。
+  4. 如后续产品重新提出该能力，必须先重新走 `plan -> tasks -> implement` 并显式修订规格；本 Phase 不实施。
+  验收标准: T264 作为跳过记录完成；实现阶段不得把驳回后重提作为待办或改进项执行。
 
 - [ ] T265 [US4] Isolate and document session `staff_role` maintenance fallback in `app/__init__.py` and `app/utils/security.py`
   模块: `App Core / Session Maintenance`
@@ -3484,12 +3484,12 @@ T045 Role-sensitive help delivery
 
 - [ ] T266 [P] Sync Phase 25 behavior into `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, and `sql/004_helpdoc_seed.sql`
   模块: `Docs / Phase 25 Contract Sync`
-  输入依赖: `T250-T265`
+  输入依赖: `T250-T263`, `T265`
   涉及文件或模块: `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `specs/001-supermarket-system/quickstart.md`, `sql/004_helpdoc_seed.sql`, `tmp/业务可达性分析报告.md`
   目标:
   1. 同步销售报表半开区间、促销 JSON 秒级输出、入库预览归档拒绝、备份唯一命名、会员搜索防枚举的最终契约。
   2. 对 POS 快速 FEFO 添加、清空购物车、小票展示、追溯状态标签、货架转移文案、HelpDoc 兜底说明补充用户可见帮助。
-  3. 若 T264 实施，规格中明确驳回后再次申请的状态机边界；若产品决定不实施，必须在本任务记录“延后/不实施”的明确理由。
+  3. 明确记录 T264 已因宪法和现有规格约束跳过；规格和契约继续声明审批驳回订单不得再次提交作废申请。
   4. 不重新引入剔除项 L2/L3/L4/L5/L11。
   验收标准: 文档与实现一致；HelpDoc seed 重复执行仍幂等。
 
@@ -3522,7 +3522,7 @@ T045 Role-sensitive help delivery
   1. 以收银员验证：商品编号快速添加默认 FEFO 批次、候选批次人工添加、库存刷新提示、清空购物车、结账结果行小计和积分展示。
   2. 以仓储员验证：已归档批次无法通过入库预览查看；货架管理分页；货架转移文案清楚；追溯页显示批次状态。
   3. 以财务/管理员验证：销售报表结束边界、促销 JSON 时间格式、HelpDoc 友好兜底。
-  4. 以管理员验证：备份文件名连续两次不重复；员工更新日志包含字段级 metadata；若 T264 实施，驳回订单可再次提交作废申请。
+  4. 以管理员验证：备份文件名连续两次不重复；员工更新日志包含字段级 metadata；审批驳回订单不可再次提交作废申请。
   验收标准: 四类角色手动验收通过；发现的残留问题记录为后续任务，不混入本 Phase 已完成项。
 
 - [ ] T270 Phase 25 closeout and report reconciliation in `tmp/业务可达性分析报告.md` and `specs/001-supermarket-system/tasks.md`
@@ -3539,10 +3539,10 @@ T045 Role-sensitive help delivery
 ### Phase 25 Dependencies & Execution Notes
 
 **Phase 内依赖**:
-- T240-T249 为测试先行，可并行编写；T248 和 T249 横跨多个低风险改进，需避免与实现任务同时修改同一测试文件。
+- T240-T249 为测试先行；T240/T241/T244/T245/T247 可并行，T242/T246 共享 `tests/contract/test_inventory_contract.py` 需串行，T243/T248/T249 共享 `tests/contract/test_reporting_system_contract.py` 需串行。
 - T250-T256 修复真实保留问题，优先级最高；其中 T250/T251/T252/T253 可并行，T255 与 Phase 23 预警测试关联较强，T256 涉及仓储查询和模板。
-- T257-T265 为改进项实现；T257/T258 共享 POS 文件，应顺序执行；T263/T265 涉及管理员审计与安全边界，可与 POS/仓储改进并行。
-- T266 必须在行为确定后执行，尤其 T264 若不实施，需要在文档中记录决策。
+- T257-T263 与 T265 为改进项实现；T257/T258 共享 POS 文件，应顺序执行；T263/T265 涉及管理员审计与安全边界，可与 POS/仓储改进并行。
+- T264 已按产品和宪法决策跳过，不进入实现队列；T266 必须记录该决策且不得把驳回后重提写回规格或契约。
 - T267-T270 为收口任务，必须在实现与文档同步完成后执行。
 
 **与现有 Phase 的关系**:
@@ -3552,6 +3552,6 @@ T045 Role-sensitive help delivery
 - 与 **T077/T209**：备份命名改动只增强文件名唯一性，不改变真实 SQL Server `.bak` 备份/恢复流程。
 - 与 **剔除项 L2/L3/L4/L5/L11**：这些经核验不成立或证据不足，本 Phase 不为它们创建实现任务。
 
-**建议执行顺序**: T240-T249 → T250-T256 → T257-T265 → T266 → T267 → T268 → T269 → T270
+**建议执行顺序**: T240-T249 → T250-T256 → T257-T263 与 T265（T264 跳过）→ T266 → T267 → T268 → T269 → T270
 
-**总任务数**: T240–T270，共 **31 个任务**。
+**总任务数**: T240–T270，共 **31 个编号**；其中 T264 为已跳过决策记录，实际待实施 **30 个任务**。
