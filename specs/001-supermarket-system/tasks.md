@@ -3130,7 +3130,7 @@ T045 Role-sensitive help delivery
 
 ### Phase 24-1: 实现脚本 (Priority: P1)
 
-- [ ] T236 [P] Generate comprehensive seed SQL script in `sql/006_comprehensive_seed_data.sql`
+- [X] T236 [P] Generate comprehensive seed SQL script in `sql/006_comprehensive_seed_data.sql`
   模块: `Database / Seed`
   输入依赖: `tmp/coverage-analysis.md`, `tmp/design-spec.md`, `sql/001_core_schema.sql`, `sql/002_constraints_and_reference_data.sql`
   涉及文件或模块: `sql/006_comprehensive_seed_data.sql`
@@ -3146,7 +3146,7 @@ T045 Role-sensitive help delivery
 
 ### Phase 24-2: 验证与收口 (Priority: P1)
 
-- [ ] T237 Verify seed data integrity and constraint coverage in `sql/006_comprehensive_seed_data.sql`
+- [X] T237 Verify seed data integrity and constraint coverage in `sql/006_comprehensive_seed_data.sql`
   模块: `Database / Validation`
   输入依赖: `T236`
   涉及文件或模块: `sql/006_comprehensive_seed_data.sql`
@@ -3159,7 +3159,7 @@ T045 Role-sensitive help delivery
   6. 对比 `tmp/coverage-analysis.md` 中的排除清单，确认无违规数据。
   验收标准: 全部约束验证通过；覆盖矩阵每项均有对应数据行。
 
-- [ ] T238 [P] Document seed data usage in `sql/006_comprehensive_seed_data.sql` header and update project references
+- [X] T238 [P] Document seed data usage in `sql/006_comprehensive_seed_data.sql` header and update project references
   模块: `Documentation / Seed Usage`
   输入依赖: `T236`, `T237`
   涉及文件或模块: `sql/006_comprehensive_seed_data.sql`, `specs/001-supermarket-system/quickstart.md`（如存在）
@@ -3196,7 +3196,7 @@ T045 Role-sensitive help delivery
 
 ## Phase 25: Business Reachability Remediation / 业务可达性核验修正与改进项收口
 
-**Status**: T240-T263 与 T265-T270 待实施；T264 已按产品和宪法决策跳过。
+**Status**: T240-T249 测试与契约先行已完成；T250-T263 与 T265-T270 待实施；T264 已按产品和宪法决策跳过。
 
 **Purpose**: 根据 `tmp/业务可达性分析报告.md`（2026-05-19 二次核验修订版）修复真实缺陷、规格偏差和明确风险，同时把报告中降级为“体验/维护性改进”的项目作为本 Phase 的可交付增强项处理。剔除项 L2/L3/L4/L5/L11 不进入实现范围。
 
@@ -3206,7 +3206,7 @@ T045 Role-sensitive help delivery
 
 ### Phase 25-1: 测试与契约先行 (Priority: P1)
 
-- [ ] T240 [P] [US4] Add sales report half-open end-boundary regression tests in `tests/integration/test_reporting_system_flow.py`
+- [X] T240 [P] [US4] Add sales report half-open end-boundary regression tests in `tests/integration/test_reporting_system_flow.py`
   模块: `Tests / Sales Report Boundary`
   输入依赖: `tmp/业务可达性分析报告.md`, `T041`, `T160`
   涉及文件或模块: `tests/integration/test_reporting_system_flow.py`, `app/services/report_service.py`
@@ -3216,7 +3216,7 @@ T045 Role-sensitive help delivery
   3. 覆盖页面报表和 `/reports/export?report=sales` 共享同一筛选口径。
   验收标准: 当前实现因 `order.transaction_time > filters.end` 会失败；修复后通过，并证明 FR-028C 半开区间成立。
 
-- [ ] T241 [P] [US4] Add promotion JSON datetime formatting regression tests in `tests/contract/test_promotion_pages_contract.py`
+- [X] T241 [P] [US4] Add promotion JSON datetime formatting regression tests in `tests/contract/test_promotion_pages_contract.py`
   模块: `Tests / Promotion Datetime`
   输入依赖: `tmp/业务可达性分析报告.md`, `T028`, `T175`
   涉及文件或模块: `tests/contract/test_promotion_pages_contract.py`, `app/blueprints/promotions/routes.py`, `app/services/promotion_admin_service.py`
@@ -3226,7 +3226,7 @@ T045 Role-sensitive help delivery
   3. 断言 `startTime`、`endTime` 都经过统一 helper 输出，不出现裸 `datetime.isoformat()` 的微秒泄漏。
   验收标准: 当前 `endTime=item.end_time.isoformat()` 会失败；修复后符合 FR-030D。
 
-- [ ] T242 [P] [US2] Add archived inbound batch preview rejection tests in `tests/contract/test_inventory_contract.py`
+- [X] T242 [P] [US2] Add archived inbound batch preview rejection tests in `tests/contract/test_inventory_contract.py`
   模块: `Tests / Inbound Preview Archive Guard`
   输入依赖: `tmp/业务可达性分析报告.md`, `T227`, `T203`
   涉及文件或模块: `tests/contract/test_inventory_contract.py`, `app/blueprints/inventory/routes.py`
@@ -3237,7 +3237,7 @@ T045 Role-sensitive help delivery
   4. 断言活跃批次预览仍正常返回生产日期、到期日期、仓库库存、货架库存和货位。
   验收标准: 当前接口只判空不判 `batch_status` 会失败；修复后符合 FR-056 默认隐藏已归档批次。
 
-- [ ] T243 [P] [US4] Add SQL Server backup filename uniqueness tests in `tests/contract/test_reporting_system_contract.py`
+- [X] T243 [P] [US4] Add SQL Server backup filename uniqueness tests in `tests/contract/test_reporting_system_contract.py`
   模块: `Tests / Database Backup Naming`
   输入依赖: `tmp/业务可达性分析报告.md`, `T077`, `T209`
   涉及文件或模块: `tests/contract/test_reporting_system_contract.py`, `app/services/system_service.py`
@@ -3247,7 +3247,7 @@ T045 Role-sensitive help delivery
   3. 断言文件名仍只包含安全字符，保留数据库名、`full`、时间戳和 `.bak` 后缀。
   验收标准: 当前 `%Y%m%d%H%M%S` 命名会失败；修复后同秒备份不会因 `WITH INIT` 覆盖旧文件。
 
-- [ ] T244 [P] [US1] Add member phone search anti-enumeration tests in `tests/contract/test_member_pages_contract.py`
+- [X] T244 [P] [US1] Add member phone search anti-enumeration tests in `tests/contract/test_member_pages_contract.py`
   模块: `Tests / Member Search Guard`
   输入依赖: `tmp/业务可达性分析报告.md`, `T027`
   涉及文件或模块: `tests/contract/test_member_pages_contract.py`, `app/blueprints/members/routes.py`
@@ -3258,7 +3258,7 @@ T045 Role-sensitive help delivery
   4. 若采用审计告警，断言触发 `member.search_throttled` 或等价日志。
   验收标准: 当前无频率限制会失败；修复后会员手机号搜索具备基本防枚举能力。
 
-- [ ] T245 [P] [US4] Create alert shelf-remove log scan narrowing tests in `tests/unit/test_alert_service.py`
+- [X] T245 [P] [US4] Create alert shelf-remove log scan narrowing tests in `tests/unit/test_alert_service.py`
   模块: `Tests / Alert Log Scan Performance`
   输入依赖: `tmp/业务可达性分析报告.md`, `T225`
   涉及文件或模块: `tests/unit/test_alert_service.py`, `app/services/alert_service.py`, `app/repositories/system_repository.py`
@@ -3268,7 +3268,7 @@ T045 Role-sensitive help delivery
   3. 断言最终 `/alerts` 预警结果仍排除已归档批次，暂存不可售状态仍可被活跃批次识别。
   验收标准: 当前仅按 `operation_type` 全量读取会失败；修复后功能不变、扫描范围收敛。
 
-- [ ] T246 [US2] Add shelf pagination and active-batch loading tests in `tests/contract/test_inventory_contract.py`
+- [X] T246 [US2] Add shelf pagination and active-batch loading tests in `tests/contract/test_inventory_contract.py`
   模块: `Tests / Shelf Pagination & Batch Loading`
   输入依赖: `tmp/业务可达性分析报告.md`, `T024`, `T202`
   涉及文件或模块: `tests/contract/test_inventory_contract.py`, `app/services/shelf_service.py`, `app/repositories/product_repository.py`
@@ -3278,7 +3278,7 @@ T045 Role-sensitive help delivery
   3. 对入库/报废页面的商品加载路径增加断言：默认只加载活跃批次；显式管理视图需要已归档批次时才加载。
   验收标准: 当前 `/shelf` 无分页且 `list_all()` 无条件加载全部批次会失败；修复后查询规模受控。
 
-- [ ] T247 [P] [US1] Add POS freshness and cashier-experience tests in `tests/contract/test_pos_contract.py`
+- [X] T247 [P] [US1] Add POS freshness and cashier-experience tests in `tests/contract/test_pos_contract.py`
   模块: `Tests / POS Freshness & UX`
   输入依赖: `tmp/业务可达性分析报告.md`, `T030`, `T031`
   涉及文件或模块: `tests/contract/test_pos_contract.py`, `app/static/js/pos.js`, `app/templates/pos/index.html`, `app/templates/pos/checkout_result.html`
@@ -3289,7 +3289,7 @@ T045 Role-sensitive help delivery
   4. 覆盖结账结果页展示行小计、本单获得积分，并使用统一时间格式 helper。
   验收标准: 当前 POS 前端和小票页缺少这些能力会失败；修复后收银体验增强且不破坏结账事务。
 
-- [ ] T248 [US3] Add staff audit, void-rejection finality, and session-role maintenance tests in `tests/unit/test_staff_service.py`, `tests/unit/test_order_state_machine.py`, `tests/contract/test_sales_contract.py`, and `tests/contract/test_reporting_system_contract.py`
+- [X] T248 [US3] Add staff audit, void-rejection finality, and session-role maintenance tests in `tests/unit/test_staff_service.py`, `tests/unit/test_order_state_machine.py`, `tests/contract/test_sales_contract.py`, and `tests/contract/test_reporting_system_contract.py`
   模块: `Tests / Admin Audit & Void Polish`
   输入依赖: `tmp/业务可达性分析报告.md`, `T012`, `T033`, `T077`
   涉及文件或模块: `tests/unit/test_staff_service.py`, `tests/unit/test_order_state_machine.py`, `tests/contract/test_sales_contract.py`, `tests/contract/test_reporting_system_contract.py`
@@ -3299,7 +3299,7 @@ T045 Role-sensitive help delivery
   3. 断言正常 RBAC 不读取 session 中的 `staff_role`；维护模式下数据库维护页仍可用受控的 session role fallback。
   验收标准: 员工审计明细、作废驳回终态和 session role 维护性断言均具备回归保护；不得放宽作废状态机。
 
-- [ ] T249 [US4] Add HelpDoc fallback, traceability status, shelf-transfer copy, and date-helper consistency tests in `tests/contract/test_reporting_system_contract.py`, `tests/contract/test_inventory_contract.py`, and `tests/unit/test_datetime_formatting.py`
+- [X] T249 [US4] Add HelpDoc fallback, traceability status, shelf-transfer copy, and date-helper consistency tests in `tests/contract/test_reporting_system_contract.py`, `tests/contract/test_inventory_contract.py`, and `tests/unit/test_datetime_formatting.py`
   模块: `Tests / Low Risk Polish`
   输入依赖: `tmp/业务可达性分析报告.md`, `T042`, `T199`, `T229`
   涉及文件或模块: `tests/contract/test_reporting_system_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/unit/test_datetime_formatting.py`
