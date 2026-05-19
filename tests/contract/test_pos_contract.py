@@ -135,7 +135,7 @@ def test_pos_endpoints_enforce_roles_and_return_contract_shapes(client, db_sessi
     )
     checkout_payload = checkout.get_json()
     assert checkout.status_code == 201
-    assert checkout_payload["orderId"].startswith("ORD-")
+    assert checkout_payload["orderId"].startswith("ORD")
     assert checkout_payload["memberId"] == "M001"
     assert checkout_payload["totals"]["totalAmount"] == "25.00"
     assert checkout_payload["totals"]["discountAmount"] == "7.50"

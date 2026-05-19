@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
-from uuid import uuid4
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.order import Order
@@ -48,11 +48,11 @@ class CheckoutService:
         if not raw_items:
             raise ValidationError("结账商品不能为空。")
 
-        order_id = f"ORD-{uuid4().hex[:12].upper()}"
         member_id = _optional_text(payload.get("member_id"))
         aggregated = self._aggregate_items(raw_items)
 
         with UnitOfWork.from_session(self.session) as uow:
+            order_id = self._next_order_id()
             lines, member, evaluation = self._resolve_cart(
                 uow, aggregated, member_id, for_write=True
             )
@@ -145,6 +145,21 @@ class CheckoutService:
         if order is None:
             raise NotFoundError(f"未找到订单 {order_id}。")
         return order
+
+    def _next_order_id(self) -> str:
+        """Generate ORD + YYYYMMDD + 4-digit daily sequence."""
+        today_str = date.today().strftime("%Y%m%d")
+        prefix = f"ORD{today_str}"
+
+        max_id = self.session.scalar(
+            select(func.max(Order.order_id)).where(
+                Order.order_id.like(f"{prefix}%")
+            )
+        )
+        seq = int(max_id[-4:]) + 1 if max_id else 1
+        if seq > 9999:
+            raise ConflictError("当日订单号已达上限，无法继续结账。")
+        return f"{prefix}{seq:04d}"
 
     @staticmethod
     def _aggregate_items(raw_items: Sequence[object]) -> dict[str, int]:
