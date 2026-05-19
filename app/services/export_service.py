@@ -110,10 +110,15 @@ class ExportService:
                 "到期风险批次数",
                 "最近到期日",
                 "最近到期批次号",
+                "临期仓库数量",
+                "临期货架数量",
+                "过期仓库数量",
+                "过期货架数量",
                 "处理建议",
             ]
         )
         for alert in report["alerts"]:
+            risk_summary = alert["expiryRiskSummary"]
             summary_sheet.append(
                 [
                     alert["productId"],
@@ -128,6 +133,10 @@ class ExportService:
                     alert["expiryRiskCount"],
                     alert["nearestExpiryDate"],
                     alert["nearestExpiryBatchId"],
+                    risk_summary["nearExpiryWarehouseStock"],
+                    risk_summary["nearExpiryShelfStock"],
+                    risk_summary["expiredWarehouseStock"],
+                    risk_summary["expiredShelfStock"],
                     alert["recommendation"],
                 ]
             )

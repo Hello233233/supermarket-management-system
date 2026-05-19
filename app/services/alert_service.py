@@ -24,6 +24,22 @@ CATEGORY_LABELS = {
     "near_expiry": "临期",
 }
 
+RECOMMENDATION_TEXTS = {
+    "expired": "存在已过期批次，请逐批下架并报废。",
+    "near_expiry": "存在临期批次，请优先销售或下架检查。",
+    "low_stock": "货架库存低于阈值，请补货或调整陈列。",
+    "held_unavailable": "存在暂存不可售批次，请复核后下架或报废。",
+    "unsellable": "货架无可售库存，请补货或调整商品状态。",
+}
+
+RECOMMENDATION_ORDER = [
+    "expired",
+    "near_expiry",
+    "low_stock",
+    "held_unavailable",
+    "unsellable",
+]
+
 SEVERITY_LABELS = {
     "high": "高",
     "medium": "中",
@@ -179,6 +195,8 @@ class AlertService:
         sellable_state = "not_sellable" if severity == "high" else "alert"
         nearest_risk = expiry_risk_batches[0] if expiry_risk_batches else None
 
+        recommendations = self._recommendations(categories)
+
         return {
             "productId": product.product_id,
             "productName": product.product_name,
@@ -198,7 +216,9 @@ class AlertService:
             "expiryRiskCount": len(expiry_risk_batches),
             "nearestExpiryDate": nearest_risk["expiryDate"] if nearest_risk else "",
             "nearestExpiryBatchId": nearest_risk["batchId"] if nearest_risk else "",
-            "recommendation": self._recommendation(categories),
+            "recommendation": self._recommendation(recommendations),
+            "recommendations": recommendations,
+            "expiryRiskSummary": self._expiry_risk_summary(expiry_risk_batches),
             "expiryRiskBatches": expiry_risk_batches,
         }
 
@@ -239,19 +259,92 @@ class AlertService:
             "recommendedAction": recommended_action,
         }
 
+    @classmethod
+    def _recommendations(cls, categories: list[str]) -> list[dict[str, str]]:
+        recommendations: list[dict[str, str]] = []
+        category_set = set(categories)
+        for category in RECOMMENDATION_ORDER:
+            if category not in category_set:
+                continue
+            severity = (
+                "high"
+                if category in {"expired", "held_unavailable", "unsellable"}
+                else "medium"
+            )
+            recommendations.append(
+                {
+                    "type": category,
+                    "severity": severity,
+                    "severityLabel": SEVERITY_LABELS[severity],
+                    "text": RECOMMENDATION_TEXTS[category],
+                }
+            )
+        if not recommendations:
+            recommendations.append(
+                {
+                    "type": "general",
+                    "severity": "low",
+                    "severityLabel": SEVERITY_LABELS["low"],
+                    "text": "请按库存预警规则处理。",
+                }
+            )
+        return recommendations
+
     @staticmethod
-    def _recommendation(categories: list[str]) -> str:
-        if "expired" in categories:
-            return "存在已过期批次，请逐批下架并报废。"
-        if "held_unavailable" in categories:
-            return "存在暂存不可售批次，请复核后下架或报废。"
-        if "unsellable" in categories:
-            return "货架无可售库存，请补货或调整商品状态。"
-        if "near_expiry" in categories:
-            return "存在临期批次，请优先销售或下架检查。"
-        if "low_stock" in categories:
-            return "货架库存低于阈值，请补货或调整陈列。"
-        return "请按库存预警规则处理。"
+    def _recommendation(recommendations: list[dict[str, str]]) -> str:
+        return " ".join(item["text"] for item in recommendations)
+
+    @classmethod
+    def _expiry_risk_summary(
+        cls,
+        expiry_risk_batches: list[dict[str, object]],
+    ) -> dict[str, object]:
+        near_warehouse = cls._sum_risk_stock(
+            expiry_risk_batches,
+            category="near_expiry",
+            field="warehouseStock",
+        )
+        near_shelf = cls._sum_risk_stock(
+            expiry_risk_batches,
+            category="near_expiry",
+            field="shelfStock",
+        )
+        expired_warehouse = cls._sum_risk_stock(
+            expiry_risk_batches,
+            category="expired",
+            field="warehouseStock",
+        )
+        expired_shelf = cls._sum_risk_stock(
+            expiry_risk_batches,
+            category="expired",
+            field="shelfStock",
+        )
+        near_total = near_warehouse + near_shelf
+        expired_total = expired_warehouse + expired_shelf
+        return {
+            "nearExpiryWarehouseStock": format_quantity(near_warehouse),
+            "nearExpiryShelfStock": format_quantity(near_shelf),
+            "nearExpiryTotal": format_quantity(near_total),
+            "hasNearExpiryStock": near_total > 0,
+            "expiredWarehouseStock": format_quantity(expired_warehouse),
+            "expiredShelfStock": format_quantity(expired_shelf),
+            "expiredTotal": format_quantity(expired_total),
+            "hasExpiredStock": expired_total > 0,
+        }
+
+    @staticmethod
+    def _sum_risk_stock(
+        expiry_risk_batches: list[dict[str, object]],
+        *,
+        category: str,
+        field: str,
+    ) -> int:
+        total = 0
+        for batch in expiry_risk_batches:
+            if batch.get("category") != category:
+                continue
+            total += int(str(batch[field]))
+        return total
 
     def _latest_shelf_remove_statuses(self) -> dict[str, str]:
         logs, _total = SystemRepository(self.session).list_logs(

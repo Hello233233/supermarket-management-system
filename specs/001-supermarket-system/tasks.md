@@ -2863,11 +2863,11 @@ T045 Role-sensitive help delivery
 
 ## Phase 23: Remediation - Alert Aggregation, Expiry Actions, and Export / 库存预警商品聚合、到期批次处理入口与导出收口
 
-**Status**: T220-T230 已实施并完成真实验收。2026-05-15 已将 Phase 23 规格写入 `spec.md`、`plan.md`、`contracts/http-interface.md`、`sql/004_helpdoc_seed.sql` 和本任务清单；2026-05-19 完成 Phase 23 回归、浏览器验收和 Excel workbook 验收。
+**Status**: T220-T230 已实施并完成真实验收。2026-05-15 已将 Phase 23 规格写入 `spec.md`、`plan.md`、`contracts/http-interface.md`、`sql/004_helpdoc_seed.sql` 和本任务清单；2026-05-19 完成 Phase 23 回归、浏览器验收和 Excel workbook 验收。T231-T235 为 2026-05-19 追加的展示增强待办，用于补齐组合处理建议和到期风险库存位置汇总。
 
 **Purpose**: 收口 `/alerts` 页面职责，使库存预警以商品聚合为主视图，仅对临期或过期批次提供批次级处理入口，并新增独立 `GET /alerts/export` Excel 导出能力。
 
-**Numbering Note**: 当前最大任务为 `T219`，本阶段顺延使用 `T220-T230`；不回填 Phase 21 已废弃的 `T186-T190`，不重排旧任务。T069 的“当前不放导出按钮”作为历史决策保留，但执行口径由本 Phase supersede。
+**Numbering Note**: 当前最大任务为 `T230`，本阶段补丁继续顺延使用 `T231-T235`；不回填 Phase 21 已废弃的 `T186-T190`，不重排旧任务。T069 的“当前不放导出按钮”作为历史决策保留，但执行口径由本 Phase supersede。
 
 **Independent Test**: 同一商品存在多个批次时，`/alerts` 主表按商品聚合展示库存总和；普通低库存预警不显示下架/报废入口；临期或过期批次可逐批跳转到货架作业或报废页；`/alerts/export` 导出商品预警汇总并按权限限制访问。
 
@@ -3007,6 +3007,84 @@ T045 Role-sensitive help delivery
   4. 导出验收：仓库员实际下载 `/alerts/export`，响应为 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`；workbook 包含“商品预警汇总”和“到期批次明细”两个 sheet；主 sheet 字段与契约一致，包含 3 条商品汇总；明细 sheet 仅包含 `ACC-MULTI-OLD`、`ACC-MULTI-NEAR`、`ACC-SINGLE-NEAR` 三个到期风险批次。
   5. 验收残留：仅有既存 `datetime.utcnow()` DeprecationWarning，不影响 Phase 23 功能验收；未发现与本 Phase 无关的失败。
 
+### Phase 23-5: Recommendation Detail and Expiry Quantity Polish (Priority: P1)
+
+**Accepted UI Direction**: 采纳 2026-05-19 前端建议中的核心方向：处理建议改为多条短建议的竖向堆叠；到期批次列承载临期/过期按仓库和货架拆分的紧凑摘要；展开批次时补充仓库库存、货架库存和货位；行级严重程度可用轻量左边框或极浅背景提升扫描效率；导出按钮旁可用简短 tooltip 说明页面为摘要、Excel 为完整字段。具体图标、emoji、颜色值和表头折叠组不是硬性实现要求，最终以不增加主表横向列数和不造成视觉拥挤为准。
+
+- [X] T231 [US4] Sync alert recommendation and expiry quantity contracts in `spec.md` and `contracts/http-interface.md`
+  模块: `Docs / Alert Recommendation Contract`
+  输入依赖: `T230`
+  涉及文件或模块: `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `specs/001-supermarket-system/tasks.md`
+  目标:
+  1. 明确 `/alerts` 商品主表不新增大量横向库存列，避免一行信息过载。
+  2. 明确主表“处理建议”必须覆盖同一商品同时命中的全部预警类型，不得只显示最高优先级单句建议；建议以结构化数组输出，页面可竖向渲染为短建议徽章或等价紧凑元素。
+  3. 明确到期风险库存按风险类型和位置汇总：临期仓库数量、临期货架数量、过期仓库数量、过期货架数量；页面在“到期批次”列用紧凑摘要承载，不新增四个独立主表列。
+  4. 明确展开到期批次时，每个风险批次除批次号和处理入口外，还需显示仓库库存、货架库存、货位和到期日。
+  5. 明确 Excel 主 sheet 可增加上述四个汇总字段；批次明细 sheet 继续只展开临期或已过期风险批次。
+  6. 明确 HelpDoc 或页面提示应说明“页面为紧凑摘要，完整风险数量字段可通过 Excel 核对”。
+  验收标准: 文档清楚说明“主表紧凑摘要 + 展开批次明细 + Excel 完整字段”的展示边界，不引入 SQL schema 变更或多货位分布模型。
+  完成记录: 2026-05-19 已同步 `spec.md` 与 `contracts/http-interface.md`，明确组合建议、到期风险仓库/货架拆分摘要、展开批次字段、Excel 新增四个风险数量字段和页面/HelpDoc 提示边界。
+
+- [X] T232 [P] [US4] Add combined recommendation and expiry quantity summary tests
+  模块: `Tests / Alert Recommendation Detail`
+  输入依赖: `T231`
+  涉及文件或模块: `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`
+  目标:
+  1. 构造同一商品同时存在低库存、临期批次和已过期批次的场景。
+  2. 覆盖 JSON payload 同时返回全部预警类型、组合处理建议，以及临期/过期按仓库和货架拆分的数量汇总。
+  3. 覆盖 `/alerts` 页面把多个处理建议渲染为多条可区分的短元素，而不是拼成一条不可扫描长文本。
+  4. 覆盖 `/alerts` 页面不把四个风险数量全部扩成主表独立列，而是在“到期批次”区域使用临期/过期、仓库/货架拆分的紧凑摘要；无数据的风险类型行不渲染。
+  5. 覆盖展开到期批次时，每个风险批次显示仓库库存、货架库存、货位、到期日和对应处理入口。
+  6. 覆盖严重级别视觉提示存在且不影响低库存普通行的可读性，例如 high/medium 行有轻量 class 或样式钩子，低库存行保持干净。
+  验收标准: 新测试在实现前能暴露当前单句 `recommendation` 和缺少风险位置汇总的问题；实现后通过。
+  完成记录: 2026-05-19 已新增契约与集成测试，RED 阶段确认失败点为缺少 `recommendations`、`expiryRiskSummary` 和导出四个风险数量字段；GREEN 阶段聚焦测试通过。
+
+- [X] T233 [US4] Add combined recommendations and expiry risk stock summary in `app/services/alert_service.py`
+  模块: `Service / Alert Recommendation Detail`
+  输入依赖: `T232`, `T225`
+  涉及文件或模块: `app/services/alert_service.py`
+  目标:
+  1. 保留现有 `category`, `categoryLabel`, `categories`, `recommendation` 兼容字段。
+  2. 新增结构化组合建议字段，例如 `recommendations`，按已过期、临期、低库存、暂存不可售、不可售等命中类型逐项输出短建议；每条建议应至少包含类型、严重程度或样式等级、展示文本。
+  3. 新增 `expiryRiskSummary` 或等价字段，汇总临期仓库数量、临期货架数量、过期仓库数量、过期货架数量，并可提供临期/过期两组是否有库存的布尔或总量辅助字段，方便模板隐藏空行。
+  4. 汇总只统计临期或已过期风险批次，不统计普通非风险批次；已归档批次仍默认排除。
+  5. `recommendation` 兼容字段可由多条建议合并生成，但不得丢失已命中的预警类型。
+  验收标准: T232 中 JSON 和组合建议断言通过；既有 T220-T230 行为不回退。
+  完成记录: 2026-05-19 已新增结构化 `recommendations`、兼容合并 `recommendation` 和 `expiryRiskSummary`，只统计临期/过期风险批次且继续排除普通非风险批次。
+
+- [X] T234 [US4] Render compact recommendation summary and export risk quantity fields
+  模块: `Template+Export / Alert Recommendation Detail`
+  输入依赖: `T233`
+  涉及文件或模块: `app/templates/reports/alerts.html`, `app/services/export_service.py`, `app/services/help_service.py`, `sql/004_helpdoc_seed.sql`
+  目标:
+  1. `/alerts` 页面在“处理建议”中展示多条短建议，优先使用竖向堆叠的紧凑徽章、左边框提示或等价样式；不依赖 emoji，不使用大面积彩色背景，不新增四个横向主表列。
+  2. “到期批次”列显示临期/过期按仓库和货架拆分的紧凑摘要；只有对应风险类型的仓库+货架数量大于 0 时才显示该摘要行。
+  3. 展开批次时显示每个风险批次的仓库库存、货架库存、货位、到期日和批次级“去下架 / 去报废 / 追溯”入口。
+  4. 行级严重程度可增加轻量视觉提示，例如 high/medium 行左边框或极浅背景；低库存行不强制着色，保持表格扫描性。
+  5. `/alerts/export` 主 sheet 增加临期仓库数量、临期货架数量、过期仓库数量、过期货架数量字段。
+  6. 导出按钮旁可增加简短 tooltip 或等价帮助入口，提示页面为紧凑摘要、完整数量字段可下载 Excel 核对；HelpDoc 同步说明该边界。
+  验收标准: 页面可快速扫描且不横向堆积；Excel 字段与 T231 契约一致；T232 页面和导出断言通过。
+  完成记录: 2026-05-19 已将处理建议渲染为竖向短建议，到期批次列显示临期/过期仓库/货架紧凑摘要，展开明细展示仓库库存、货架库存、货位和批次入口；`/alerts/export` 主 sheet 新增四个风险数量字段，HelpDoc 与按钮提示同步页面/Excel边界。
+
+- [X] T235 [US4] Run Phase 23-5 regression and document results
+  模块: `Validation / Alert Recommendation Detail`
+  输入依赖: `T231-T234`
+  涉及文件或模块: `tests/contract/test_reporting_system_contract.py`, `tests/integration/test_reporting_system_flow.py`, `/alerts`, `/alerts/export`
+  目标:
+  1. 运行 Phase 23 相关契约与集成测试，至少覆盖 T220-T224、T232 新增场景和既有 T230 回归路径。
+  2. 浏览器确认三类预警同时存在时，页面处理建议完整但主表不拥挤；主表列数不因四个风险数量字段横向增加。
+  3. 浏览器确认到期批次摘要按临期/过期和仓库/货架拆分，展开明细能看到每个风险批次的仓库库存、货架库存和货位。
+  4. 下载并核对 `/alerts/export` workbook 主 sheet 新增字段和到期批次明细。
+  5. 记录任何与本补丁无关的既存 warning 或失败，不用本任务修改无关模块。
+  验收标准: Phase 23-5 自动化和浏览器验收通过；结果记录到本任务或验收说明中。
+  完成记录: 2026-05-19 已完成 Phase 23-5 验收：
+  1. TDD 聚焦测试：`.venv\Scripts\python.exe -m pytest tests\contract\test_reporting_system_contract.py::test_alerts_combined_recommendations_and_expiry_quantity_summary tests\contract\test_reporting_system_contract.py::test_alerts_export_contract_and_roles tests\integration\test_reporting_system_flow.py::test_alert_phase23_5_combined_recommendations_stay_compact` 先失败于缺少组合建议、到期风险摘要和导出字段，修复后通过 3 项。
+  2. Phase 23 回归：`.venv\Scripts\python.exe -m pytest tests\contract\test_reporting_system_contract.py tests\contract\test_inventory_contract.py tests\integration\test_reporting_system_flow.py` 通过 46 项。
+  3. Lint：`.venv\Scripts\python.exe -m ruff check .` 通过。
+  4. 浏览器验收：使用临时 SQLite 数据和仓库员账号打开 `http://127.0.0.1:5056/alerts`，确认主表仍为 11 列；同一商品同时存在已过期、临期和低库存时展示三条处理建议；到期批次列显示“已过期 仓 6 架 1”和“临期 仓 2 架 1”；展开后每个风险批次显示仓库库存、货架库存和货位，并保留追溯、去下架和去报废入口。
+  5. 导出验收：通过本地服务实际下载 `/alerts/export`，workbook 包含“商品预警汇总”和“到期批次明细”；主 sheet 字段包含临期仓库数量、临期货架数量、过期仓库数量、过期货架数量，样例值为 `2, 1, 6, 1`。
+  6. 验收残留：仍仅有既存 `datetime.utcnow()` DeprecationWarning，不属于本补丁范围。
+
 ### Phase 23 Dependencies & Execution Notes
 
 **Phase 内依赖**:
@@ -3017,6 +3095,7 @@ T045 Role-sensitive help delivery
 - T228 依赖 T223 和 T225，避免导出沿用旧批次级口径。
 - T229 依赖 T226/T228，保证页面行为和 HelpDoc 同步。
 - T230 必须在 T220-T229 完成后执行。
+- T231-T235 是 T230 后的展示增强补丁；T231 先明确文档和契约，T232 测试先行，T233/T234 实现服务与展示/导出，T235 回归验收。
 
 **与现有 Phase 的关系**:
 - 与 **T041**：Phase 23 不删除库存预警能力，而是将现有批次级 alert payload 升级为商品聚合主视图，并保留到期风险批次明细。
@@ -3027,5 +3106,6 @@ T045 Role-sensitive help delivery
 - 与 **Phase 22**：不修改 SQL schema，不引入多货位库存表；继续依赖 `ProductBatches.WarehouseStock`、`ShelfStock`、`ShelfLocation` 和 `BatchStatus`。
 
 **建议执行顺序**: T220-T224 → T225 → T226/T227 → T228 → T229 → T230
+**Phase 23-5 建议执行顺序**: T231 → T232 → T233 → T234 → T235
 
-**总任务数**: T220–T230，共 **11 个任务**。
+**总任务数**: T220–T235，共 **16 个任务**。

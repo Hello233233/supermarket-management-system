@@ -345,6 +345,86 @@ def test_alerts_expiry_risk_actions_are_batch_level_links(client, db_session) ->
     ]
 
 
+def test_alerts_combined_recommendations_and_expiry_quantity_summary(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(
+        db_session,
+        batch_id="B-COMBO-EXPIRED",
+        warehouse_stock="5",
+        shelf_stock="1",
+        expiry_offset_days=-1,
+        shelf_location="X-01-01",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-COMBO-NEAR",
+        warehouse_stock="3",
+        shelf_stock="1",
+        expiry_offset_days=2,
+        shelf_location="X-01-02",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-COMBO-OK",
+        warehouse_stock="4",
+        shelf_stock="0",
+        expiry_offset_days=30,
+        shelf_location="X-01-03",
+    )
+
+    _login(client, account="warehouse")
+
+    json_response = client.get("/alerts", headers={"Accept": "application/json"})
+    payload = json_response.get_json()
+    assert json_response.status_code == 200
+    alert = payload["alerts"][0]
+    assert {"expired", "near_expiry", "low_stock"} <= set(alert["categories"])
+    recommendation_types = {item["type"] for item in alert["recommendations"]}
+    assert {"expired", "near_expiry", "low_stock"} <= recommendation_types
+    assert "已过期" in alert["recommendation"]
+    assert "临期" in alert["recommendation"]
+    assert "货架库存低于阈值" in alert["recommendation"]
+    assert alert["expiryRiskSummary"] == {
+        "nearExpiryWarehouseStock": "3",
+        "nearExpiryShelfStock": "1",
+        "nearExpiryTotal": "4",
+        "hasNearExpiryStock": True,
+        "expiredWarehouseStock": "5",
+        "expiredShelfStock": "1",
+        "expiredTotal": "6",
+        "hasExpiredStock": True,
+    }
+
+    html_response = client.get("/alerts")
+    html = html_response.get_data(as_text=True)
+    assert html_response.status_code == 200
+    for rec_type in ("expired", "near_expiry", "low_stock"):
+        assert f'data-alert-recommendation="{rec_type}"' in html
+    assert 'data-expiry-risk-row="expired"' in html
+    assert 'data-expiry-risk-row="near_expiry"' in html
+    assert "已过期" in html
+    assert "临期" in html
+    assert "仓 5" in html
+    assert "架 1" in html
+    assert "<th>临期仓库数量</th>" not in html
+    assert "<th>过期货架数量</th>" not in html
+    for batch_id, location in (
+        ("B-COMBO-EXPIRED", "X-01-01"),
+        ("B-COMBO-NEAR", "X-01-02"),
+    ):
+        assert batch_id in html
+        assert location in html
+        assert f"/shelf/{batch_id}/edit" in html
+        assert f"/inventory/scrap?batch_id={batch_id}" in html
+        assert f"/traceability/{batch_id}" in html
+    assert "B-COMBO-OK" not in html
+    assert 'class="alert-row alert-row--high"' in html
+
+
 def test_alerts_export_contract_and_roles(client, db_session) -> None:
     seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
     seed_staff(db_session, staff_id="C001", account="cashier", role=StaffRole.CASHIER.value)
@@ -401,6 +481,10 @@ def test_alerts_export_contract_and_roles(client, db_session) -> None:
         "到期风险批次数",
         "最近到期日",
         "最近到期批次号",
+        "临期仓库数量",
+        "临期货架数量",
+        "过期仓库数量",
+        "过期货架数量",
         "处理建议",
     )
     product_row = summary_rows[1]
@@ -409,6 +493,7 @@ def test_alerts_export_contract_and_roles(client, db_session) -> None:
     assert product_row[8] == "高"
     assert product_row[9] == 1
     assert product_row[11] == "B-EXPORT-EXP"
+    assert product_row[12:16] == ("0", "0", "2", "3")
 
     assert "到期批次明细" in workbook.sheetnames
     detail_rows = list(workbook["到期批次明细"].iter_rows(values_only=True))

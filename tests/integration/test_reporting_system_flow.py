@@ -133,6 +133,79 @@ def test_alert_phase23_product_aggregation_export_and_help(
     assert traceability_response.get_json()["batchId"] == "B-PH23-EXPIRED"
 
 
+def test_alert_phase23_5_combined_recommendations_stay_compact(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(
+        db_session,
+        batch_id="B-PH235-EXPIRED",
+        warehouse_stock="6",
+        shelf_stock="1",
+        expiry_offset_days=-1,
+        shelf_location="E-01-01",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-PH235-NEAR",
+        warehouse_stock="2",
+        shelf_stock="1",
+        expiry_offset_days=2,
+        shelf_location="E-01-02",
+    )
+
+    _login(client, "warehouse")
+
+    alerts_response = client.get("/alerts", headers={"Accept": "application/json"})
+    alerts_payload = alerts_response.get_json()
+    assert alerts_response.status_code == 200
+    alert = alerts_payload["alerts"][0]
+    assert {"expired", "near_expiry", "low_stock"} <= set(alert["categories"])
+    assert {item["type"] for item in alert["recommendations"]} >= {
+        "expired",
+        "near_expiry",
+        "low_stock",
+    }
+    assert alert["expiryRiskSummary"]["expiredWarehouseStock"] == "6"
+    assert alert["expiryRiskSummary"]["expiredShelfStock"] == "1"
+    assert alert["expiryRiskSummary"]["nearExpiryWarehouseStock"] == "2"
+    assert alert["expiryRiskSummary"]["nearExpiryShelfStock"] == "1"
+
+    alerts_page = client.get("/alerts")
+    alerts_html = alerts_page.get_data(as_text=True)
+    assert alerts_page.status_code == 200
+    assert alerts_html.count("<th>") == 11
+    assert 'data-alert-recommendation="expired"' in alerts_html
+    assert 'data-alert-recommendation="near_expiry"' in alerts_html
+    assert 'data-alert-recommendation="low_stock"' in alerts_html
+    assert 'data-expiry-risk-row="expired"' in alerts_html
+    assert 'data-expiry-risk-row="near_expiry"' in alerts_html
+    assert "导出包含商品预警汇总和到期批次明细两个工作表" in alerts_html
+    assert 'data-alert-export-help-wrapper' in alerts_html
+    assert 'data-alert-export-help' in alerts_html
+    assert 'aria-describedby="alert-export-help-text"' in alerts_html
+    assert 'aria-expanded="false"' in alerts_html
+    assert 'aria-label="说明预警页面和 Excel 导出的字段边界"' in alerts_html
+    assert 'id="alert-export-help-text"' in alerts_html
+    assert 'role="tooltip"' in alerts_html
+    assert "alert-export-help-tooltip" in alerts_html
+    assert "alert-export-help-wrapper--open" in alerts_html
+
+    export_response = client.get("/alerts/export")
+    assert export_response.status_code == 200
+    workbook = load_workbook(BytesIO(export_response.data), data_only=True)
+    summary_rows = list(workbook["商品预警汇总"].iter_rows(values_only=True))
+    assert summary_rows[0][12:16] == (
+        "临期仓库数量",
+        "临期货架数量",
+        "过期仓库数量",
+        "过期货架数量",
+    )
+    assert summary_rows[1][12:16] == ("2", "1", "6", "1")
+
+
 def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
     app,
     client,
