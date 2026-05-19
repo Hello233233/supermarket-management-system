@@ -90,8 +90,30 @@ def revert_inbound(record_id: str):
 @inventory_bp.get("/inventory/scrap")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def scrap_page():
-    products = ProductService(get_session()).list_all_products()
-    return render_template("inventory/scrap.html", page_title="库存报废", products=products)
+    session = get_session()
+    products = ProductService(session).list_all_products()
+    requested_batch_id = str(request.args.get("batch_id", "")).strip()
+    selected_batch_id = ""
+    selected_product_id = ""
+    selected_preview = None
+    preselect_error = ""
+    if requested_batch_id:
+        batch = ProductBatchRepository(session).get_by_id(requested_batch_id)
+        if batch is None or batch.batch_status != 1:
+            preselect_error = f"批次 {requested_batch_id} 不存在或已归档，无法预选。"
+        else:
+            selected_batch_id = batch.batch_id
+            selected_product_id = batch.product_id
+            selected_preview = ScrapService(session).preview_batch(batch.batch_id)
+    return render_template(
+        "inventory/scrap.html",
+        page_title="库存报废",
+        products=products,
+        selected_batch_id=selected_batch_id,
+        selected_product_id=selected_product_id,
+        selected_preview=selected_preview,
+        preselect_error=preselect_error,
+    )
 
 
 @inventory_bp.get("/inventory/scrap/preview")

@@ -5,14 +5,14 @@
   <div class="card-body p-4">
     <h1 class="h4 mb-2">库存报废</h1>
     <p class="text-muted mb-4">报废会扣减指定位置的批次库存，并记录处理原因。</p>
-    <form method="post" action="{{ url_for('inventory.scrap_inventory') }}" data-scrap-form>
+    <form method="post" action="{{ url_for('inventory.scrap_inventory') }}" data-scrap-form data-initial-batch-id="{{ selected_batch_id }}">
       <div class="row g-3 align-items-end">
         <div class="col-md-3">
           <label class="form-label" for="scrap_product_id">商品</label>
           <select class="form-select" id="scrap_product_id" required data-scrap-product>
             <option value="">请选择商品</option>
             {% for product in products %}
-            <option value="{{ product.product_id }}">{{ product.product_id }} - {{ product.product_name }}</option>
+            <option value="{{ product.product_id }}" {% if selected_product_id == product.product_id %}selected{% endif %}>{{ product.product_id }} - {{ product.product_name }}</option>
             {% endfor %}
           </select>
         </div>
@@ -23,9 +23,7 @@
             {% for product in products %}
               {% for batch in product.batches %}
               {% if batch.batch_status == 1 %}
-              <option value="{{ batch.batch_id }}" data-product-id="{{ product.product_id }}">
-                {{ batch.batch_id }}
-              </option>
+              <option value="{{ batch.batch_id }}" data-product-id="{{ product.product_id }}" {% if selected_batch_id == batch.batch_id %}selected{% endif %}>{{ batch.batch_id }}</option>
               {% endif %}
               {% endfor %}
             {% endfor %}
@@ -47,8 +45,14 @@
           <input class="form-control" id="reason" name="reason" required>
         </div>
       </div>
-      <div class="alert alert-secondary mt-3 mb-0" role="status" data-scrap-preview>
+      <div class="alert {% if preselect_error %}alert-warning{% else %}alert-secondary{% endif %} mt-3 mb-0" role="status" data-scrap-preview>
+        {% if preselect_error %}
+        {{ preselect_error }}
+        {% elif selected_preview %}
+        {{ selected_preview.batchId }} / {{ selected_preview.productName }} / 仓库 {{ selected_preview.warehouseStock }} / 货架 {{ selected_preview.shelfStock }} / 货位 {{ selected_preview.shelfLocation or "未设置" }} / 到期 {{ selected_preview.expiryDate }}
+        {% else %}
         请选择批次后确认当前库存。
+        {% endif %}
       </div>
       <button class="btn btn-primary mt-4" type="submit">确认报废</button>
     </form>
@@ -62,9 +66,11 @@
     const productSelect = document.querySelector("[data-scrap-product]");
     const batchSelect = document.querySelector("[data-scrap-batch]");
     const preview = document.querySelector("[data-scrap-preview]");
-    if (!productSelect || !batchSelect || !preview) {
+    const form = document.querySelector("[data-scrap-form]");
+    if (!productSelect || !batchSelect || !preview || !form) {
       return;
     }
+    const initialBatchId = form.dataset.initialBatchId || "";
 
     const syncBatches = () => {
       const productId = productSelect.value;
@@ -101,7 +107,8 @@
           preview.textContent = payload.error || "批次预检失败。";
           return;
         }
-        preview.textContent = `${payload.productName} / 仓库 ${payload.warehouseStock} / 货架 ${payload.shelfStock} / 到期 ${payload.expiryDate}`;
+        const shelfLocation = payload.shelfLocation || "未设置";
+        preview.textContent = `${payload.batchId} / ${payload.productName} / 仓库 ${payload.warehouseStock} / 货架 ${payload.shelfStock} / 货位 ${shelfLocation} / 到期 ${payload.expiryDate}`;
       } catch (_error) {
         preview.textContent = "批次预检失败，请重试。";
       }
@@ -113,6 +120,9 @@
     });
     batchSelect.addEventListener("change", loadPreview);
     syncBatches();
+    if (initialBatchId) {
+      loadPreview();
+    }
   })();
 </script>
 {% endblock %}

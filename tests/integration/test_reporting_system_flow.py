@@ -1,7 +1,12 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from io import BytesIO
 
+from openpyxl import load_workbook
+
+from app.models import Product
 from app.models.enums import StaffRole
 from app.utils.maintenance import enter_maintenance_mode, exit_maintenance_mode
 from tests.conftest import seed_batch, seed_member, seed_product_graph, seed_staff
@@ -10,6 +15,122 @@ from tests.conftest import seed_batch, seed_member, seed_product_graph, seed_sta
 def _login(client, account: str) -> None:
     response = client.post("/login", json={"account": account, "password": "password123"})
     assert response.status_code == 200
+
+
+def test_alert_phase23_product_aggregation_export_and_help(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    supplier, _product = seed_product_graph(db_session)
+    db_session.add(
+        Product(
+            product_id="PRD2",
+            supplier_id=supplier.supplier_id,
+            product_name="Cheese",
+            unit="块",
+            retail_price=Decimal("18.00"),
+            product_status=0,
+            category="Dairy",
+        )
+    )
+    db_session.commit()
+    seed_batch(
+        db_session,
+        batch_id="B-PH23-EXPIRED",
+        product_id="PRD1",
+        warehouse_stock="2",
+        shelf_stock="3",
+        expiry_offset_days=-1,
+        shelf_location="A-01-01",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-PH23-NEAR",
+        product_id="PRD1",
+        warehouse_stock="1",
+        shelf_stock="2",
+        expiry_offset_days=2,
+        shelf_location="A-01-02",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-PH23-OK",
+        product_id="PRD1",
+        warehouse_stock="4",
+        shelf_stock="5",
+        expiry_offset_days=30,
+        shelf_location="A-01-03",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-PH23-LOW-A",
+        product_id="PRD2",
+        warehouse_stock="3",
+        shelf_stock="1",
+        expiry_offset_days=30,
+        shelf_location="D-01-01",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-PH23-LOW-B",
+        product_id="PRD2",
+        warehouse_stock="4",
+        shelf_stock="1",
+        expiry_offset_days=35,
+        shelf_location="D-01-02",
+    )
+
+    _login(client, "warehouse")
+
+    alerts_response = client.get("/alerts", headers={"Accept": "application/json"})
+    alerts_payload = alerts_response.get_json()
+    assert alerts_response.status_code == 200
+    alerts_by_product = {item["productId"]: item for item in alerts_payload["alerts"]}
+    risk_alert = alerts_by_product["PRD1"]
+    low_alert = alerts_by_product["PRD2"]
+    assert risk_alert["warehouseStockTotal"] == "7"
+    assert risk_alert["shelfStockTotal"] == "10"
+    assert risk_alert["totalStock"] == "17"
+    assert risk_alert["expiryRiskCount"] == 2
+    assert [item["batchId"] for item in risk_alert["expiryRiskBatches"]] == [
+        "B-PH23-EXPIRED",
+        "B-PH23-NEAR",
+    ]
+    assert low_alert["category"] == "low_stock"
+    assert low_alert["expiryRiskBatches"] == []
+
+    alerts_page = client.get("/alerts")
+    alerts_html = alerts_page.get_data(as_text=True)
+    assert alerts_page.status_code == 200
+    assert "B-PH23-LOW-A" not in alerts_html
+    assert "/inventory/scrap?batch_id=B-PH23-LOW-A" not in alerts_html
+    assert "/shelf/B-PH23-LOW-A/edit" not in alerts_html
+    assert "/inventory/scrap?batch_id=B-PH23-EXPIRED" in alerts_html
+    assert "/shelf/B-PH23-NEAR/edit" in alerts_html
+    assert 'action="/inventory/scrap"' not in alerts_html
+
+    export_response = client.get("/alerts/export")
+    assert export_response.status_code == 200
+    workbook = load_workbook(BytesIO(export_response.data), data_only=True)
+    summary_rows = list(workbook["商品预警汇总"].iter_rows(values_only=True))
+    exported_product_ids = {row[0] for row in summary_rows[1:]}
+    assert exported_product_ids == {"PRD1", "PRD2"}
+    detail_rows = list(workbook["到期批次明细"].iter_rows(values_only=True))
+    assert [row[2] for row in detail_rows[1:]] == ["B-PH23-EXPIRED", "B-PH23-NEAR"]
+
+    help_response = client.get("/api/help/reports.alerts")
+    help_payload = help_response.get_json()
+    assert help_response.status_code == 200
+    assert "导出" in help_payload["content"]
+    assert "不提供预警导出按钮" not in help_payload["content"]
+
+    traceability_response = client.get(
+        "/traceability/B-PH23-EXPIRED",
+        headers={"Accept": "application/json"},
+    )
+    assert traceability_response.status_code == 200
+    assert traceability_response.get_json()["batchId"] == "B-PH23-EXPIRED"
 
 
 def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
@@ -212,12 +333,16 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
     alerts_response = client.get("/alerts", headers={"Accept": "application/json"})
     alerts_payload = alerts_response.get_json()
     assert alerts_response.status_code == 200
-    categories = {(item["batchId"], item["category"]) for item in alerts_payload["alerts"]}
-    assert ("B-HOLD", "held_unavailable") in categories
-    assert ("B-LOW", "low_stock") in categories
-    assert ("B-OLD", "expired") in categories
-    assert ("B-HOLD", "low_stock") not in categories
-    assert ("B-HOLD", "near_expiry") not in categories
+    alert = alerts_payload["alerts"][0]
+    assert alert["productId"] == "PRD1"
+    assert alert["category"] == "held_unavailable"
+    assert {"held_unavailable", "expired", "near_expiry"} <= set(alert["categories"])
+    assert "low_stock" not in alert["categories"]
+    assert [item["batchId"] for item in alert["expiryRiskBatches"]] == [
+        "B-OLD",
+        "B-HOLD",
+        "B-LOW",
+    ]
 
     traceability_response = client.get(
         "/traceability/B-TRACE",

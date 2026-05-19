@@ -8,6 +8,7 @@ from io import BytesIO
 from openpyxl import Workbook
 from sqlalchemy.orm import Session
 
+from app.services.alert_service import AlertService
 from app.services.report_service import ReportService
 from app.utils.errors import ValidationError
 
@@ -84,6 +85,84 @@ class ExportService:
                 )
 
         filename = f"{normalized}-report-{datetime.utcnow():%Y%m%d%H%M%S}.xlsx"
+        stream = BytesIO()
+        workbook.save(stream)
+        stream.seek(0)
+        return stream, filename
+
+    def export_alerts(self, payload) -> tuple[BytesIO, str]:
+        report = AlertService(self.session).list_alerts(payload, paginate=False)
+
+        workbook = Workbook()
+        summary_sheet = workbook.active
+        summary_sheet.title = "商品预警汇总"
+        summary_sheet.append(
+            [
+                "商品编号",
+                "商品名称",
+                "供应商",
+                "仓库库存总和",
+                "货架库存总和",
+                "总库存",
+                "阈值",
+                "预警类型",
+                "严重程度",
+                "到期风险批次数",
+                "最近到期日",
+                "最近到期批次号",
+                "处理建议",
+            ]
+        )
+        for alert in report["alerts"]:
+            summary_sheet.append(
+                [
+                    alert["productId"],
+                    alert["productName"],
+                    alert["supplierName"],
+                    alert["warehouseStockTotal"],
+                    alert["shelfStockTotal"],
+                    alert["totalStock"],
+                    alert["threshold"],
+                    alert["categoryLabel"],
+                    alert["severityLabel"],
+                    alert["expiryRiskCount"],
+                    alert["nearestExpiryDate"],
+                    alert["nearestExpiryBatchId"],
+                    alert["recommendation"],
+                ]
+            )
+
+        detail_sheet = workbook.create_sheet("到期批次明细")
+        detail_sheet.append(
+            [
+                "商品编号",
+                "商品名称",
+                "批次号",
+                "仓库库存",
+                "货架库存",
+                "货位",
+                "到期日",
+                "剩余天数",
+                "建议操作",
+            ]
+        )
+        for alert in report["alerts"]:
+            for batch in alert["expiryRiskBatches"]:
+                detail_sheet.append(
+                    [
+                        alert["productId"],
+                        alert["productName"],
+                        batch["batchId"],
+                        batch["warehouseStock"],
+                        batch["shelfStock"],
+                        batch["shelfLocation"],
+                        batch["expiryDate"],
+                        batch["daysToExpiry"],
+                        batch["recommendedAction"],
+                    ]
+                )
+
+        filename = f"alerts-{datetime.utcnow():%Y%m%d%H%M%S}.xlsx"
         stream = BytesIO()
         workbook.save(stream)
         stream.seek(0)

@@ -10,7 +10,7 @@ from app.repositories.product_batch_repository import ProductBatchRepository
 from app.services.common import format_quantity
 from app.services.stock_service import StockService
 from app.services.unit_of_work import UnitOfWork
-from app.utils.errors import NotFoundError, ValidationError
+from app.utils.errors import ConflictError, NotFoundError, ValidationError
 
 
 class ScrapService:
@@ -25,6 +25,8 @@ class ScrapService:
         batch = self.batches.get_by_id(normalized_batch_id)
         if batch is None:
             raise NotFoundError(f"未找到批次 {normalized_batch_id}。")
+        if batch.batch_status != 1:
+            raise ConflictError("已归档批次不能执行此操作。")
         return {
             "batchId": batch.batch_id,
             "productId": batch.product_id,

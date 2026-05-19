@@ -8,7 +8,7 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
-from app.models import OrderDetail, SystemLog
+from app.models import OrderDetail, Product, SystemLog
 from app.models.enums import StaffRole
 from app.models.promotion import PromotionStrategy
 from app.services.help_service import HelpService
@@ -203,6 +203,232 @@ def test_inventory_state_filter_matches_page_json_and_excel(client, db_session) 
     assert sellable_response.status_code == 200
     assert [batch["batchId"] for batch in sellable_payload["batches"]] == ["B-SELLABLE"]
     assert sellable_payload["batches"][0]["sellableState"] == "可售"
+
+
+def test_alerts_page_aggregates_by_product_and_hides_ordinary_batch_actions(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(
+        db_session,
+        batch_id="B-AGG-A",
+        warehouse_stock="4",
+        shelf_stock="1",
+        expiry_offset_days=30,
+        shelf_location="A-01-01",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-AGG-B",
+        warehouse_stock="5",
+        shelf_stock="1",
+        expiry_offset_days=35,
+        shelf_location="A-01-02",
+    )
+
+    _login(client, account="warehouse")
+
+    json_response = client.get("/alerts", headers={"Accept": "application/json"})
+    payload = json_response.get_json()
+    assert json_response.status_code == 200
+    assert payload["total"] == 1
+    alert = payload["alerts"][0]
+    assert "batchId" not in alert
+    assert alert["productId"] == "PRD1"
+    assert alert["productName"] == "Milk"
+    assert alert["supplierName"] == "Fresh Foods"
+    assert alert["warehouseStockTotal"] == "9"
+    assert alert["shelfStockTotal"] == "2"
+    assert alert["totalStock"] == "11"
+    assert alert["threshold"] == "2"
+    assert alert["category"] == "low_stock"
+    assert alert["expiryRiskCount"] == 0
+    assert alert["expiryRiskBatches"] == []
+
+    html_response = client.get("/alerts")
+    html = html_response.get_data(as_text=True)
+    assert html_response.status_code == 200
+    assert "PRD1" in html
+    assert "Fresh Foods" in html
+    assert "B-AGG-A" not in html
+    assert "B-AGG-B" not in html
+    assert "/inventory/scrap?batch_id=" not in html
+    assert "/shelf/B-AGG-A/edit" not in html
+    assert "/shelf/B-AGG-B/edit" not in html
+
+    traceability = client.get("/traceability/B-AGG-A", headers={"Accept": "application/json"})
+    assert traceability.status_code == 200
+    assert traceability.get_json()["batchId"] == "B-AGG-A"
+
+
+def test_alerts_expiry_risk_actions_are_batch_level_links(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    supplier, _product = seed_product_graph(db_session)
+    db_session.add(
+        Product(
+            product_id="PRD2",
+            supplier_id=supplier.supplier_id,
+            product_name="Yogurt",
+            unit="盒",
+            retail_price=Decimal("9.90"),
+            product_status=0,
+            category="Dairy",
+        )
+    )
+    db_session.commit()
+    seed_batch(
+        db_session,
+        batch_id="B-ONE-RISK",
+        product_id="PRD1",
+        warehouse_stock="1",
+        shelf_stock="3",
+        expiry_offset_days=1,
+        shelf_location="A-01-01",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-MULTI-EXPIRED",
+        product_id="PRD2",
+        warehouse_stock="1",
+        shelf_stock="3",
+        expiry_offset_days=-1,
+        shelf_location="B-01-01",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-MULTI-NEAR",
+        product_id="PRD2",
+        warehouse_stock="1",
+        shelf_stock="3",
+        expiry_offset_days=2,
+        shelf_location="B-01-02",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-MULTI-NORMAL",
+        product_id="PRD2",
+        warehouse_stock="1",
+        shelf_stock="3",
+        expiry_offset_days=30,
+        shelf_location="B-01-03",
+    )
+
+    _login(client, account="warehouse")
+
+    html_response = client.get("/alerts")
+    html = html_response.get_data(as_text=True)
+    assert html_response.status_code == 200
+    assert "/shelf/B-ONE-RISK/edit" in html
+    assert "/inventory/scrap?batch_id=B-ONE-RISK" in html
+    assert "/traceability/B-ONE-RISK" in html
+    assert "查看到期批次" in html
+    for batch_id in ("B-MULTI-EXPIRED", "B-MULTI-NEAR"):
+        assert f"/shelf/{batch_id}/edit" in html
+        assert f"/inventory/scrap?batch_id={batch_id}" in html
+        assert f"/traceability/{batch_id}" in html
+    assert "B-MULTI-NORMAL" not in html
+    assert 'action="/shelf/remove"' not in html
+    assert 'action="/inventory/scrap"' not in html
+
+    payload = client.get("/alerts", headers={"Accept": "application/json"}).get_json()
+    alerts_by_product = {item["productId"]: item for item in payload["alerts"]}
+    assert alerts_by_product["PRD1"]["expiryRiskCount"] == 1
+    assert [item["batchId"] for item in alerts_by_product["PRD1"]["expiryRiskBatches"]] == [
+        "B-ONE-RISK"
+    ]
+    assert alerts_by_product["PRD2"]["expiryRiskCount"] == 2
+    assert [item["batchId"] for item in alerts_by_product["PRD2"]["expiryRiskBatches"]] == [
+        "B-MULTI-EXPIRED",
+        "B-MULTI-NEAR",
+    ]
+
+
+def test_alerts_export_contract_and_roles(client, db_session) -> None:
+    seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
+    seed_staff(db_session, staff_id="C001", account="cashier", role=StaffRole.CASHIER.value)
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(
+        db_session,
+        batch_id="B-EXPORT-EXP",
+        warehouse_stock="2",
+        shelf_stock="3",
+        expiry_offset_days=-1,
+        shelf_location="C-01-01",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-EXPORT-OK",
+        warehouse_stock="5",
+        shelf_stock="2",
+        expiry_offset_days=30,
+        shelf_location="C-01-02",
+    )
+
+    assert client.get("/alerts/export").status_code != 200
+
+    for account in ("cashier", "finance"):
+        client.post("/logout")
+        _login(client, account=account)
+        assert client.get("/alerts/export").status_code == 403
+
+    client.post("/logout")
+    _login(client, account="warehouse")
+    export_response = client.get("/alerts/export")
+    assert export_response.status_code == 200
+    assert (
+        export_response.headers["Content-Type"]
+        == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    assert "attachment" in export_response.headers["Content-Disposition"]
+    assert "alerts-" in export_response.headers["Content-Disposition"]
+    workbook = load_workbook(BytesIO(export_response.data), data_only=True)
+    assert "商品预警汇总" in workbook.sheetnames
+    summary_rows = list(workbook["商品预警汇总"].iter_rows(values_only=True))
+    assert summary_rows[0] == (
+        "商品编号",
+        "商品名称",
+        "供应商",
+        "仓库库存总和",
+        "货架库存总和",
+        "总库存",
+        "阈值",
+        "预警类型",
+        "严重程度",
+        "到期风险批次数",
+        "最近到期日",
+        "最近到期批次号",
+        "处理建议",
+    )
+    product_row = summary_rows[1]
+    assert product_row[:7] == ("PRD1", "Milk", "Fresh Foods", "7", "5", "12", "2")
+    assert "已过期" in product_row[7]
+    assert product_row[8] == "高"
+    assert product_row[9] == 1
+    assert product_row[11] == "B-EXPORT-EXP"
+
+    assert "到期批次明细" in workbook.sheetnames
+    detail_rows = list(workbook["到期批次明细"].iter_rows(values_only=True))
+    assert detail_rows[0] == (
+        "商品编号",
+        "商品名称",
+        "批次号",
+        "仓库库存",
+        "货架库存",
+        "货位",
+        "到期日",
+        "剩余天数",
+        "建议操作",
+    )
+    assert [row[2] for row in detail_rows[1:]] == ["B-EXPORT-EXP"]
+    assert "B-EXPORT-OK" not in {row[2] for row in detail_rows[1:]}
+
+    client.post("/logout")
+    _login(client, account="admin")
+    assert client.get("/alerts/export").status_code == 200
 
 
 def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir(
@@ -974,7 +1200,8 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
     alerts_response = client.get("/alerts", headers={"Accept": "application/json"})
     alerts_payload = alerts_response.get_json()
     assert alerts_response.status_code == 200
-    assert alerts_payload["alerts"][0]["batchId"] == "B-RPT"
+    assert alerts_payload["alerts"][0]["productId"] == "PRD1"
+    assert alerts_payload["alerts"][0]["expiryRiskBatches"][0]["batchId"] == "B-RPT"
 
     traceability_response = client.get(
         "/traceability/B-RPT",

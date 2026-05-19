@@ -2863,7 +2863,7 @@ T045 Role-sensitive help delivery
 
 ## Phase 23: Remediation - Alert Aggregation, Expiry Actions, and Export / 库存预警商品聚合、到期批次处理入口与导出收口
 
-**Status**: 规划完成，待实施。2026-05-15 已将 Phase 23 规格写入 `spec.md`、`plan.md`、`contracts/http-interface.md`、`sql/004_helpdoc_seed.sql` 和本任务清单；本阶段尚未实现代码。
+**Status**: T220-T230 已实施并完成真实验收。2026-05-15 已将 Phase 23 规格写入 `spec.md`、`plan.md`、`contracts/http-interface.md`、`sql/004_helpdoc_seed.sql` 和本任务清单；2026-05-19 完成 Phase 23 回归、浏览器验收和 Excel workbook 验收。
 
 **Purpose**: 收口 `/alerts` 页面职责，使库存预警以商品聚合为主视图，仅对临期或过期批次提供批次级处理入口，并新增独立 `GET /alerts/export` Excel 导出能力。
 
@@ -2873,7 +2873,7 @@ T045 Role-sensitive help delivery
 
 ### Phase 23-1: 测试先行 (Priority: P1)
 
-- [ ] T220 [P] [US4] Add alert product aggregation page contract tests in `tests/contract/test_reporting_system_contract.py`
+- [X] T220 [P] [US4] Add alert product aggregation page contract tests in `tests/contract/test_reporting_system_contract.py`
   模块: `Tests / Alert Product Aggregation`
   输入依赖: `T041`, `T197`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`
   涉及文件或模块: `tests/contract/test_reporting_system_contract.py`
@@ -2884,7 +2884,7 @@ T045 Role-sensitive help delivery
   4. 覆盖批次追溯能力仍存在，但不要求主表每批次一行。
   验收标准: HTML/JSON 断言能证明主视图为商品维度汇总，普通非到期批次未被展开为主表行。
 
-- [ ] T221 [P] [US4] Add expiry-risk action entry tests in `tests/contract/test_reporting_system_contract.py`
+- [X] T221 [P] [US4] Add expiry-risk action entry tests in `tests/contract/test_reporting_system_contract.py`
   模块: `Tests / Alert Expiry Actions`
   输入依赖: `T041`, `T087`, `T099`, `T197`, `specs/001-supermarket-system/contracts/http-interface.md`
   涉及文件或模块: `tests/contract/test_reporting_system_contract.py`
@@ -2895,7 +2895,7 @@ T045 Role-sensitive help delivery
   4. 入口只导航，不在 `/alerts` 内渲染库存写入表单或提交按钮。
   验收标准: 单风险批次和多风险批次两类 HTML 断言均通过，且 `/alerts` 页面不包含 `action="/shelf/remove"` 或 `action="/inventory/scrap"`。
 
-- [ ] T222 [P] [US2] Add scrap preselection contract tests in `tests/contract/test_inventory_contract.py`
+- [X] T222 [P] [US2] Add scrap preselection contract tests in `tests/contract/test_inventory_contract.py`
   模块: `Tests / Scrap Preselect`
   输入依赖: `T087`, `T202`, `specs/001-supermarket-system/contracts/http-interface.md`
   涉及文件或模块: `tests/contract/test_inventory_contract.py`
@@ -2905,7 +2905,7 @@ T045 Role-sensitive help delivery
   3. 覆盖不存在或已归档批次不会绕过最终 `POST /inventory/scrap` 服务端校验。
   验收标准: 页面预选只作为用户便利，最终报废提交仍要求批次存在、未归档、正整数数量、库存位置和原因。
 
-- [ ] T223 [P] [US4] Add alerts export contract tests in `tests/contract/test_reporting_system_contract.py`
+- [X] T223 [P] [US4] Add alerts export contract tests in `tests/contract/test_reporting_system_contract.py`
   模块: `Tests / Alert Export Contract`
   输入依赖: `T043`, `T069`, `T220`, `T221`, `specs/001-supermarket-system/contracts/http-interface.md`
   涉及文件或模块: `tests/contract/test_reporting_system_contract.py`
@@ -2916,7 +2916,7 @@ T045 Role-sensitive help delivery
   4. 覆盖可选“到期批次明细” sheet 只包含临期或已过期风险批次，不展开普通非风险批次。
   验收标准: Excel 字段与 `contracts/http-interface.md` 完全一致；导出范围覆盖当前筛选下全部商品预警结果，而非当前分页。
 
-- [ ] T224 [P] [US4] Add alert aggregation and export integration tests in `tests/integration/test_reporting_system_flow.py`
+- [X] T224 [P] [US4] Add alert aggregation and export integration tests in `tests/integration/test_reporting_system_flow.py`
   模块: `Tests / Alert Integration`
   输入依赖: `T220-T223`
   涉及文件或模块: `tests/integration/test_reporting_system_flow.py`
@@ -2930,7 +2930,7 @@ T045 Role-sensitive help delivery
 
 ### Phase 23-2: 商品聚合读模型与页面入口 (Priority: P1)
 
-- [ ] T225 [US4] Implement product-level alert aggregation in `app/services/alert_service.py`
+- [X] T225 [US4] Implement product-level alert aggregation in `app/services/alert_service.py`
   模块: `Service / Alert Aggregation`
   输入依赖: `T220`, `T221`, `T197`
   涉及文件或模块: `app/services/alert_service.py`
@@ -2941,7 +2941,7 @@ T045 Role-sensitive help delivery
   4. 保持已归档批次默认排除，保持数量整数格式化。
   验收标准: T220/T224 中商品聚合和库存总和断言通过；暂存不可售批次仍不混同为普通低库存或临期预警。
 
-- [ ] T226 [US4] Update alerts page to render product summaries and expiry-risk action links in `app/templates/reports/alerts.html`
+- [X] T226 [US4] Update alerts page to render product summaries and expiry-risk action links in `app/templates/reports/alerts.html`
   模块: `Template / Alert Page`
   输入依赖: `T221`, `T225`
   涉及文件或模块: `app/templates/reports/alerts.html`
@@ -2953,7 +2953,7 @@ T045 Role-sensitive help delivery
   5. 页面只提供导航链接，不渲染库存写入表单。
   验收标准: T220/T221 页面契约测试通过；移动端和桌面表格文本不重叠。
 
-- [ ] T227 [US2] Implement scrap page batch preselection in `app/blueprints/inventory/routes.py` and `app/templates/inventory/scrap.html`
+- [X] T227 [US2] Implement scrap page batch preselection in `app/blueprints/inventory/routes.py` and `app/templates/inventory/scrap.html`
   模块: `Inventory / Scrap Preselect`
   输入依赖: `T222`, `T202`
   涉及文件或模块: `app/blueprints/inventory/routes.py`, `app/templates/inventory/scrap.html`
@@ -2966,7 +2966,7 @@ T045 Role-sensitive help delivery
 
 ### Phase 23-3: 独立 alerts Excel 导出 (Priority: P1)
 
-- [ ] T228 [US4] Implement independent alerts export route and workbook generation in `app/blueprints/reports/routes.py` and `app/services/export_service.py`
+- [X] T228 [US4] Implement independent alerts export route and workbook generation in `app/blueprints/reports/routes.py` and `app/services/export_service.py`
   模块: `Export / Alert Workbook`
   输入依赖: `T223`, `T225`
   涉及文件或模块: `app/blueprints/reports/routes.py`, `app/services/export_service.py`, `app/services/alert_service.py`
@@ -2977,7 +2977,7 @@ T045 Role-sensitive help delivery
   4. 导出全部符合当前筛选条件的商品预警结果，不限当前分页。
   验收标准: T223/T224 Excel 契约和集成测试通过；财务、收银员和未登录用户不可调用。
 
-- [ ] T229 [US4] Add alerts export button and HelpDoc alignment in `app/templates/reports/alerts.html`, `sql/004_helpdoc_seed.sql`, and `app/services/help_service.py`
+- [X] T229 [US4] Add alerts export button and HelpDoc alignment in `app/templates/reports/alerts.html`, `sql/004_helpdoc_seed.sql`, and `app/services/help_service.py`
   模块: `UI+Help / Alert Export Help`
   输入依赖: `T226`, `T228`, `T224`
   涉及文件或模块: `app/templates/reports/alerts.html`, `sql/004_helpdoc_seed.sql`, `app/services/help_service.py`
@@ -2990,7 +2990,7 @@ T045 Role-sensitive help delivery
 
 ### Phase 23-4: 回归与验收 (Priority: P1)
 
-- [ ] T230 [US4] Run alert aggregation/export regression and document results
+- [X] T230 [US4] Run alert aggregation/export regression and document results
   模块: `Validation / Alert Phase 23`
   输入依赖: `T220-T229`
   涉及文件或模块: `tests/contract/test_reporting_system_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/integration/test_reporting_system_flow.py`, `/alerts`, `/alerts/export`, `/inventory/scrap?batch_id=...`
@@ -3000,6 +3000,12 @@ T045 Role-sensitive help delivery
   3. 确认批次追溯入口仍保留，但主表不是每批次一行。
   4. 若存在与本 Phase 无关的预存失败，记录测试名和原因。
   验收标准: Phase 23 相关测试通过；人工验证结果记录到本任务或验收说明中。
+  完成记录: 2026-05-19 已完成 Phase 23 真实验收：
+  1. 自动化回归：`.venv\Scripts\python.exe -m pytest tests\contract\test_reporting_system_contract.py tests\contract\test_inventory_contract.py tests\integration\test_reporting_system_flow.py` 通过，共 44 项；`.venv\Scripts\python.exe -m ruff check .` 通过。
+  2. 浏览器验收：使用临时 SQLite 验收库和仓库员账号打开 `http://127.0.0.1:5055/alerts`，确认主表为 3 条商品聚合行；`P-LOW` 只展示低库存建议且没有“去下架 / 去报废”；`P-SINGLE` 单风险批次提供 `/shelf/ACC-SINGLE-NEAR/edit` 与 `/inventory/scrap?batch_id=ACC-SINGLE-NEAR`；`P-MULTI` 通过“查看到期批次”展开后逐批提供 `ACC-MULTI-OLD`、`ACC-MULTI-NEAR` 的追溯、下架和报废入口；页面不存在 `/alerts` 内直接写库存的表单。
+  3. 跳转验收：`/shelf/ACC-SINGLE-NEAR/edit` 正常进入批次货架作业页；`/inventory/scrap?batch_id=ACC-SINGLE-NEAR` 初始选中对应商品和批次，并展示仓库库存、货架库存、货位和到期日。
+  4. 导出验收：仓库员实际下载 `/alerts/export`，响应为 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`；workbook 包含“商品预警汇总”和“到期批次明细”两个 sheet；主 sheet 字段与契约一致，包含 3 条商品汇总；明细 sheet 仅包含 `ACC-MULTI-OLD`、`ACC-MULTI-NEAR`、`ACC-SINGLE-NEAR` 三个到期风险批次。
+  5. 验收残留：仅有既存 `datetime.utcnow()` DeprecationWarning，不影响 Phase 23 功能验收；未发现与本 Phase 无关的失败。
 
 ### Phase 23 Dependencies & Execution Notes
 

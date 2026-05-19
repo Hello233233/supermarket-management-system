@@ -62,7 +62,20 @@ def alerts():
     payload = AlertService(get_session()).list_alerts(request.args)
     if _wants_json():
         return jsonify(payload)
+    payload["export_url"] = url_for("reports.export_alerts")
     return render_template("reports/alerts.html", page_title="库存预警", **payload)
+
+
+@reports_bp.get("/alerts/export")
+@roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
+def export_alerts():
+    stream, filename = ExportService(get_session()).export_alerts(request.args)
+    return send_file(
+        stream,
+        as_attachment=True,
+        download_name=filename,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
 
 
 @reports_bp.get("/traceability/<batch_id>")

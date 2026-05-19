@@ -117,6 +117,64 @@ def test_inventory_scrap_entry_is_visible_to_inventory_roles(app, client, db_ses
     assert forbidden.status_code == 403
 
 
+def test_inventory_scrap_page_preselects_active_batch_from_query(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(
+        db_session,
+        batch_id="B-SCRAP-PRE",
+        warehouse_stock="4",
+        shelf_stock="2",
+        expiry_offset_days=5,
+        shelf_location="S-01-01",
+    )
+    archived = seed_batch(
+        db_session,
+        batch_id="B-SCRAP-ARCHIVED",
+        warehouse_stock="1",
+        shelf_stock="0",
+        expiry_offset_days=5,
+    )
+    archived.batch_status = 0
+    db_session.commit()
+
+    _login(client, account="warehouse")
+
+    page = client.get("/inventory/scrap", query_string={"batch_id": "B-SCRAP-PRE"})
+    html = page.get_data(as_text=True)
+    assert page.status_code == 200
+    assert 'data-initial-batch-id="B-SCRAP-PRE"' in html
+    assert 'value="PRD1" selected' in html
+    assert 'value="B-SCRAP-PRE" data-product-id="PRD1" selected' in html
+    assert "Milk / 仓库 4 / 货架 2 / 货位 S-01-01 / 到期" in html
+
+    missing_page = client.get("/inventory/scrap", query_string={"batch_id": "B-MISSING"})
+    assert missing_page.status_code == 200
+    assert "批次 B-MISSING 不存在或已归档，无法预选。" in missing_page.get_data(
+        as_text=True
+    )
+
+    archived_page = client.get(
+        "/inventory/scrap",
+        query_string={"batch_id": "B-SCRAP-ARCHIVED"},
+    )
+    archived_html = archived_page.get_data(as_text=True)
+    assert archived_page.status_code == 200
+    assert 'value="B-SCRAP-ARCHIVED"' not in archived_html
+    assert "批次 B-SCRAP-ARCHIVED 不存在或已归档，无法预选。" in archived_html
+
+    archived_scrap = client.post(
+        "/inventory/scrap",
+        json={
+            "batch_id": "B-SCRAP-ARCHIVED",
+            "quantity": "1",
+            "location": "warehouse",
+            "reason": "archived cannot bypass validation",
+        },
+    )
+    assert archived_scrap.status_code == 409
+
+
 def test_suppliers_endpoint_enforces_roles_and_returns_shape(client, db_session) -> None:
     seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
     seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
@@ -1125,6 +1183,8 @@ def test_alerts_hide_archived_batches_and_show_them_after_restore(client, db_ses
     assert restore.status_code == 200
     visible = client.get("/alerts", headers={"Accept": "application/json"})
     assert visible.status_code == 200
-    assert [item["batchId"] for item in visible.get_json()["alerts"]] == [
+    visible_alerts = visible.get_json()["alerts"]
+    assert [item["productId"] for item in visible_alerts] == ["PRD1"]
+    assert [item["batchId"] for item in visible_alerts[0]["expiryRiskBatches"]] == [
         "B-ALERT-ARCHIVED"
     ]
