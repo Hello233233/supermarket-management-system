@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timedelta
 from decimal import Decimal
 from io import BytesIO
@@ -12,7 +13,9 @@ from app.models import OrderDetail, Product, SystemLog
 from app.models.enums import StaffRole
 from app.models.promotion import PromotionStrategy
 from app.services.help_service import HelpService
+from app.services.system_service import SystemService
 from app.utils.errors import DatabaseOperationError
+from app.utils.maintenance import enter_maintenance_mode, exit_maintenance_mode
 from tests.conftest import seed_batch, seed_order, seed_product_graph, seed_promotion, seed_staff
 
 
@@ -127,6 +130,22 @@ def test_inventory_report_page_exposes_filters_pagination_and_export(client, db_
     assert "B-PAGE-01" in warehouse_html
     assert "导出 Excel" not in warehouse_html
     assert "/reports/export" not in warehouse_html
+
+
+def test_sql_server_backup_file_name_is_unique_within_same_second() -> None:
+    generated_at = datetime(2026, 5, 19, 12, 30, 45, 123456)
+
+    first_name = SystemService._build_backup_file_name("Supermarket.Main-01", generated_at)
+    second_name = SystemService._build_backup_file_name("Supermarket.Main-01", generated_at)
+
+    assert first_name != second_name
+    for backup_name in (first_name, second_name):
+        assert backup_name.startswith("Supermarket.Main-01-full-")
+        assert backup_name.endswith(".bak")
+        assert re.fullmatch(
+            r"[A-Za-z0-9_.-]+-full-\d{14}(?:\d{1,6}|-[A-Za-z0-9]+)?\.bak",
+            backup_name,
+        )
 
 
 def test_inventory_state_filter_matches_page_json_and_excel(client, db_session) -> None:
@@ -261,6 +280,43 @@ def test_alerts_page_aggregates_by_product_and_hides_ordinary_batch_actions(
     traceability = client.get("/traceability/B-AGG-A", headers={"Accept": "application/json"})
     assert traceability.status_code == 200
     assert traceability.get_json()["batchId"] == "B-AGG-A"
+
+
+def test_traceability_exposes_active_and_archived_batch_status_labels(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    active_batch = seed_batch(
+        db_session,
+        batch_id="B-TRACE-ACTIVE",
+        warehouse_stock="1",
+        shelf_stock="1",
+        expiry_offset_days=30,
+    )
+    archived_batch = seed_batch(
+        db_session,
+        batch_id="B-TRACE-ARCHIVED",
+        warehouse_stock="0",
+        shelf_stock="0",
+        expiry_offset_days=30,
+    )
+    archived_batch.batch_status = 0
+    db_session.commit()
+
+    _login(client, account="warehouse")
+
+    active_payload = client.get(
+        f"/traceability/{active_batch.batch_id}",
+        headers={"Accept": "application/json"},
+    ).get_json()
+    archived_payload = client.get(
+        f"/traceability/{archived_batch.batch_id}",
+        headers={"Accept": "application/json"},
+    ).get_json()
+
+    assert active_payload["currentStock"]["statusLabel"] == "活跃"
+    assert active_payload["currentStock"]["isArchived"] is False
+    assert archived_payload["currentStock"]["statusLabel"] == "已完结"
+    assert archived_payload["currentStock"]["isArchived"] is True
 
 
 def test_alerts_expiry_risk_actions_are_batch_level_links(client, db_session) -> None:
@@ -1175,6 +1231,50 @@ def test_promotion_split_pages_resolve_help_modules_and_seed_contains_detail() -
     assert "N'inventory.shelf.edit'" in seed_sql
 
 
+def test_help_api_reports_missing_seed_fallback_for_unseeded_module(client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+
+    _login(client, account="finance")
+    response = client.get("/api/help/reports.traceability")
+    payload = response.get_json()
+
+    assert response.status_code == 200
+    assert payload["moduleName"] == "reports.traceability"
+    assert payload["hasSqlHelpDoc"] is False
+    assert payload["coverageStatus"] == "missing"
+    assert payload["title"] == "此页面帮助尚未初始化"
+    assert "帮助内容尚未初始化" in payload["content"]
+    assert "HelpDoc 覆盖缺口" not in payload["title"]
+    assert "SQL Server" not in payload["content"]
+    assert "sql/004_helpdoc_seed.sql" not in payload["content"]
+    assert "sql/004_helpdoc_seed.sql" not in payload["panelHtml"]
+    assert 'data-help-module="reports.traceability"' in payload["panelHtml"]
+    assert "panelHtml" in payload
+
+
+def test_inventory_report_date_fields_remain_yyyy_mm_dd(client, db_session) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_product_graph(db_session)
+    batch = seed_batch(
+        db_session,
+        batch_id="B-DATE-FMT",
+        warehouse_stock="1",
+        shelf_stock="1",
+        expiry_offset_days=30,
+    )
+
+    _login(client, account="finance")
+    response = client.get("/reports/inventory", headers={"Accept": "application/json"})
+    payload = response.get_json()
+
+    assert response.status_code == 200
+    report_batch = next(item for item in payload["batches"] if item["batchId"] == batch.batch_id)
+    assert report_batch["expiryDate"] == batch.expiry_date.isoformat()
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", report_batch["expiryDate"])
+    assert "/" not in report_batch["expiryDate"]
+    assert "T" not in report_batch["expiryDate"]
+
+
 def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_session) -> None:
     seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
     seed_staff(db_session, staff_id="C001", account="cashier", role=StaffRole.CASHIER.value)
@@ -1323,6 +1423,35 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
     assert 'action="/system/backup"' in database_maintenance_html
     assert 'data-restore-form' in database_maintenance_html
     assert 'action="/system/restore"' in database_maintenance_html
+
+
+def test_session_staff_role_does_not_grant_normal_or_maintenance_rbac_when_database_is_available(
+    app,
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="C001", account="cashier", role=StaffRole.CASHIER.value)
+    _login(client, account="cashier")
+
+    with client.session_transaction() as browser_session:
+        browser_session["staff_role"] = int(StaffRole.ADMIN)
+
+    assert client.get("/system/logs", headers={"Accept": "application/json"}).status_code == 403
+    assert client.post("/system/backup", json={"reason": "tampered role"}).status_code == 403
+
+    with app.app_context():
+        enter_maintenance_mode(
+            reason="maintenance role fallback boundary",
+            actor_id="A001",
+            stage="test",
+            message="test maintenance mode",
+        )
+    try:
+        maintenance_response = client.get("/system/database-maintenance")
+        assert maintenance_response.status_code == 403
+    finally:
+        with app.app_context():
+            exit_maintenance_mode(stage="test_cleanup", message="test cleanup")
 
 
 def test_promotion_status_filter_and_badges_on_list_page(client, db_session) -> None:

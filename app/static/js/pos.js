@@ -425,11 +425,17 @@
     });
   }
 
-  function adjustCartQuantity(batchId, delta) {
+  async function adjustCartQuantity(batchId, delta) {
     const item = state.cart.get(batchId);
     if (!item) {
       return;
     }
+    const payload = await fetchBatch(batchId);
+    const refreshed = normalizeBatchRecord(payload);
+    item.shelfStock = refreshed.shelfStock;
+    item.unitPrice = refreshed.unitPrice;
+    item.productId = refreshed.productId;
+    item.productName = refreshed.productName;
     const currentQuantity = toDraftQuantity(item.quantity) || 1;
     const shelfStock = toWholeStock(item.shelfStock);
     const nextQuantity = currentQuantity + delta;
@@ -459,6 +465,12 @@
     }
     const payload = await requestJson(`${config.lookupProductUrl}?product_id=${encodeURIComponent(productId)}`);
     renderCandidates(payload);
+    if (payload.defaultBatchId) {
+      const defaultBatch = payload.batches.find((item) => item.batchId === payload.defaultBatchId);
+      if (defaultBatch) {
+        addBatchToCart(normalizeBatchRecord(defaultBatch, payload));
+      }
+    }
     setStatus(`已加载商品 ${payload.productName} 的 ${payload.batches.length} 个可售批次。`);
   }
 
@@ -533,6 +545,24 @@
       setStatus("请至少添加一项商品后再结账。");
       return;
     }
+    for (const item of state.cart.values()) {
+      const payload = await fetchBatch(item.batchId);
+      const refreshed = normalizeBatchRecord(payload);
+      item.shelfStock = refreshed.shelfStock;
+      item.unitPrice = refreshed.unitPrice;
+      item.productId = refreshed.productId;
+      item.productName = refreshed.productName;
+      state.cart.set(item.batchId, item);
+      const shelfStock = toWholeStock(item.shelfStock);
+      if (toDraftQuantity(item.quantity) > shelfStock) {
+        renderCart();
+        saveDraftCart();
+        const message = `批次 ${item.batchId} 可售库存不足，最多 ${shelfStock}。`;
+        setStatus(message);
+        setScanFeedback(message, "danger");
+        return;
+      }
+    }
 
     const payload = await requestJson(config.checkoutUrl, {
       method: "POST",
@@ -567,6 +597,12 @@
         await searchMember();
       } else if (trigger.dataset.action === "checkout") {
         await submitCheckout();
+      } else if (trigger.dataset.action === "clear-cart") {
+        state.cart.clear();
+        clearDraftCart();
+        renderCart();
+        refreshPreview();
+        setStatus("购物车已清空。");
       } else if (trigger.dataset.action === "add-batch") {
         addBatchFromDataset(trigger.dataset);
       } else if (trigger.dataset.role === "remove") {
@@ -576,9 +612,9 @@
         refreshPreview();
         setStatus(`已将批次 ${trigger.dataset.batch} 从购物车移除。`);
       } else if (trigger.dataset.role === "quantity-decrement") {
-        adjustCartQuantity(trigger.dataset.batch, -1);
+        await adjustCartQuantity(trigger.dataset.batch, -1);
       } else if (trigger.dataset.role === "quantity-increment") {
-        adjustCartQuantity(trigger.dataset.batch, 1);
+        await adjustCartQuantity(trigger.dataset.batch, 1);
       }
     } catch (error) {
       setStatus(error.message || "操作失败。");
@@ -593,7 +629,7 @@
     scanBatchInput();
   });
 
-  document.addEventListener("change", (event) => {
+  document.addEventListener("change", async (event) => {
     const input = event.target.closest('[data-role="quantity"]');
     if (!input) {
       return;
@@ -609,6 +645,12 @@
       setStatus(`批次 ${batchId} 的数量必须为正整数。`);
       return;
     }
+    const payload = await fetchBatch(batchId);
+    const refreshed = normalizeBatchRecord(payload);
+    item.shelfStock = refreshed.shelfStock;
+    item.unitPrice = refreshed.unitPrice;
+    item.productId = refreshed.productId;
+    item.productName = refreshed.productName;
     const shelfStock = toWholeStock(item.shelfStock);
     if (shelfStock > 0 && quantity > shelfStock) {
       input.value = item.quantity;

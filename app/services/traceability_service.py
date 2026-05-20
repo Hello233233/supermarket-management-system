@@ -52,6 +52,8 @@ class TraceabilityService:
                 "shelfStock": format_quantity(batch.shelf_stock),
                 "shelfLocation": batch.shelf_location,
                 "expiryDate": batch.expiry_date.isoformat(),
+                "statusLabel": "已完结" if batch.is_archived else "活跃",
+                "isArchived": batch.is_archived,
             },
             "orders": self._collect_order_details(batch_id),
             "activities": self._collect_log_activities(batch_id),

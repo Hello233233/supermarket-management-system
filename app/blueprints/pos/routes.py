@@ -10,6 +10,7 @@ from app.services.checkout_service import CheckoutService
 from app.services.pos_catalog_service import PosCatalogService
 from app.utils.db import get_session
 from app.utils.errors import ValidationError
+from app.utils.formatting import format_display
 
 pos_bp = Blueprint("pos", __name__)
 
@@ -55,4 +56,11 @@ def preview():
 @roles_required(StaffRole.ADMIN, StaffRole.CASHIER)
 def checkout_result(order_id: str):
     order = CheckoutService(get_session()).get_order(order_id)
-    return render_template("pos/checkout_result.html", page_title="小票摘要", order=order)
+    points_earned = order.actual_amount if order.member_id else 0
+    return render_template(
+        "pos/checkout_result.html",
+        page_title="小票摘要",
+        order=order,
+        points_earned=points_earned,
+        format_display=format_display,
+    )

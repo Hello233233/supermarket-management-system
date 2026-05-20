@@ -663,6 +663,87 @@ def test_shelf_workbench_filters_and_batch_edit_page(client, db_session) -> None
     assert "B-SELLABLE" not in unsellable_html
 
 
+def test_shelf_workbench_paginates_and_preserves_filters(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    for index in range(1, 23):
+        seed_batch(
+            db_session,
+            batch_id=f"B-PAGEKEEP-{index:03d}",
+            warehouse_stock="1",
+            shelf_stock="1",
+            shelf_location="A-01-01",
+        )
+    archived = seed_batch(
+        db_session,
+        batch_id="B-PAGEKEEP-023",
+        warehouse_stock="1",
+        shelf_stock="1",
+        shelf_location="A-01-01",
+    )
+    archived.batch_status = 0
+    db_session.commit()
+
+    _login(client, account="warehouse")
+    page = client.get(
+        "/shelf",
+        query_string={
+            "batch_id": "PAGEKEEP",
+            "product_id": "PRD1",
+            "shelf_area": "A",
+            "shelf_number": "01",
+            "shelf_level": "01",
+            "state": "sellable",
+            "include_archived": "1",
+            "page": "2",
+        },
+    )
+
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert "B-PAGEKEEP-021" in html
+    assert "B-PAGEKEEP-022" in html
+    assert "B-PAGEKEEP-023" in html
+    assert "B-PAGEKEEP-001" not in html
+    assert "B-PAGEKEEP-020" not in html
+    assert "第 2 / 2 页" in html
+    assert "上一页" in html
+    assert "下一页" in html
+    for expected_query in (
+        "batch_id=PAGEKEEP",
+        "product_id=PRD1",
+        "shelf_area=A",
+        "shelf_number=01",
+        "shelf_level=01",
+        "state=sellable",
+        "include_archived=1",
+        "page=1",
+        "page=2",
+    ):
+        assert expected_query in html
+
+
+def test_shelf_transfer_copy_explains_full_position_move(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(
+        db_session,
+        batch_id="B-FULL-POSITION",
+        warehouse_stock="0",
+        shelf_stock="5",
+        shelf_location="A-01-01",
+    )
+
+    _login(client, account="warehouse")
+    page = client.get("/shelf/B-FULL-POSITION/edit")
+
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert "货架转移" in html
+    assert "完整货架库存" in html
+    assert "不支持部分转移" in html
+
+
 def test_inventory_endpoints_enforce_roles_and_validate_payloads(client, db_session) -> None:
     seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
     seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
@@ -1059,6 +1140,50 @@ def test_inventory_json_responses_use_integer_quantities(client, db_session) -> 
 # ---------------------------------------------------------------------------
 
 
+def test_inbound_batch_preview_rejects_archived_batches_and_returns_active_stock_context(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    active = seed_batch(
+        db_session,
+        batch_id="B-INB-PREVIEW-ACTIVE",
+        warehouse_stock="7",
+        shelf_stock="3",
+        shelf_location="A-03-02",
+    )
+    archived = seed_batch(
+        db_session,
+        batch_id="B-INB-PREVIEW-ARCHIVED",
+        warehouse_stock="0",
+        shelf_stock="0",
+    )
+    archived.batch_status = 0
+    db_session.commit()
+
+    _login(client, account="warehouse")
+
+    active_preview = client.get(
+        "/inventory/inbound/batch-preview",
+        query_string={"batch_id": "B-INB-PREVIEW-ACTIVE"},
+    )
+    assert active_preview.status_code == 200
+    active_payload = active_preview.get_json()
+    assert active_payload["manufactureDate"] == active.manufacture_date.isoformat()
+    assert active_payload["expiryDate"] == active.expiry_date.isoformat()
+    assert active_payload["warehouseStock"] == "7"
+    assert active_payload["shelfStock"] == "3"
+    assert active_payload["shelfLocation"] == "A-03-02"
+
+    archived_preview = client.get(
+        "/inventory/inbound/batch-preview",
+        query_string={"batch_id": "B-INB-PREVIEW-ARCHIVED"},
+    )
+    assert archived_preview.status_code in {404, 409}
+    assert "不存在或已归档" in archived_preview.get_json()["error"]
+
+
 def test_inbound_and_scrap_pages_hide_archived_batches(client, db_session) -> None:
     seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
     seed_product_graph(db_session)
@@ -1075,6 +1200,10 @@ def test_inbound_and_scrap_pages_hide_archived_batches(client, db_session) -> No
     assert "B-ACTIVE-OPTION" in scrap_html
     assert "B-ARCHIVED-OPTION" not in inbound_html
     assert "B-ARCHIVED-OPTION" not in scrap_html
+    assert 'value="B-ACTIVE-OPTION"' in inbound_html
+    assert 'value="B-ACTIVE-OPTION"' in scrap_html
+    assert 'value="B-ARCHIVED-OPTION"' not in inbound_html
+    assert 'value="B-ARCHIVED-OPTION"' not in scrap_html
 
 
 def test_archived_batch_cannot_be_used_for_inbound_or_scrap(client, db_session) -> None:
@@ -1131,6 +1260,12 @@ def test_shelf_workbench_include_archived_switch_controls_archived_visibility(
     assert "B-SHELF-ARCHIVED" not in default_html
     assert "包含已完结" in default_html
     assert "B-SHELF-ARCHIVED" in include_html
+    assert 'value="B-SHELF-ARCHIVED"' not in client.get(
+        "/inventory/inbound"
+    ).get_data(as_text=True)
+    assert 'value="B-SHELF-ARCHIVED"' not in client.get(
+        "/inventory/scrap"
+    ).get_data(as_text=True)
 
 
 def test_inventory_report_defaults_to_active_batches_and_can_include_archived(

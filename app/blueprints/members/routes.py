@@ -2,16 +2,24 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, flash, g, jsonify, redirect, render_template, request, url_for
+from time import time
+
+from flask import Blueprint, flash, g, jsonify, redirect, render_template, request, session, url_for
 
 from app.models.enums import StaffRole
 from app.policies.rbac import roles_required
+from app.repositories.system_repository import SystemRepository
+from app.services.audit_log_service import AuditLogService
 from app.services.member_level_service import MemberLevelService
 from app.services.member_service import MemberService
 from app.utils.db import get_session
-from app.utils.errors import ValidationError
+from app.utils.errors import AppError, ValidationError
 
 members_bp = Blueprint("members", __name__)
+
+_MEMBER_SEARCH_WINDOW_KEY = "member_phone_search_window"
+_MEMBER_SEARCH_THROTTLE_LIMIT = 6
+_MEMBER_SEARCH_WINDOW_SECONDS = 60
 
 
 def _payload() -> dict[str, object]:
@@ -33,6 +41,37 @@ def _member_to_dict(member) -> dict[str, object]:
         "points": f"{member.points:.2f}",
         "memberLevel": member.member_level,
     }
+
+
+def _enforce_member_search_throttle(db_session) -> None:
+    now = int(time())
+    window = session.get(_MEMBER_SEARCH_WINDOW_KEY)
+    if not isinstance(window, dict):
+        window = {"started_at": now, "count": 0}
+    started_at = int(window.get("started_at", now))
+    if now - started_at >= _MEMBER_SEARCH_WINDOW_SECONDS:
+        started_at = now
+        window = {"started_at": started_at, "count": 0}
+
+    search_count = int(window.get("count", 0)) + 1
+    session[_MEMBER_SEARCH_WINDOW_KEY] = {"started_at": started_at, "count": search_count}
+    if search_count <= _MEMBER_SEARCH_THROTTLE_LIMIT:
+        return
+
+    actor_id = g.current_staff.staff_id
+    AuditLogService(SystemRepository(db_session)).record(
+        actor_id=actor_id,
+        operation_type="member.search_throttled",
+        message="会员手机号搜索触发限流保护。",
+        metadata={
+            "actor_id": actor_id,
+            "source_ip": request.remote_addr or "",
+            "window_seconds": _MEMBER_SEARCH_WINDOW_SECONDS,
+            "attempt_count": search_count,
+        },
+    )
+    db_session.commit()
+    raise AppError("会员查询过于频繁，请稍后再试。", status_code=429)
 
 
 @members_bp.get("/members")
@@ -85,7 +124,9 @@ def search_member():
     phone = str(request.args.get("phone", "")).strip()
     if not phone:
         raise ValidationError("请输入会员手机号。")
-    member = MemberService(get_session()).find_by_phone(phone)
+    db_session = get_session()
+    _enforce_member_search_throttle(db_session)
+    member = MemberService(db_session).find_by_phone(phone)
     return jsonify(_member_to_dict(member))
 
 

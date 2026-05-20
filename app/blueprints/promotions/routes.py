@@ -13,7 +13,6 @@ from app.services.promotion_admin_service import PromotionAdminService
 from app.services.promotion_engine import PromotionEngine
 from app.utils.db import get_session
 from app.utils.errors import AppError, NotFoundError
-from app.utils.formatting import format_display
 
 promotions_bp = Blueprint("promotions", __name__, url_prefix="/promotions")
 
@@ -46,6 +45,12 @@ def _wants_json() -> bool:
     return request.is_json or "application/json" in request.headers.get("Accept", "")
 
 
+def _format_json_datetime(value) -> str | None:
+    if value is None:
+        return None
+    return value.replace(microsecond=0).strftime("%Y-%m-%d %H:%M:%S")
+
+
 def _serialize_strategy(item) -> dict[str, object]:
     business_status = PromotionAdminService.derive_business_status(item)
     return {
@@ -58,13 +63,13 @@ def _serialize_strategy(item) -> dict[str, object]:
         else None,
         "memberLevelReq": item.member_level_req,
         "productId": item.product_id,
-        "startTime": format_display(item.start_time),
-        "endTime": item.end_time.isoformat() if item.end_time else None,
+        "startTime": _format_json_datetime(item.start_time),
+        "endTime": _format_json_datetime(item.end_time),
         "isPermanent": bool(item.is_permanent_flag),
         "endTimeDisplay": (
             "永久生效"
             if item.is_permanent_flag
-            else (format_display(item.end_time) if item.end_time else "")
+            else (_format_json_datetime(item.end_time) if item.end_time else "")
         ),
         "businessStatus": business_status,
         "businessStatusLabel": BUSINESS_STATUS_LABELS[business_status],

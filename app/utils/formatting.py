@@ -21,6 +21,13 @@ def format_display(dt: datetime | None) -> str:
     return dt.replace(microsecond=0).isoformat()
 
 
+def format_date_display(value: date | None) -> str:
+    """Format date-only business fields consistently."""
+    if value is None:
+        return ""
+    return value.isoformat()
+
+
 def format_audit_display(dt: datetime) -> str:
     """Format to 2-decimal-seconds precision for audit/log page display."""
     micros = dt.microsecond

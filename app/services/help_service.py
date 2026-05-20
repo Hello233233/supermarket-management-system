@@ -236,11 +236,10 @@ class HelpService:
 
     def _missing_help_doc(self, module_name: str) -> dict[str, str]:
         return {
-            "title": f"HelpDoc 覆盖缺口：{module_name}",
+            "title": "此页面帮助尚未初始化",
             "content": (
-                f"SQL Server HelpDoc 表缺少 ModuleFileName={module_name} 的记录。"
-                "请先在真实 SQL Server 环境执行 sql/004_helpdoc_seed.sql，"
-                "或补充该页面对应的 HelpDoc 数据后再完成在线帮助验收。"
+                "帮助内容尚未初始化。请先按照页面标题和当前角色提示完成操作；"
+                "如需详细说明，请联系管理员补充在线帮助资料。"
             ),
         }
 
@@ -270,4 +269,5 @@ class HelpService:
             "role": role.name.lower(),
             "role_label": role.label,
             "roleGuidance": self._role_guidance(normalized, role),
+            "missingModuleName": normalized if not has_sql_help_doc else "",
         }

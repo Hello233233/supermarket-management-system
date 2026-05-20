@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, with_loader_criteria
 
 from app.models.product import Product
 from app.models.product_batch import ProductBatch
@@ -17,6 +17,22 @@ class ProductRepository(BaseRepository):
         statement = (
             select(Product)
             .options(selectinload(Product.supplier), selectinload(Product.batches))
+            .order_by(Product.product_id)
+        )
+        return list(self.session.scalars(statement))
+
+    def list_with_active_batches(self) -> list[Product]:
+        statement = (
+            select(Product)
+            .options(
+                selectinload(Product.supplier),
+                selectinload(Product.batches),
+                with_loader_criteria(
+                    ProductBatch,
+                    ProductBatch.batch_status == 1,
+                    include_aliases=True,
+                ),
+            )
             .order_by(Product.product_id)
         )
         return list(self.session.scalars(statement))

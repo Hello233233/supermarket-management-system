@@ -28,6 +28,20 @@ def test_pending_void_orders_are_the_only_reviewable_orders() -> None:
     assert not can_review_void(OrderStatus.VOID_REJECTED)
 
 
+def test_rejected_void_orders_are_final_and_cannot_be_resubmitted_or_reviewed() -> None:
+    assert not can_request_void(OrderStatus.VOID_REJECTED)
+    assert not can_review_void(OrderStatus.VOID_REJECTED)
+    assert not can_transition(OrderStatus.VOID_REJECTED, OrderStatus.PENDING_VOID)
+    assert not can_transition(OrderStatus.VOID_REJECTED, OrderStatus.VOIDED)
+
+    with pytest.raises(ConflictError):
+        ensure_transition(
+            OrderStatus.VOID_REJECTED,
+            OrderStatus.PENDING_VOID,
+            failure_message="Rejected void orders are final.",
+        )
+
+
 def test_state_machine_rejects_illegal_transition() -> None:
     assert can_transition(OrderStatus.COMPLETED, OrderStatus.PENDING_VOID)
     assert not can_transition(OrderStatus.COMPLETED, OrderStatus.VOIDED)

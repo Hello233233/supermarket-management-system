@@ -57,6 +57,7 @@ class AlertService:
     LOW_STOCK_THRESHOLD = 2
     NEAR_EXPIRY_DAYS = 3
     PAGE_SIZE = 20
+    SHELF_REMOVE_LOG_SCAN_LIMIT = 500
 
     def __init__(self, session: Session) -> None:
         self.session = session
@@ -348,7 +349,13 @@ class AlertService:
 
     def _latest_shelf_remove_statuses(self) -> dict[str, str]:
         logs, _total = SystemRepository(self.session).list_logs(
-            operation_type="stock.shelf_remove"
+            operation_type="stock.shelf_remove",
+            page_size=self.SHELF_REMOVE_LOG_SCAN_LIMIT,
+        )
+        active_batch_ids = set(
+            self.session.scalars(
+                select(ProductBatch.batch_id).where(ProductBatch.batch_status == 1)
+            )
         )
         statuses: dict[str, str] = {}
         for log in logs:
@@ -358,6 +365,8 @@ class AlertService:
                 continue
             batch_id = str(metadata.get("batch_id") or "")
             target_status = str(metadata.get("target_status") or "")
+            if batch_id not in active_batch_ids:
+                continue
             if batch_id and target_status and batch_id not in statuses:
                 statuses[batch_id] = target_status
         return statuses

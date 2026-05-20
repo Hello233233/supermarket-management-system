@@ -68,6 +68,7 @@ QR contract notes:
 | Method | Path | Purpose | Roles |
 |--------|------|---------|-------|
 | GET | `/inventory/inbound` | 入库登记页 | 仓储员、管理员 |
+| GET | `/inventory/inbound/batch-preview` | 入库前活跃批次预览 | 仓储员、管理员 |
 | POST | `/inventory/inbound` | 执行入库 | 仓储员、管理员 |
 | POST | `/inventory/inbound/{recordId}/revert` | 入库回退 | 仓储员、管理员 |
 | GET | `/inventory/scrap` | 库存报废页，可通过 `batch_id` 查询参数预选批次 | 仓储员、管理员 |
@@ -87,13 +88,15 @@ Shelf operation contract notes:
 - 后端通过统一的 `format_quantity()` 辅助函数处理所有数量到字符串/JSON 的转换，禁止各 service 分散使用 `:.3f` 等小数格式化。
 - `/inventory/inbound` 页面必须提供商品到已有批次的选择关系；当服务端收到 `product_id` 且该商品只有一个批次时可自动解析批次，存在多个批次时必须要求显式选择。
 - `/inventory/inbound` 不创建批次、不修改批次主数据，也不接收生产日期、到期日期、采购价或货架位置等批次维护字段；页面只允许输入入库数量和备注，成功后只增加目标批次 `WarehouseStock` 并写入 `stock.inbound` 结构化日志。
+- `GET /inventory/inbound/batch-preview` 只允许预览活跃批次；批次不存在或 `BatchStatus != 1` 时必须返回 404/409 或等价错误，不得返回已归档批次的生产日期、到期日期、库存或货位详情。
 - `GET /inventory/scrap?batch_id={batchId}` 必须在页面初始渲染时预选对应活跃批次，并触发现有报废预检展示批次、商品、仓库库存、货架库存、货架位置和到期日期；查询参数只能作为页面预填辅助，最终 `POST /inventory/scrap` 仍必须重新校验批次存在、未归档、库存位置、正整数数量和报废原因。
 - `/inventory/scrap/preview` 必须在最终报废前返回批次、商品、仓库库存、货架库存、货架位置和到期日期；预检不能替代最终 POST 的事务校验。
-- `GET /shelf` 必须作为批次/货位列表与筛选页提供批次、商品、仓库库存、货架库存、当前货位、到期日期、可售状态和进入批次作业页的入口；页面不得渲染上架、转移、下架动作表单，也不得要求用户自由填写完整货架位置文本。
+- `GET /shelf` 必须作为批次/货位列表与筛选页提供批次、商品、仓库库存、货架库存、当前货位、到期日期、可售状态、分页和进入批次作业页的入口；页面不得渲染上架、转移、下架动作表单，也不得要求用户自由填写完整货架位置文本。
 - `GET /shelf` 必须支持按 `batch_id`、`product_id`、区域/货架/层位组件和 `state` 筛选；`state` 至少支持 `all`、`sellable`、`unsellable`，其中 `sellable` 表示未过期且 `ShelfStock > 0`。
+- `GET /shelf` 必须支持 `page` 和 `page_size` 或等价分页参数；分页链接必须保留当前筛选条件，结果不得一次性渲染全部批次。
 - `GET /shelf` 不接受或依赖 `selected_batch_id` 展开操作区；批次行的动作入口必须链接到 `/shelf/{batchId}/edit`，并保留必要返回查询参数。
 - `GET /shelf/{batchId}/edit` 必须展示批次上下文，并渲染上架、转移、下架/暂存表单；表单必须携带隐藏 `batch_id`、正整数数量字段（适用于上架和下架）、区域/货架/层位组件（适用于上架和转移）和暂存不可售原因字段。
-- `POST /shelf/putaway` 与 `POST /shelf/transfer` 必须提交并校验区域、货架、层位组件，服务端统一规范化为 `ShelfLocation`（例如 `A-03-02`）后写入批次和结构化日志。
+- `POST /shelf/putaway` 与 `POST /shelf/transfer` 必须提交并校验区域、货架、层位组件，服务端统一规范化为 `ShelfLocation`（例如 `A-03-02`）后写入批次和结构化日志。货架转移表示移动该批次当前全部货架库存的位置，不提供数量输入；需要部分移出可售范围时必须使用下架/暂存表单。
 - 直接提交非法区域、货架、层位或绕过选择器提交任意 `shelf_location` 文本时，服务端必须拒绝并返回明确错误。
 - “暂存不可售”在当前 SQL 结构中不新增独立库存字段：下架数量从 `ShelfStock` 移回 `WarehouseStock`，并通过 `stock.shelf_remove` 日志中的 `target_status=held_unavailable`、原因、来源货位和 `availability_effect=not_sellable_until_putaway` 标识隔离口径；POS 仍只销售 `ShelfStock`。
 
@@ -118,7 +121,7 @@ Promotion contract notes:
 - 当 `permanent` 或 `permanent_effect` 为假，或用户在编辑页取消永久生效时，服务端不得恢复旧 `EndTime`；必须要求提交有效 `end_time`，缺失时返回 400 校验错误，不再静默默认今天后 30 天。
 - `POST /promotions` 与 `PATCH /promotions/{strategyId}` 必须校验 `StartTime` 不超过今天后推 1 年；非永久促销必须同时校验 `StartTime <= EndTime`。
 - 促销策略时间属于业务配置时间。服务端保存日期型 `end_time` 时必须写入当天 `23:59:59`，不得使用 `time.max`、`23:59:59.999999` 或 `9999-12-31` 哨兵值；促销列表、详情、编辑页和 JSON API 的 `startTime`/`endTime` 不得展示小数秒。
-- 促销 JSON 序列化必须区分机器字段与展示字段：`isPermanent` 为 boolean；`endTime` 为 ISO string 或 null，且不得返回中文字符串；`endTimeDisplay` 为展示字符串。永久促销必须返回 `{"isPermanent": true, "endTime": null, "endTimeDisplay": "永久生效"}`。
+- 促销 JSON 序列化必须区分机器字段与展示字段：`isPermanent` 为 boolean；`endTime` 为秒级 ISO string 或 null，且不得返回中文字符串或小数秒；`endTimeDisplay` 为展示字符串。永久促销必须返回 `{"isPermanent": true, "endTime": null, "endTimeDisplay": "永久生效"}`。
 
 ## POS & Sales
 
@@ -157,19 +160,24 @@ Promotion contract notes:
 
 - `/api/pos/checkout` 必须输出最终使用的 `BatchID` 列表、订单号、金额汇总与已应用促销结果。
 - `/api/pos/preview` 必须复用 `/api/pos/checkout` 的购物车行、会员解析、正整数数量、可售批次、库存上限和促销计算规则，并输出金额汇总与已应用促销结果；该接口为只读预览，不得创建 `Orders`/`OrderDetails`/`PromotionRelations`，不得扣减 `ProductBatches.ShelfStock`，不得增加 `Members.Points`，也不得写入结账类 `SystemLogs`。
-- `/api/pos/products` 与 `/api/pos/batches/{batchId}` 返回的可售批次用于整数数量购物车；当前版本不提供称重/散装小数数量销售能力。
+- `/api/pos/products` 与 `/api/pos/batches/{batchId}` 返回的可售批次用于整数数量购物车；当前版本不提供称重/散装小数数量销售能力。`/api/pos/products` 必须返回默认 FEFO 批次标识，前端在 `/pos` 渲染快速添加默认批次操作，并保留候选批次人工添加。
 - `/api/pos/products`、`/api/pos/batches/{batchId}`、`/api/pos/preview` 和 `/api/pos/checkout` 必须排除或拒绝已归档批次；若客户端直接提交已归档批次，服务端必须返回 409。
 - `/api/pos/checkout` 的每条商品数量必须为正整数；服务端必须拒绝小数、零或负数数量，不能只依赖前端输入控件。
 - `/api/pos/preview` 仅用于非空购物车；空购物车状态由 `/pos` 前端显示“添加商品后计算优惠”并继续允许会员绑定显示，提交结账仍必须被阻止。
 - `/pos` 前端购物车草稿只能使用 `sessionStorage` 保存当前标签页的未结算购物车行；结账成功必须清空，且不得跨标签页、浏览器重启或保存会员绑定状态；促销预览不得把会员绑定状态写入草稿。
+- `/pos` 一键清空购物车只清空当前购物车行、当前标签页草稿和促销预览，不得自动取消当前页面已经绑定的会员。
+- `/pos` 数量增减和提交结账前必须刷新相关批次的当前可售库存；库存变化导致不足时，应更新页面库存提示并阻止继续提交。
+- `/pos/checkout-result/{orderId}` 必须展示订单明细行小计；会员订单必须展示本单获得积分，散客订单说明不产生积分。
+- `/api/members/search` 必须对短窗口重复手机号查询执行防枚举频率限制；触发限制时返回 429 或等价 JSON 错误，并记录 `member.search_throttled` 或等价审计日志，metadata 可包含 actor、来源、窗口和次数，但不得记录批量手机号列表。
 - `/sales` 必须支持姓名关键词筛选，默认匹配收银员工姓名和会员姓名；分页和详情返回路径必须保留该筛选口径。
 - `/sales`、`/reports/sales` 和 `/reports/export?report=sales` 的用户可见交易时间统一显示到秒；未来新生成的销售业务时间写入秒级精度。
 - 销售按日期筛选时必须使用半开区间：开始日期为 `>= 当天 00:00:00`，结束日期为 `< 次日 00:00:00`；不得使用 `23:59:59.999999` 作为结束边界，且必须覆盖历史已有小数秒的 `TransactionTime` 记录。
-- 作废审批接口必须只允许管理员访问，并严格校验订单当前状态。
+- 作废审批接口必须只允许管理员访问，并严格校验订单当前状态。审批驳回订单不得再次提交作废申请；如产品后续要求重新提交，必须先显式修订规格、契约和状态机。
 - 所有删除接口都必须先执行“是否存在历史业务记录”的服务端校验。
 - `/reports/export?report=inventory` 必须使用与 `/reports/inventory` 一致的筛选参数和结果口径。
 - `/reports/inventory` 和 `/reports/export?report=inventory` 必须支持一致的状态筛选口径：`all`、`sellable`、`unsellable`；`sellable` 表示未过期且 `ShelfStock > 0`，`unsellable` 表示已过期或 `ShelfStock = 0`。
 - `/reports/inventory`、`/reports/export?report=inventory` 和 `/alerts` 默认排除已归档批次；若库存报表提供包含已归档开关，页面和导出必须使用同一口径。
+- `/traceability/{batchId}` 是已归档批次可见性的显式例外；追溯详情必须显示批次活跃/已归档状态标签，并继续保留完整生命周期记录。
 - `/system/logs`、批次追溯页面和其他审计类页面展示系统日志/审计/追溯时间时，必须保留历史小数秒语义但显示到小数点后 2 位；`/system/logs/export` 和未来审计/追溯导出必须显示到小数点后 5 位。
 - 页面、JSON、Excel、报表、追溯和日志中的 `datetime` 输出必须调用统一格式化 helper；不得裸输出 `datetime.isoformat()`。
 - `/alerts` 是预警发现与处理入口，不得直接执行库存写入。页面和 JSON 主列表必须按商品聚合，汇总同一商品所有活跃批次的仓库库存、货架库存和总库存，并展示阈值、预警类型、严重程度和处理建议。普通低库存等非到期预警不得展开所有普通批次，也不得提供商品汇总行级别的下架/报废动作。若同一商品同时命中低库存、临期、已过期、暂存不可售或不可售等多个类型，JSON 必须返回结构化 `recommendations` 数组，兼容 `recommendation` 字段不得丢失任何命中类型；页面应渲染为多条短建议或等价紧凑元素。
@@ -181,6 +189,7 @@ Promotion contract notes:
 - `/api/help/{moduleName}` 必须根据当前登录员工身份返回帮助内容，并支持按角色追加差异化说明。
 - 帮助标题和帮助正文必须优先来自 SQL Server `HelpDoc` 表，`moduleName` 必须稳定映射到 `HelpDoc.ModuleFileName`。
 - 代码默认帮助文案只能作为兜底；课程验收时，任一已登录页面缺少对应 `HelpDoc` 数据都视为在线帮助覆盖缺口。
+- 缺少 SQL `HelpDoc` 记录时，兜底标题和正文必须是用户友好的缺口提示，不得向普通用户展示 `sql/004_helpdoc_seed.sql` 路径、SQL Server 错误或部署技术细节；接口或页面可保留缺失 `moduleName` 与 `missing=true` 用于管理员定位。
 - 所有已登录可访问页面必须提供统一前端帮助入口，例如右下角圆形帮助按钮；点击后应调用 `/api/help/{moduleName}` 并以弹窗展示 `HelpTitle` 与 `HelpContent`。
 - 在线帮助验收必须逐页确认：页面有按钮、按钮可点击、弹窗可展示、当前页面 `moduleName` 有 SQL 数据支持。
 - 促销管理本期拆分页面边界：`promotions.list` 覆盖 `/promotions` 列表页，`promotions.detail` 覆盖 `/promotions/{strategyId}` 详情页，`promotions.form` 覆盖 `/promotions/new` 和 `/promotions/{strategyId}/edit` 表单页。
@@ -191,6 +200,7 @@ Promotion contract notes:
 - `/system/backup` 的当前目标语义为管理员触发 SQL Server 完整 `.bak` 备份；不得将 `.mdf` 或 `.ldf` 文件复制、下载或取出定义为 Web 管理功能。
 - `GET /system/database-maintenance` 是备份/恢复唯一页面入口；`GET /system/logs` 只承载日志筛选、查看和导出，不显示 `.bak` 表单、恢复强确认控件或开发态覆盖审计表。
 - `/system/backup` 必须只允许管理员访问，并在成功或失败后记录 `SystemLogs`；成功响应应包含备份文件名或路径、生成时间和结果状态。
+- `/system/backup` 生成的 `.bak` 文件名必须在同库同秒连续触发时仍唯一；文件名应保留数据库名、备份类型、时间戳和 `.bak` 后缀，并限制为安全字符。
 - `/system/backup` 应优先使用 SQL Server 实例默认备份目录；若部署环境需要显式覆盖，可通过应用配置 `SQL_SERVER_BACKUP_DIR` 指向 SQL Server 服务账号可写的目录。只有在无法获得 SQL Server 备份目录且不处于真实 SQL Server 环境时，才允许退回应用 `EXPORT_DIR`。
 - `/system/backup` 不得仅以“`BACKUP DATABASE` 未抛异常”就返回成功；必须在成功响应前完成服务端校验，至少确认 `RESTORE HEADERONLY` 可读取备份头，且 `RESTORE VERIFYONLY WITH CHECKSUM` 通过。
 - `/system/backup` 必须通过专用的非事务 SQL Server 维护连接执行；不得复用处于 ORM/会话事务中的连接执行 `BACKUP DATABASE`，否则会触发 SQL Server 3021。

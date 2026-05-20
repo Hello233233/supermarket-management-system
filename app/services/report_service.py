@@ -19,7 +19,7 @@ from app.models.product_batch import ProductBatch
 from app.services.common import format_quantity
 from app.services.sales_query_service import SalesQueryService
 from app.utils.errors import ValidationError
-from app.utils.formatting import format_display
+from app.utils.formatting import format_date_display, format_display
 
 
 @dataclass(slots=True)
@@ -148,7 +148,7 @@ class ReportService:
                 "productId": filters.product_id,
                 "supplierId": filters.supplier_id,
                 "batchId": filters.batch_id,
-                "expiringBefore": filters.expiring_before.isoformat()
+                "expiringBefore": format_date_display(filters.expiring_before)
                 if filters.expiring_before
                 else None,
                 "state": filters.state,
@@ -249,7 +249,7 @@ class ReportService:
             return False
         if filters.start and order.transaction_time < filters.start:
             return False
-        if filters.end and order.transaction_time > filters.end:
+        if filters.end and order.transaction_time >= filters.end:
             return False
         if filters.product_id and not any(
             detail.batch and detail.batch.product_id == filters.product_id
@@ -333,7 +333,7 @@ class ReportService:
             else None,
             "warehouseStock": format_quantity(batch.warehouse_stock),
             "shelfStock": format_quantity(batch.shelf_stock),
-            "expiryDate": batch.expiry_date.isoformat(),
+            "expiryDate": format_date_display(batch.expiry_date),
             "shelfLocation": batch.shelf_location,
             "sellableState": sellable_state,
             "batchStatus": batch.batch_status,

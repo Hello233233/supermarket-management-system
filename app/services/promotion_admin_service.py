@@ -17,6 +17,7 @@ from app.repositories.promotion_repository import PromotionRepository
 from app.services.member_level_service import MemberLevelService
 from app.services.unit_of_work import UnitOfWork
 from app.utils.errors import ConflictError, NotFoundError, ValidationError
+from app.utils.formatting import truncate_to_seconds
 
 
 class PromotionAdminService:
@@ -312,7 +313,7 @@ class PromotionAdminService:
         text = str(raw).strip()
         try:
             if "T" in text or " " in text:
-                return datetime.fromisoformat(text)
+                return truncate_to_seconds(datetime.fromisoformat(text))
             parsed_date = date.fromisoformat(PromotionAdminService._normalize_date_text(text))
         except ValueError as exc:
             raise ValidationError(f"{field_name}格式不正确。") from exc

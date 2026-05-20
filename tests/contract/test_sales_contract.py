@@ -190,6 +190,30 @@ def test_sales_endpoints_enforce_roles_and_return_contract_shapes(client, db_ses
     assert reject_payload["orderId"] == second_order_id
     assert reject_payload["status"] == "void_rejected"
 
+    resubmit_rejected = client.post(
+        f"/sales/{second_order_id}/void-request",
+        json={"reason": "Try to resubmit rejected void"},
+    )
+    assert resubmit_rejected.status_code == 409
+
+    rejected_detail = client.get(
+        f"/sales/{second_order_id}",
+        headers={"Accept": "application/json"},
+    )
+    rejected_detail_payload = rejected_detail.get_json()
+    assert rejected_detail.status_code == 200
+    assert rejected_detail_payload["orderStatus"]["key"] == "void_rejected"
+    assert rejected_detail_payload["voidActions"]["canRequest"] is False
+    assert rejected_detail_payload["voidActions"]["canApprove"] is False
+    assert rejected_detail_payload["voidActions"]["canReject"] is False
+
+    rejected_detail_page = client.get(f"/sales/{second_order_id}")
+    rejected_detail_html = rejected_detail_page.get_data(as_text=True)
+    assert rejected_detail_page.status_code == 200
+    assert "审批驳回" in rejected_detail_html
+    assert f'action="/sales/{second_order_id}/void-request"' not in rejected_detail_html
+    assert "提交作废申请" not in rejected_detail_html
+
     client.post("/logout")
     _login(client, account="warehouse")
 

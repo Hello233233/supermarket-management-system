@@ -325,6 +325,41 @@ def test_promotion_json_serializes_permanent_null_end_and_business_status(
     assert item["businessStatusLabel"] == "永久生效"
 
 
+def test_promotion_json_strips_fractional_seconds_from_datetime_fields(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="F241", account="finance241", role=StaffRole.FINANCE.value)
+    strategy = PromotionStrategy(
+        strategy_id="PROMO-MICRO-JSON",
+        strategy_name="Microsecond JSON",
+        discount_type=PromotionType.DISCOUNT.value,
+        discount_value=Decimal("0.10"),
+        threshold_amount=Decimal("100.00"),
+        start_time=datetime(2026, 6, 1, 8, 30, 45, 123456),
+        end_time=datetime(2026, 6, 15, 23, 59, 59, 987654),
+        is_permanent_flag=False,
+        status=RecordStatus.ACTIVE.value,
+    )
+    db_session.add(strategy)
+    db_session.commit()
+
+    _login(client, account="finance241")
+    response = client.get("/promotions", headers={"Accept": "application/json"})
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    item = next(
+        entry for entry in payload["strategies"] if entry["strategyId"] == strategy.strategy_id
+    )
+    assert item["startTime"] == "2026-06-01 08:30:45"
+    assert item["endTime"] == "2026-06-15 23:59:59"
+    assert item["endTimeDisplay"] == item["endTime"]
+    assert "." not in item["startTime"]
+    assert "." not in item["endTime"]
+    assert "." not in item["endTimeDisplay"]
+
+
 def test_promotion_list_has_derived_status_controls_and_permanent_instant_filter(
     client,
     db_session,

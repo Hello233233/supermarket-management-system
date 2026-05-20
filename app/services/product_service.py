@@ -92,6 +92,9 @@ class ProductService:
     def list_all_products(self) -> list[Product]:
         return self.products.list_all()
 
+    def list_products_with_active_batches(self) -> list[Product]:
+        return self.products.list_with_active_batches()
+
     def get_product(self, product_id: str) -> Product:
         product = self.products.get_by_id(product_id)
         if product is None:

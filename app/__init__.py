@@ -90,23 +90,6 @@ def create_app(config_overrides: dict | None = None) -> Flask:
             g.current_staff = None
             return maintenance_response
 
-        if is_maintenance_mode_enabled() and request.endpoint == "system.database_maintenance":
-            staff_role = session.get("staff_role")
-            if staff_role is not None:
-                try:
-                    role = StaffRole(int(staff_role))
-                except (TypeError, ValueError):
-                    role = None
-                if role is not None:
-                    g.current_staff = SimpleNamespace(
-                        staff_id=session.get("staff_id"),
-                        staff_name="维护观察会话",
-                        staff_auth=int(role),
-                        role=role,
-                        role_label=role.label,
-                    )
-                    return None
-
         try:
             db_session = get_session()
             staff_id = session.get("staff_id")
@@ -129,6 +112,23 @@ def create_app(config_overrides: dict | None = None) -> Flask:
                 or request.is_json
                 or "application/json" in request.headers.get("Accept", "")
             )
+            if is_maintenance_mode_enabled() and request.endpoint == "system.database_maintenance":
+                # Only trust the session role for the maintenance page after DB access failed.
+                staff_role = session.get("staff_role")
+                if staff_role is not None:
+                    try:
+                        role = StaffRole(int(staff_role))
+                    except (TypeError, ValueError):
+                        role = None
+                    if role is not None:
+                        g.current_staff = SimpleNamespace(
+                            staff_id=session.get("staff_id"),
+                            staff_name="维护观察会话",
+                            staff_auth=int(role),
+                            role=role,
+                            role_label=role.label,
+                        )
+                        return None
             if wants_json:
                 return jsonify({"error": message}), 503
             return (

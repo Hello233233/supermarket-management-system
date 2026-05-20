@@ -7,8 +7,8 @@
       </span>
     </div>
     {% if not help_data.hasSqlHelpDoc %}
-    <div class="alert alert-warning py-2 mb-3" role="alert">
-      当前页面的 SQL HelpDoc 数据缺失，需补齐后才能通过在线帮助课程验收。
+    <div class="alert alert-warning py-2 mb-3" role="alert" data-help-module="{{ help_data.missingModuleName }}">
+      当前页面帮助尚未初始化，请联系管理员补充在线帮助资料。
     </div>
     {% endif %}
     <p class="mb-3">{{ help_data.content }}</p>

@@ -9,6 +9,7 @@ from datetime import datetime, time, timedelta
 from io import BytesIO
 from math import ceil
 from pathlib import Path
+from uuid import uuid4
 
 from flask import current_app, g
 from openpyxl import Workbook
@@ -523,7 +524,7 @@ SELECT @BackupDirectory AS BackupDirectory;
     @staticmethod
     def _build_backup_file_name(database_name: str, generated_at: datetime) -> str:
         safe_database = re.sub(r"[^A-Za-z0-9_.-]+", "_", database_name).strip("._") or "database"
-        return f"{safe_database}-full-{generated_at:%Y%m%d%H%M%S}.bak"
+        return f"{safe_database}-full-{generated_at:%Y%m%d%H%M%S}-{uuid4().hex[:8]}.bak"
 
     def _execute_sql_server_backup(self, *, backup_path: Path, expected_database: str) -> str:
         bind = self.session.get_bind()

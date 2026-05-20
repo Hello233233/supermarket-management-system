@@ -9,7 +9,7 @@
           <div>
             <p class="text-uppercase text-muted small mb-1">小票摘要</p>
             <h1 class="h4 mb-1">{{ order.order_id }}</h1>
-            <p class="text-muted mb-0">{{ order.transaction_time.strftime("%Y-%m-%d %H:%M:%S") }}</p>
+            <p class="text-muted mb-0" data-checkout-time>{{ format_display(order.transaction_time) }}</p>
           </div>
           <div class="text-end">
             <p class="mb-1 text-muted">实收金额</p>
@@ -32,8 +32,8 @@
           </div>
           <div class="col-md-4">
             <div class="border rounded p-3 h-100">
-              <div class="text-muted small">优惠金额</div>
-              <div class="fw-semibold">{{ "%.2f"|format(order.total_amount - order.actual_amount) }}</div>
+              <div class="text-muted small">获得积分</div>
+              <div class="fw-semibold">{{ "%.2f"|format(points_earned) }}</div>
             </div>
           </div>
         </div>
@@ -47,6 +47,7 @@
                 <th>批次</th>
                 <th>数量</th>
                 <th>单价</th>
+                <th>小计</th>
               </tr>
             </thead>
             <tbody>
@@ -56,6 +57,7 @@
                 <td>{{ detail.batch_id }}</td>
                 <td>{{ detail.quantity }}</td>
                 <td>{{ "%.2f"|format(detail.sales_price) }}</td>
+                <td>{{ "%.2f"|format(detail.quantity * detail.sales_price) }}</td>
               </tr>
               {% endfor %}
             </tbody>

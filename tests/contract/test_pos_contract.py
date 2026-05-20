@@ -11,6 +11,7 @@ from app.models.promotion import PromotionRelation
 from tests.conftest import seed_batch, seed_member, seed_product_graph, seed_promotion, seed_staff
 
 POS_SCRIPT = Path("app/static/js/pos.js")
+CHECKOUT_RESULT_TEMPLATE = Path("app/templates/pos/checkout_result.html")
 
 
 def _login(client, *, account: str, password: str = "password123") -> None:
@@ -152,6 +153,125 @@ def test_pos_endpoints_enforce_roles_and_return_contract_shapes(client, db_sessi
 
     forbidden = client.get("/api/pos/products", query_string={"product_id": "PRD1"})
     assert forbidden.status_code == 403
+
+
+def test_pos_product_lookup_keeps_candidates_and_direct_adds_default_batch(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="C247A", account="cashier247a", role=StaffRole.CASHIER.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-FEFO-EARLY", shelf_stock="3", expiry_offset_days=2)
+    seed_batch(db_session, batch_id="B-FEFO-LATE", shelf_stock="3", expiry_offset_days=20)
+
+    _login(client, account="cashier247a")
+    response = client.get("/api/pos/products", query_string={"product_id": "PRD1"})
+    payload = response.get_json()
+
+    assert response.status_code == 200
+    assert payload["defaultBatchId"] == "B-FEFO-EARLY"
+    assert [item["batchId"] for item in payload["batches"]] == [
+        "B-FEFO-EARLY",
+        "B-FEFO-LATE",
+    ]
+
+    script = POS_SCRIPT.read_text(encoding="utf-8")
+    lookup_start = script.index("async function lookupProduct()")
+    lookup_end = script.index("async function fetchBatch", lookup_start)
+    lookup_body = script[lookup_start:lookup_end]
+    assert "renderCandidates(payload)" in lookup_body
+    assert "defaultBatchId" in lookup_body
+    assert "addBatchToCart" in lookup_body
+    assert "payload.batches.find" in lookup_body
+
+
+def test_pos_script_refreshes_server_stock_before_quantity_change_and_checkout() -> None:
+    script = POS_SCRIPT.read_text(encoding="utf-8")
+
+    adjust_start = script.index("async function adjustCartQuantity(batchId, delta)")
+    adjust_end = script.index("async function lookupProduct", adjust_start)
+    adjust_body = script[adjust_start:adjust_end]
+    assert re.search(r"async function adjustCartQuantity\(\s*batchId,\s*delta\s*\)", adjust_body)
+    assert re.search(r"await\s+fetchBatch\(\s*batchId\s*\)", adjust_body)
+    assert re.search(r"item\.shelfStock\s*=", adjust_body)
+    assert adjust_body.index("await fetchBatch") < adjust_body.index("state.cart.set")
+
+    submit_start = script.index("async function submitCheckout()")
+    submit_end = script.index("document.addEventListener", submit_start)
+    submit_body = script[submit_start:submit_end]
+    assert re.search(r"await\s+fetchBatch\(", submit_body)
+    assert re.search(r"item\.shelfStock\s*=", submit_body)
+    assert submit_body.index("await fetchBatch") < submit_body.index(
+        "requestJson(config.checkoutUrl"
+    )
+
+
+def test_pos_page_exposes_clear_cart_action_and_script_clears_visible_cart(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="C247B", account="cashier247b", role=StaffRole.CASHIER.value)
+
+    _login(client, account="cashier247b")
+    page = client.get("/pos")
+    html = page.get_data(as_text=True)
+    script = POS_SCRIPT.read_text(encoding="utf-8")
+
+    assert page.status_code == 200
+    assert 'data-action="clear-cart"' in html
+    assert 'trigger.dataset.action === "clear-cart"' in script
+    clear_start = script.index('trigger.dataset.action === "clear-cart"')
+    clear_end = script.index('} else if (trigger.dataset.action ===', clear_start + 1)
+    clear_branch = script[clear_start:clear_end]
+    assert "state.cart.clear()" in clear_branch
+    assert "state.member = null" not in clear_branch
+    assert "clearDraftCart()" in clear_branch
+    assert "renderCart()" in clear_branch
+    assert "refreshPreview()" in clear_branch
+
+
+def test_checkout_result_displays_row_subtotals_points_and_shared_time_format(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="C247C", account="cashier247c", role=StaffRole.CASHIER.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-RESULT", shelf_stock="5", expiry_offset_days=20)
+    seed_member(
+        db_session,
+        member_id="M-RESULT",
+        member_phone="13924740000",
+        member_level="gold",
+    )
+
+    _login(client, account="cashier247c")
+    checkout = client.post(
+        "/api/pos/checkout",
+        json={
+            "member_id": "M-RESULT",
+            "items": [{"batch_id": "B-RESULT", "quantity": "2"}],
+        },
+    )
+    assert checkout.status_code == 201
+    payload = checkout.get_json()
+
+    result_page = client.get(f"/pos/checkout-result/{payload['orderId']}")
+    html = result_page.get_data(as_text=True)
+
+    assert result_page.status_code == 200
+    assert "小计" in html
+    assert "25.00" in html
+    assert "获得积分" in html
+    assert payload["pointsEarned"] in html
+    assert "data-checkout-time" in html
+    checkout_time_html = html[
+        html.index("data-checkout-time") : html.index("data-checkout-time") + 80
+    ]
+    assert "." not in checkout_time_html
+
+    template = CHECKOUT_RESULT_TEMPLATE.read_text(encoding="utf-8")
+    assert "format_display" in template
+    assert "strftime(" not in template
 
 
 def test_pos_endpoints_validate_required_input_and_sellable_constraints(client, db_session) -> None:

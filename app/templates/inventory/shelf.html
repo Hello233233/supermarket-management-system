@@ -4,7 +4,7 @@
 <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3">
   <div>
     <h1 class="h3 mb-1">货架管理</h1>
-    <p class="text-muted mb-0">批次数：{{ batches|length }}</p>
+    <p class="text-muted mb-0">批次数：{{ total }}</p>
   </div>
 </div>
 
@@ -129,5 +129,11 @@
       {% endfor %}
     </tbody>
   </table>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <a class="btn btn-outline-secondary {% if not has_previous %}disabled{% endif %}" href="{% if has_previous %}{{ url_for('inventory.shelf_page') }}?{{ previous_query }}{% else %}#{% endif %}" {% if not has_previous %}aria-disabled="true"{% endif %}>上一页</a>
+  <div class="text-muted small" data-current-query="{{ current_query }}">第 {{ filters.page }} / {{ total_pages }} 页</div>
+  <a class="btn btn-outline-secondary {% if not has_next %}disabled{% endif %}" href="{% if has_next %}{{ url_for('inventory.shelf_page') }}?{{ next_query }}{% else %}#{% endif %}" {% if not has_next %}aria-disabled="true"{% endif %}>下一页</a>
 </div>
 {% endblock %}

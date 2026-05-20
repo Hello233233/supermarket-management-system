@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -124,8 +125,10 @@ class StaffService:
         if staff is None:
             raise NotFoundError(f"未找到员工 {staff_id}。")
 
+        changes: dict[str, object] = {}
         current_role = int(staff.staff_auth)
         current_employment_status = int(staff.employment_status)
+        current_phone = staff.staff_phone
         next_role = current_role
         next_employment_status = current_employment_status
 
@@ -164,20 +167,38 @@ class StaffService:
             )
         if "role" in payload and payload["role"] is not None:
             staff.staff_auth = next_role
+            if current_role != next_role:
+                changes["role"] = {"before": current_role, "after": next_role}
         if "employment_status" in payload and payload["employment_status"] is not None:
             staff.employment_status = next_employment_status
+            if current_employment_status != next_employment_status:
+                changes["employment_status"] = {
+                    "before": current_employment_status,
+                    "after": next_employment_status,
+                }
         if "staff_phone" in payload:
             phone = self._optional_phone(payload["staff_phone"])
             if phone and self.staff_repository.phone_exists(phone, exclude_staff_id=staff_id):
                 raise ConflictError(f"手机号 {phone} 已存在。")
             staff.staff_phone = phone
+            if current_phone != phone:
+                changes["staff_phone"] = {"before": current_phone, "after": phone}
         if "password" in payload and payload["password"]:
             staff.password = hash_password(self._required_password(payload.get("password")))
+            changes["password"] = {"changed": True}
 
+        audit_payload = {
+            "message": f"已更新员工 {staff.staff_id}",
+            "metadata": {
+                "staff_id": staff.staff_id,
+                "changed_fields": list(changes),
+                "changes": changes,
+            },
+        }
         self.system_repository.add_log(
             staff_id=actor_id,
             operation_type="staff.update",
-            operation_description=f"已更新员工 {staff.staff_id}",
+            operation_description=json.dumps(audit_payload, ensure_ascii=True, default=str),
         )
         self.session.commit()
         return staff

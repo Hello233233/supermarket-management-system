@@ -28,7 +28,7 @@ def _payload() -> dict[str, object]:
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def inbound_page():
     session = get_session()
-    products = ProductService(session).list_all_products()
+    products = ProductService(session).list_products_with_active_batches()
     return render_template("inventory/inbound.html", page_title="入库登记", products=products)
 
 
@@ -42,6 +42,8 @@ def preview_inbound_batch():
     batch = ProductBatchRepository(session).get_by_id(batch_id)
     if batch is None:
         return jsonify({"error": f"未找到批次 {batch_id}。"}), 404
+    if batch.batch_status != 1:
+        return jsonify({"error": f"批次 {batch_id} 不存在或已归档，无法入库预览。"}), 409
     product = batch.product
     today = date.today()
     return jsonify({
@@ -91,7 +93,7 @@ def revert_inbound(record_id: str):
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE)
 def scrap_page():
     session = get_session()
-    products = ProductService(session).list_all_products()
+    products = ProductService(session).list_products_with_active_batches()
     requested_batch_id = str(request.args.get("batch_id", "")).strip()
     selected_batch_id = ""
     selected_product_id = ""
@@ -143,6 +145,13 @@ def shelf_page():
         filters=workbench["filters"],
         include_archived=workbench["filters"]["includeArchived"],
         return_query=workbench["returnQuery"],
+        total=workbench["total"],
+        total_pages=workbench["totalPages"],
+        has_previous=workbench["hasPrevious"],
+        has_next=workbench["hasNext"],
+        previous_query=workbench["previousQuery"],
+        next_query=workbench["nextQuery"],
+        current_query=workbench["currentQuery"],
         state_options=workbench["stateOptions"],
         shelf_areas=SHELF_AREAS,
         shelf_numbers=SHELF_NUMBERS,

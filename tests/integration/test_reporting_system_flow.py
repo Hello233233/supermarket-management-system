@@ -6,7 +6,7 @@ from io import BytesIO
 
 from openpyxl import load_workbook
 
-from app.models import Product
+from app.models import Order, OrderDetail, Product
 from app.models.enums import StaffRole
 from app.utils.maintenance import enter_maintenance_mode, exit_maintenance_mode
 from tests.conftest import seed_batch, seed_member, seed_product_graph, seed_staff
@@ -673,3 +673,84 @@ def test_database_restore_maintenance_mode_blocks_business_requests(
     finally:
         with app.app_context():
             exit_maintenance_mode(stage="idle", message="测试结束。")
+
+
+def test_sales_report_and_export_apply_half_open_end_date_boundary(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="F240", account="finance240", role=StaffRole.FINANCE.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-T240", shelf_stock="5", expiry_offset_days=30)
+
+    report_day = (datetime.now(UTC).date() - timedelta(days=1))
+    included_time = datetime.combine(report_day, datetime.max.time()).replace(microsecond=0)
+    excluded_boundary = included_time + timedelta(seconds=1)
+    excluded_microsecond = excluded_boundary + timedelta(microseconds=1)
+
+    orders = [
+        Order(
+            order_id="ORD-T240-INCLUDED",
+            staff_id="F240",
+            member_id=None,
+            total_amount=Decimal("12.50"),
+            actual_amount=Decimal("12.50"),
+            transaction_time=included_time,
+            order_status=0,
+        ),
+        Order(
+            order_id="ORD-T240-EXCLUDED-BOUNDARY",
+            staff_id="F240",
+            member_id=None,
+            total_amount=Decimal("12.50"),
+            actual_amount=Decimal("12.50"),
+            transaction_time=excluded_boundary,
+            order_status=0,
+        ),
+        Order(
+            order_id="ORD-T240-EXCLUDED-MICRO",
+            staff_id="F240",
+            member_id=None,
+            total_amount=Decimal("12.50"),
+            actual_amount=Decimal("12.50"),
+            transaction_time=excluded_microsecond,
+            order_status=0,
+        ),
+    ]
+    db_session.add_all(orders)
+    db_session.flush()
+    db_session.add_all(
+        [
+            OrderDetail(
+                order_id=order.order_id,
+                batch_id="B-T240",
+                quantity=1,
+                sales_price=Decimal("12.50"),
+            )
+            for order in orders
+        ]
+    )
+    db_session.commit()
+
+    _login(client, "finance240")
+    query = {"start": report_day.isoformat(), "end": report_day.isoformat()}
+
+    report_response = client.get(
+        "/reports/sales",
+        query_string=query,
+        headers={"Accept": "application/json"},
+    )
+    assert report_response.status_code == 200
+    report_payload = report_response.get_json()
+    assert report_payload["summary"]["orderCount"] == 1
+    assert [order["orderId"] for order in report_payload["orders"]] == ["ORD-T240-INCLUDED"]
+
+    export_response = client.get(
+        "/reports/export",
+        query_string={"report": "sales", **query},
+    )
+    assert export_response.status_code == 200
+    workbook = load_workbook(BytesIO(export_response.data), data_only=True)
+    detail_rows = list(workbook["明细"].iter_rows(values_only=True))
+    exported_order_ids = [row[0] for row in detail_rows[1:]]
+    assert exported_order_ids == ["ORD-T240-INCLUDED"]

@@ -2,10 +2,12 @@
 
 from datetime import date, datetime
 
+from app.services.sales_query_service import SalesQueryService
 from app.utils.formatting import (
     date_to_exclusive_upper,
     format_audit_display,
     format_audit_export,
+    format_date_display,
     format_display,
     truncate_to_seconds,
 )
@@ -104,3 +106,13 @@ class TestDateToExclusiveUpper:
         end_date = date(2026, 5, 13)
         result = date_to_exclusive_upper(end_date)
         assert result.microsecond == 0
+
+
+class TestInventoryDateFilterFormatting:
+    def test_formats_date_only_fields_consistently(self):
+        assert format_date_display(date(2026, 5, 13)) == "2026-05-13"
+        assert format_date_display(None) == ""
+
+    def test_normalizes_inventory_date_filter_to_iso_date(self):
+        result = SalesQueryService.parse_date_filter("2026/05/13", field_label="到期日期")
+        assert result.isoformat() == "2026-05-13"

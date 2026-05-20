@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
+from math import ceil
 
 from sqlalchemy.orm import Session
 from werkzeug.datastructures import MultiDict
@@ -33,24 +34,36 @@ class ShelfWorkbenchFilters:
     shelf_location: str = ""
     state: str = "all"
     include_archived: bool = False
+    page: int = 1
 
 
 class ShelfService:
+    PAGE_SIZE = 20
+
     def __init__(self, session: Session) -> None:
         self.session = session
         self.batches = ProductBatchRepository(session)
 
     def workbench(self, payload: Mapping[str, object]) -> dict[str, object]:
         filters = self._parse_workbench_filters(payload)
+        query_args = {
+            "batch_id": filters.batch_id or None,
+            "product_id": filters.product_id or None,
+            "shelf_location": filters.shelf_location or None,
+            "shelf_area": filters.shelf_area or None,
+            "shelf_number": filters.shelf_number or None,
+            "shelf_level": filters.shelf_level or None,
+            "state": filters.state,
+            "include_archived": filters.include_archived,
+        }
+        total = self.batches.count_for_shelf_workbench(**query_args)
+        total_pages = max(1, ceil(total / self.PAGE_SIZE)) if total else 1
+        if total and filters.page > total_pages:
+            filters.page = total_pages
         batches = self.batches.list_for_shelf_workbench(
-            batch_id=filters.batch_id or None,
-            product_id=filters.product_id or None,
-            shelf_location=filters.shelf_location or None,
-            shelf_area=filters.shelf_area or None,
-            shelf_number=filters.shelf_number or None,
-            shelf_level=filters.shelf_level or None,
-            state=filters.state,
-            include_archived=filters.include_archived,
+            **query_args,
+            page=filters.page,
+            page_size=self.PAGE_SIZE,
         )
         return {
             "filters": {
@@ -62,9 +75,18 @@ class ShelfService:
                 "shelfLocation": filters.shelf_location,
                 "state": filters.state,
                 "includeArchived": filters.include_archived,
+                "page": filters.page,
+                "pageSize": self.PAGE_SIZE,
             },
             "stateOptions": SHELF_STATE_OPTIONS,
             "batches": [self._serialize_workbench_batch(batch) for batch in batches],
+            "total": total,
+            "totalPages": total_pages,
+            "hasPrevious": filters.page > 1,
+            "hasNext": filters.page < total_pages,
+            "previousQuery": self._build_return_query(filters, page=filters.page - 1),
+            "nextQuery": self._build_return_query(filters, page=filters.page + 1),
+            "currentQuery": self._build_return_query(filters, page=filters.page),
             "returnQuery": self._build_return_query(filters),
         }
 
@@ -195,10 +217,11 @@ class ShelfService:
             include_archived=self._parse_bool(
                 payload.get("include_archived") or payload.get("includeArchived")
             ),
+            page=self._parse_positive_int(payload.get("page"), default=1),
         )
 
     @staticmethod
-    def _build_return_query(filters: ShelfWorkbenchFilters) -> str:
+    def _build_return_query(filters: ShelfWorkbenchFilters, *, page: int | None = None) -> str:
         values = MultiDict()
         for key, value in (
             ("batch_id", filters.batch_id),
@@ -208,6 +231,7 @@ class ShelfService:
             ("shelf_level", filters.shelf_level),
             ("state", filters.state if filters.state != "all" else ""),
             ("include_archived", "1" if filters.include_archived else ""),
+            ("page", str(page) if page is not None and page > 0 else ""),
         ):
             if value:
                 values.add(key, value)
@@ -235,3 +259,13 @@ class ShelfService:
     @staticmethod
     def _parse_bool(raw_value: object) -> bool:
         return str(raw_value or "").strip().lower() in {"1", "true", "yes", "on"}
+
+    @staticmethod
+    def _parse_positive_int(raw_value: object, *, default: int) -> int:
+        if raw_value in (None, ""):
+            return default
+        try:
+            parsed = int(raw_value)
+        except (TypeError, ValueError):
+            return default
+        return parsed if parsed > 0 else default
