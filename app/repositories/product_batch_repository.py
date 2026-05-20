@@ -68,6 +68,21 @@ class ProductBatchRepository(BaseRepository):
         )
         return list(self.session.scalars(statement))
 
+    def list_shelf_occupancy(self) -> list[ProductBatch]:
+        statement = (
+            select(ProductBatch)
+            .options(joinedload(ProductBatch.product))
+            .where(ProductBatch.batch_status == 1)
+            .where(ProductBatch.shelf_stock > 0)
+            .where(ProductBatch.shelf_location.isnot(None))
+            .order_by(
+                ProductBatch.shelf_location,
+                ProductBatch.expiry_date,
+                ProductBatch.batch_id,
+            )
+        )
+        return list(self.session.scalars(statement))
+
     def list_for_shelf_workbench(
         self,
         *,

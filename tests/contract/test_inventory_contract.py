@@ -744,6 +744,160 @@ def test_shelf_transfer_copy_explains_full_position_move(client, db_session) -> 
     assert "不支持部分转移" in html
 
 
+def test_shelf_edit_page_renders_state_aware_layout_and_feedback_contract(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(
+        db_session,
+        batch_id="B-SHELF-FULL",
+        warehouse_stock="0",
+        shelf_stock="48",
+        shelf_location="A-01-01",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-SHELF-WAREHOUSE",
+        warehouse_stock="5",
+        shelf_stock="0",
+    )
+
+    _login(client, account="warehouse")
+
+    full_page = client.get("/shelf/B-SHELF-FULL/edit")
+    assert full_page.status_code == 200
+    full_html = full_page.get_data(as_text=True)
+    assert 'data-shelf-summary' in full_html
+    assert 'data-shelf-feedback' in full_html
+    assert "B-SHELF-FULL" in full_html
+    assert "Milk" in full_html
+    assert "仓库库存" in full_html
+    assert "货架库存" in full_html
+    assert "当前货位" in full_html
+    assert "到期日" in full_html
+    assert "可售" in full_html
+    assert 'data-shelf-action-form="putaway"' in full_html
+    assert 'data-shelf-action-form="transfer"' in full_html
+    assert 'data-shelf-action-form="remove"' in full_html
+    assert full_html.count("novalidate") == 3
+    assert (
+        'id="putaway_quantity" name="quantity" type="number" '
+        'min="1" step="1" max="0"'
+    ) in full_html
+    assert "仓库库存为 0，无法上架。" in full_html
+    assert 'data-shelf-action-submit="putaway"' in full_html
+    assert 'data-shelf-action-submit="putaway" disabled' in full_html
+    assert (
+        'id="remove_quantity" name="quantity" type="number" '
+        'min="1" step="1" max="48"'
+    ) in full_html
+    assert '<option value="A" selected>A</option>' in full_html
+    assert '<option value="01" selected>01</option>' in full_html
+    assert 'event.preventDefault()' in full_html
+    assert "fetch(form.action" in full_html
+    assert '"Accept": "application/json"' in full_html
+
+    warehouse_page = client.get("/shelf/B-SHELF-WAREHOUSE/edit")
+    assert warehouse_page.status_code == 200
+    warehouse_html = warehouse_page.get_data(as_text=True)
+    assert "未上架" in warehouse_html
+    assert (
+        'id="putaway_quantity" name="quantity" type="number" '
+        'min="1" step="1" max="5"'
+    ) in warehouse_html
+    assert 'data-shelf-action-submit="putaway" disabled' not in warehouse_html
+    assert "货架库存为 0，无法转移或下架。" in warehouse_html
+    assert 'data-shelf-action-submit="transfer" disabled' in warehouse_html
+    assert 'data-shelf-action-submit="remove" disabled' in warehouse_html
+    assert (
+        'id="remove_quantity" name="quantity" type="number" '
+        'min="1" step="1" max="0"'
+    ) in warehouse_html
+    assert 'id="remove_reason" name="reason" data-required-when-unavailable' in warehouse_html
+
+
+def test_shelf_action_form_errors_honor_accept_json(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(
+        db_session,
+        batch_id="B-SHELF-ERROR",
+        warehouse_stock="0",
+        shelf_stock="3",
+        shelf_location="A-01-01",
+    )
+
+    _login(client, account="warehouse")
+
+    response = client.post(
+        "/shelf/remove",
+        data={
+            "batch_id": "B-SHELF-ERROR",
+            "quantity": "1",
+            "target_status": "unavailable",
+        },
+        headers={"Accept": "application/json"},
+    )
+
+    assert response.status_code == 400
+    assert response.is_json
+    assert response.get_json()["error"] == "暂存不可售必须填写原因。"
+
+
+def test_shelf_edit_transfer_shows_selected_location_occupancy(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    supplier, _product = seed_product_graph(db_session)
+    db_session.add(
+        Product(
+            product_id="PRD-OCCUPIED",
+            supplier_id=supplier.supplier_id,
+            product_name="Yogurt",
+            unit="杯",
+            retail_price=Decimal("6.50"),
+            product_status=ProductStatus.ACTIVE.value,
+            category="Dairy",
+        )
+    )
+    db_session.commit()
+    seed_batch(
+        db_session,
+        batch_id="B-OCCUPIED-A",
+        warehouse_stock="0",
+        shelf_stock="3",
+        shelf_location="A-01-01",
+    )
+    seed_batch(
+        db_session,
+        batch_id="B-OCCUPIED-B",
+        product_id="PRD-OCCUPIED",
+        warehouse_stock="0",
+        shelf_stock="2",
+        shelf_location="A-01-01",
+    )
+
+    _login(client, account="warehouse")
+
+    response = client.get("/shelf/B-OCCUPIED-A/edit")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert 'data-shelf-occupancy-panel' in html
+    assert 'data-shelf-occupancy-list' in html
+    assert 'data-shelf-occupancy-empty' in html
+    assert 'data-shelf-occupancy-location' in html
+    assert 'data-shelf-occupancy-json' in html
+    assert "所选货位占用" in html
+    assert "空" in html
+    assert '"A-01-01"' in html
+    assert '"batchId": "B-OCCUPIED-A"' in html
+    assert '"productName": "Milk"' in html
+    assert '"batchId": "B-OCCUPIED-B"' in html
+    assert '"productName": "Yogurt"' in html
+    assert "renderShelfOccupancy" in html
+
+
 def test_inventory_endpoints_enforce_roles_and_validate_payloads(client, db_session) -> None:
     seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
     seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
@@ -1245,8 +1399,18 @@ def test_shelf_workbench_include_archived_switch_controls_archived_visibility(
 ) -> None:
     seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
     seed_product_graph(db_session)
-    seed_batch(db_session, batch_id="B-SHELF-ACTIVE", shelf_stock="1", shelf_location="A-01-01")
-    archived = seed_batch(db_session, batch_id="B-SHELF-ARCHIVED", shelf_stock="1", shelf_location="A-01-02")
+    seed_batch(
+        db_session,
+        batch_id="B-SHELF-ACTIVE",
+        shelf_stock="1",
+        shelf_location="A-01-01",
+    )
+    archived = seed_batch(
+        db_session,
+        batch_id="B-SHELF-ARCHIVED",
+        shelf_stock="1",
+        shelf_location="A-01-02",
+    )
     archived.batch_status = 0
     db_session.commit()
 

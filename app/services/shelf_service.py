@@ -103,7 +103,11 @@ class ShelfService:
         batch = self.batches.get_by_id(batch_id)
         if batch is None:
             raise NotFoundError(f"未找到批次 {batch_id}。")
-        return self._serialize_workbench_batch(batch)
+        context = self._serialize_workbench_batch(batch)
+        context["shelfOccupancyByLocation"] = self._serialize_shelf_occupancy(
+            self.batches.list_shelf_occupancy()
+        )
+        return context
 
     def putaway(self, payload: Mapping[str, object], *, actor_id: str) -> dict[str, str]:
         batch_id = str(payload.get("batch_id", "")).strip()
@@ -256,6 +260,9 @@ class ShelfService:
     @staticmethod
     def _serialize_workbench_batch(batch) -> dict[str, object]:
         sellable = StockService.is_batch_sellable(batch, on_date=date.today())
+        shelf_area, shelf_number, shelf_level = ShelfService._split_shelf_location(
+            batch.shelf_location
+        )
         return {
             "batchId": batch.batch_id,
             "productId": batch.product_id,
@@ -263,6 +270,9 @@ class ShelfService:
             "warehouseStock": format_quantity(batch.warehouse_stock),
             "shelfStock": format_quantity(batch.shelf_stock),
             "shelfLocation": batch.shelf_location or "",
+            "shelfArea": shelf_area,
+            "shelfNumber": shelf_number,
+            "shelfLevel": shelf_level,
             "currentLocation": batch.shelf_location or "未上架",
             "expiryDate": batch.expiry_date.isoformat(),
             "sellable": sellable,
@@ -271,6 +281,30 @@ class ShelfService:
             "batchStatus": batch.batch_status,
             "isArchived": batch.is_archived,
         }
+
+    @staticmethod
+    def _split_shelf_location(location: str | None) -> tuple[str, str, str]:
+        if not location:
+            return "", "", ""
+        parts = location.split("-")
+        if len(parts) != 3:
+            return "", "", ""
+        return parts[0], parts[1], parts[2]
+
+    @staticmethod
+    def _serialize_shelf_occupancy(batches) -> dict[str, list[dict[str, str]]]:
+        occupancy: dict[str, list[dict[str, str]]] = {}
+        for batch in batches:
+            if not batch.shelf_location:
+                continue
+            occupancy.setdefault(batch.shelf_location, []).append(
+                {
+                    "batchId": batch.batch_id,
+                    "productId": batch.product_id,
+                    "productName": batch.product.product_name if batch.product else "",
+                }
+            )
+        return occupancy
 
     @staticmethod
     def _parse_bool(raw_value: object) -> bool:

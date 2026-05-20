@@ -226,6 +226,59 @@ def test_shelf_batch_edit_page_tracks_inventory_actions(client, db_session) -> N
     assert "不可售" in after_unavailable_html
 
 
+def test_shelf_batch_edit_page_keeps_layout_state_in_sync_with_stock_actions(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=2)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-LAYOUT-SYNC", warehouse_stock="5", shelf_stock="0")
+
+    _login(client)
+
+    initial_page = client.get("/shelf/B-LAYOUT-SYNC/edit")
+    assert initial_page.status_code == 200
+    initial_html = initial_page.get_data(as_text=True)
+    assert 'data-shelf-feedback' in initial_html
+    assert 'data-shelf-action-form="putaway"' in initial_html
+    assert (
+        'id="putaway_quantity" name="quantity" type="number" '
+        'min="1" step="1" max="5"'
+    ) in initial_html
+    assert 'data-shelf-action-submit="putaway" disabled' not in initial_html
+    assert "货架库存为 0，无法转移或下架。" in initial_html
+    assert 'data-shelf-action-submit="transfer" disabled' in initial_html
+    assert 'data-shelf-action-submit="remove" disabled' in initial_html
+
+    putaway = client.post(
+        "/shelf/putaway",
+        json={
+            "batch_id": "B-LAYOUT-SYNC",
+            "quantity": "4",
+            "shelf_area": "A",
+            "shelf_number": "01",
+            "shelf_level": "01",
+        },
+    )
+    assert putaway.status_code == 200
+
+    after_putaway = client.get("/shelf/B-LAYOUT-SYNC/edit")
+    assert after_putaway.status_code == 200
+    after_html = after_putaway.get_data(as_text=True)
+    assert (
+        'id="putaway_quantity" name="quantity" type="number" '
+        'min="1" step="1" max="1"'
+    ) in after_html
+    assert (
+        'id="remove_quantity" name="quantity" type="number" '
+        'min="1" step="1" max="4"'
+    ) in after_html
+    assert 'data-shelf-action-submit="transfer" disabled' not in after_html
+    assert 'data-shelf-action-submit="remove" disabled' not in after_html
+    assert '<option value="A" selected>A</option>' in after_html
+    assert '<option value="01" selected>01</option>' in after_html
+
+
 # =============================================================================
 # Phase 13 / T102 — Product–Batch boundary enforcement tests
 # =============================================================================

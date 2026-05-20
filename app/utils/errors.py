@@ -44,7 +44,11 @@ class DatabaseOperationError(AppError):
 
 
 def _expects_json() -> bool:
-    return request.path.startswith("/api/") or request.is_json
+    return (
+        request.path.startswith("/api/")
+        or request.is_json
+        or "application/json" in request.headers.get("Accept", "")
+    )
 
 
 def register_error_handlers(app) -> None:

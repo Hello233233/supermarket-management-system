@@ -22,7 +22,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 商品与批次边界 | 商品编辑只维护商品主信息；商品卡片提供“新增批次”；批次行提供“编辑批次”；普通批次编辑不修改库存 | `tests/contract/test_inventory_contract.py`, `tests/contract/test_product_pages_contract.py` | 商品卡片截图、批次行入口截图、商品编辑页无批次字段截图、批次编辑页 `BatchID` 只读截图 |  |  |
 | 入库 | 选择已有商品和已有批次，只填写数量与备注；仓库库存增加且写入 `stock.inbound` 日志 | `tests/contract/test_inventory_contract.py` | 入库记录号、入库日志截图 |  |  |
-| 货架作业台 | 可按批次、商品、货位和可售状态筛选，并从批次行进入专用作业页执行动作 | `tests/contract/test_inventory_contract.py` | `/shelf` 筛选结果截图、批次行“选择批次”入口截图、`/shelf/{batchId}/edit` 批次作业页截图 |  |  |
+| 货架作业台 | 可按批次、商品、货位和可售状态筛选，并从批次行进入专用作业页执行动作；批次作业页按当前库存禁用不可用动作、预选当前货位、提交后在当前页反馈且不跳转原始 JSON | `tests/contract/test_inventory_contract.py` | `/shelf` 筛选结果截图、批次行“选择批次”入口截图、`/shelf/{batchId}/edit` 批次摘要截图、库存为 0 的动作禁用原因截图、当前货位预选截图、提交成功/失败反馈截图 |  |  |
 | 上架 | `WarehouseStock` 减少、`ShelfStock` 增加 | `tests/integration/test_inventory_flow.py` | 批次号、货架位 |  |  |
 | 转移 | 货架位置可更新且保留日志 | `tests/integration/test_inventory_flow.py` | 转移前后位置 |  |  |
 | 报废/下架 | 不可售库存减少并可追溯 | `tests/integration/test_inventory_flow.py` | 报废原因 / 下架记录 |  |  |
@@ -104,7 +104,7 @@
 | 入库登记 | `inventory.inbound` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
 | 库存报废 | `inventory.scrap` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
 | 货架管理 | `inventory.shelf` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
-| 批次货架作业 | `inventory.shelf.edit` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
+| 批次货架作业 | `inventory.shelf.edit` | 管理员、仓库员 | 核对批次摘要、库存为 0 的动作禁用说明、当前货位预选、页面内成功/错误反馈，不出现原始 JSON 页面 |  |  |  |  |  |  |  |
 | 库存预警 | `reports.alerts` | 管理员、仓库员 |  |  |  |  |  |  |  |  |
 | 批次追溯查询 | `reports.traceability_lookup` | 管理员、仓库员、财务 |  |  |  |  |  |  |  |  |
 | 批次追溯详情 | `reports.traceability` | 管理员、仓库员、财务 |  |  |  |  |  |  |  |  |

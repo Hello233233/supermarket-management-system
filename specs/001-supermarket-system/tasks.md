@@ -3615,3 +3615,116 @@ T045 Role-sensitive help delivery
   目标: 运行本 Phase 聚焦测试和 lint；如全量测试受环境限制，记录限制。
   验收标准: 目标测试通过，ruff 通过；任何未执行项都有明确原因。
   完成记录: 2026-05-20 已运行目标 GREEN：`$env:PYTHONPATH='.'; pytest tests/contract/test_product_pages_contract.py::TestProductListBatchActionButtons::test_product_list_all_status_orders_active_products_before_inactive tests/contract/test_product_pages_contract.py::TestNewBatchCreatePage::test_new_batch_page_has_batch_creation_form_fields tests/contract/test_product_pages_contract.py::TestBatchEditPage::test_batch_edit_page_allows_editing_dates_and_price_only tests/contract/test_product_pages_contract.py::TestBatchCreatePost::test_batch_create_defaults_stock_to_zero tests/contract/test_product_pages_contract.py::TestBatchCreatePost::test_batch_create_rejects_shelf_location_fields tests/integration/test_inventory_flow.py::test_batch_edit_rejects_direct_shelf_location_change -q`，结果 `6 passed`。已运行产品/库存聚焦回归 `pytest tests/contract/test_product_pages_contract.py tests/integration/test_inventory_flow.py -q`，结果 `56 passed`。已运行相关全量回归 `$env:PYTHONPATH='.'; pytest tests/contract tests/integration tests/unit -q`，结果 `269 passed, 11 skipped`；11 个 skip 均为 SQL Server migration smoke 缺少 `PHASE22_MSSQL_URL` 或 mssql `DATABASE_URL`。直接 `ruff check .` 与 `python -m ruff check .` 在系统 PATH/Python 下不可用，已使用项目虚拟环境运行 `.\.venv\Scripts\python.exe -m ruff check .`，结果 `All checks passed!`。
+
+---
+
+## Phase 27: Shelf Batch Operation Layout and Frontend Feedback
+
+**Goal**: 将 `/shelf/{batchId}/edit` 从“批次上下文 + 三个原始 POST 表单”收口为可直接交付给仓储员使用的批次货架作业界面：批次上下文更易扫描，操作区按当前库存状态启用/禁用，提交后留在页面内给出成功或错误反馈，不改变后端库存语义。
+
+**Investigation Basis**: 2026-05-20 只读巡检目标页 `http://127.0.0.1:5000/shelf/BAT202604300001/edit`。当前批次上下文为 `仓库 0 / 货架 48 / A-01-01 / 2026-11-16 / 可售`。页面信息架构符合 `/shelf` 列表选择批次再进入专用作业页的规格，但存在普通表单直接跳转 JSON、三个主按钮权重一致、当前货位未显式预选、动作可用性不随库存状态变化等前端体验问题。
+
+**Accepted Layout Direction**:
+1. 保留 `/shelf` 列表页“选择批次”入口和 `/shelf/{batchId}/edit` 专用作业页边界，不把动作表单重新放回列表页。
+2. 作业页顶部保持返回入口、批次号、商品名称和可售状态；其下使用一条紧凑批次摘要区展示仓库库存、货架库存、当前货位、到期日，便于扫码或人工核对后立即判断可操作项。
+3. 操作区仍分为上架、货架转移、下架处理三块，桌面三列、移动端纵向堆叠；每块只展示本动作必要字段，不新增营销式说明区或无关装饰。
+4. 当前批次不可执行的动作应在前端弱化或禁用，并显示短原因。例如仓库库存为 0 时禁用上架；货架库存为 0 时禁用转移和下架。服务端仍保留最终库存、归档、货位和数量校验。
+5. 货架转移应默认选中当前货位组件；下架数量应提示并限制到当前货架库存；上架数量应提示并限制到当前仓库库存。
+6. 三个动作的按钮层级应区分风险：上架可用主按钮，转移用普通主/次按钮，下架和暂存不可售使用更谨慎的样式与文案；暂存不可售时原因必填规则继续保留。
+7. 表单提交必须通过前端处理 JSON 响应，成功后显示反馈并刷新或同步批次摘要，失败时在当前页面显示错误，不让用户看到原始 JSON 页面。
+
+**Independent Test**: 以仓储员打开两个样例批次的作业页：A 批次 `warehouse_stock=0, shelf_stock=48, shelf_location=A-01-01`，B 批次 `warehouse_stock=5, shelf_stock=0, shelf_location=None`。A 页应禁用上架、启用转移和下架、货位下拉预选 `A-01-01`、下架数量最大值为 48；B 页应启用上架、禁用转移和下架、当前货位显示未上架。三类动作提交后不跳转原始 JSON，成功和失败均在当前页面可见；桌面和移动端布局不重叠、不横向溢出。
+
+- [X] T276 [US2] Add failing shelf edit layout and feedback contract tests
+  模块: `Tests / Shelf Edit UX`
+  输入依赖: `T249`, `T260`, `T275`
+  涉及文件或模块: `tests/contract/test_inventory_contract.py`, `tests/integration/test_inventory_flow.py`
+  目标:
+  1. 覆盖 `/shelf/{batchId}/edit` 渲染批次摘要区，包含批次号、商品、仓库库存、货架库存、当前货位、到期日和状态 badge。
+  2. 覆盖库存状态驱动的操作可用性：仓库库存为 0 时上架按钮禁用并显示原因；货架库存为 0 时转移和下架禁用并显示原因。
+  3. 覆盖上架和下架数量输入包含 `min="1"`、`step="1"` 与当前可用库存对应的 `max`；下架目标为暂存不可售时原因字段仍会被前端标记为 required。
+  4. 覆盖货架转移表单按当前 `ShelfLocation` 预选区域、货架、层位选项。
+  5. 覆盖三个动作表单具备前端 JSON 提交所需的稳定选择器和统一反馈容器，例如 `data-shelf-action-form` 与 `data-shelf-feedback`。
+  验收标准: 新增目标测试在当前实现下失败，失败原因分别指向缺少动作状态、缺少当前货位预选、缺少反馈容器或表单仍会直接跳转 JSON。
+  完成记录: 2026-05-20 已在 `tests/contract/test_inventory_contract.py` 新增 shelf edit 页面契约测试，并在 `tests/integration/test_inventory_flow.py` 新增库存动作后的页面状态同步测试。RED 命令：`$env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m pytest tests\contract\test_inventory_contract.py::test_shelf_edit_page_renders_state_aware_layout_and_feedback_contract tests\integration\test_inventory_flow.py::test_shelf_batch_edit_page_keeps_layout_state_in_sync_with_stock_actions -q`，结果 2 个目标测试失败，失败点为缺少 `data-shelf-summary` / `data-shelf-feedback` 等 Phase 27 前端契约。
+
+- [X] T277 [US2] Implement scan-friendly batch summary and responsive action layout in `app/templates/inventory/shelf_edit.html`
+  模块: `Template / Shelf Edit Layout`
+  输入依赖: `T276`
+  涉及文件或模块: `app/templates/inventory/shelf_edit.html`
+  目标:
+  1. 将顶部批次信息整理为“标题区 + 批次摘要区”：标题区保留返回货架管理、批次号、商品和状态 badge；摘要区四项固定展示仓库库存、货架库存、当前货位、到期日。
+  2. 保留三块操作区，但统一为紧凑边框表单面板，不在页面中嵌套卡片；桌面使用 `row g-3` 与 `col-lg-4`，移动端自然纵向堆叠。
+  3. 每块操作区标题下只放短说明：上架说明“从仓库转入货架”，转移说明“移动当前全部货架库存位置”，下架说明“从货架转回仓库或暂存不可售”。
+  4. 为每个表单增加稳定数据属性，供 JS 和测试定位；保留原有 `action`、`method`、`name` 字段，保证无 JS 时仍可提交到服务端。
+  5. 增加页面级反馈区域，放在批次摘要区和操作区之间，用于显示成功、校验错误或网络错误。
+  验收标准: 页面视觉层级先展示批次上下文，再展示可执行动作；移动端无表单字段重叠；既有 `T249/T260` 关于上下文和转移语义的断言不回退。
+  完成记录: 2026-05-20 已重构 `app/templates/inventory/shelf_edit.html`：标题区保留返回入口、批次号、商品和状态 badge；批次摘要区增加稳定 `data-shelf-summary`；三类动作保持桌面三列/移动堆叠的紧凑边框表单面板，并增加页面级 `data-shelf-feedback`。
+
+- [X] T278 [US2] Add state-aware action availability, quantity hints, and shelf-location defaults
+  模块: `Template+Service / Shelf Edit State`
+  输入依赖: `T276`, `T277`
+  涉及文件或模块: `app/services/shelf_service.py`, `app/templates/inventory/shelf_edit.html`, `tests/contract/test_inventory_contract.py`
+  目标:
+  1. 在 `ShelfService.get_batch_context()` 的序列化结果中补充货位组件字段，例如 `shelfArea`、`shelfNumber`、`shelfLevel`；未上架批次保持空字符串。
+  2. 模板根据 `warehouseStock` 是否为 0 禁用上架数量和确认按钮，并显示“仓库库存为 0，无法上架。”。
+  3. 模板根据 `shelfStock` 是否为 0 禁用转移和下架控件，并显示“货架库存为 0，无法转移或下架。”。
+  4. 上架数量 `max` 使用当前仓库库存，下架数量 `max` 使用当前货架库存；对应输入下方显示短提示，避免仓储员超量试错。
+  5. 转移表单的区域、货架、层位下拉默认选中当前货位；未上架时保持第一个合法选项但整体禁用。
+  验收标准: 前端状态与服务端最终校验一致，不能执行的动作被清楚解释；目标批次 `BAT202604300001` 的上架被禁用，转移默认显示 `A-01-01`。
+  完成记录: 2026-05-20 已在 `ShelfService.get_batch_context()` 序列化中补充 `shelfArea`、`shelfNumber`、`shelfLevel`；模板按仓库/货架库存禁用不可执行动作，补充 `max` 与短提示，转移下拉默认选中当前货位。
+
+- [X] T279 [US2] Intercept shelf action form submits and show inline JSON feedback
+  模块: `Template JS / Shelf Edit Feedback`
+  输入依赖: `T277`, `T278`
+  涉及文件或模块: `app/templates/inventory/shelf_edit.html`
+  目标:
+  1. 为 `data-shelf-action-form` 添加 submit 监听，调用 `event.preventDefault()` 后使用 `fetch()` 提交 `FormData`，请求头包含 `Accept: application/json`。
+  2. 提交期间禁用当前表单按钮并显示“正在处理...”；其他表单不被永久禁用。
+  3. 响应成功时在 `data-shelf-feedback` 显示成功消息，并通过刷新当前 edit 页或同步返回 payload 更新仓库库存、货架库存和当前货位；优先选择能保证页面状态与数据库一致的方案。
+  4. 响应失败时读取 JSON `error` 字段并在当前页面显示，不跳转到原始 JSON；网络异常显示“操作失败，请检查网络后重试。”。
+  5. 保留现有暂存不可售原因 required 同步逻辑，并与新的 submit 逻辑共存。
+  验收标准: 三类动作提交后用户留在批次作业页；成功、库存不足、非法货位、暂存不可售缺少原因等错误均在当前页面反馈；无 JS fallback 仍由服务端校验保护。
+  完成记录: 2026-05-20 已为 `data-shelf-action-form` 增加提交拦截、`fetch(FormData)`、JSON Accept、提交中按钮文案和页面内成功/失败反馈；成功后刷新当前作业页以同步库存状态。同步修正 `app/utils/errors.py`，使普通表单携带 `Accept: application/json` 时也返回 JSON 错误。
+
+- [X] T280 [US2] Sync shelf edit HelpDoc and manual verification notes
+  模块: `Docs+Help / Shelf Edit UX`
+  输入依赖: `T277-T279`
+  涉及文件或模块: `app/services/help_service.py`, `sql/004_helpdoc_seed.sql`, `docs/verification-checklist.md`, `specs/001-supermarket-system/tasks.md`
+  目标:
+  1. HelpDoc 说明批次作业页的三类动作、当前库存决定动作可用性、货架转移为完整货架库存移动。
+  2. 验收清单补充“不会跳转原始 JSON”“当前货位预选”“库存为 0 的动作禁用并说明原因”等人工核对点。
+  3. 不修改后端库存模型，不新增多货位批次库存能力。
+  验收标准: HelpDoc、任务计划和人工验收清单对前端行为描述一致；重复执行 HelpDoc seed 仍幂等。
+  完成记录: 2026-05-20 已同步 `app/services/help_service.py`、`sql/004_helpdoc_seed.sql` 和 `docs/verification-checklist.md`：说明库存状态决定动作可用性、转移移动当前完整货架库存、当前页内显示成功/错误反馈，以及人工验收需核对不跳转原始 JSON。
+
+- [X] T281 [US2] Run focused regression, lint, and browser acceptance for shelf edit layout
+  模块: `Validation / Shelf Edit UX`
+  输入依赖: `T276-T280`
+  涉及文件或模块: `tests/contract/test_inventory_contract.py`, `tests/integration/test_inventory_flow.py`, `app/templates/inventory/shelf_edit.html`, `/shelf`, `/shelf/{batchId}/edit`
+  目标:
+  1. 运行货架相关聚焦测试：`.\.venv\Scripts\python.exe -m pytest tests/contract/test_inventory_contract.py tests/integration/test_inventory_flow.py -q`。
+  2. 运行 lint：`.\.venv\Scripts\python.exe -m ruff check .`。
+  3. 浏览器验收桌面宽度下 `/shelf` 进入 `/shelf/BAT202604300001/edit`，确认批次摘要、动作启用/禁用、当前货位预选和提交反馈行为。
+  4. 浏览器验收移动宽度下操作区纵向堆叠且按钮、输入、说明不重叠；如 Browser viewport 不可用，记录替代截图或人工观察限制。
+  5. 记录真实 SQL Server 环境限制；若只使用 SQLite 或临时库验收，明确说明。
+  验收标准: 聚焦测试和 lint 通过；浏览器验收确认目标页不再暴露原始 JSON 提交体验，且布局在桌面和移动端均可用。
+  完成记录: 2026-05-20 已运行 RED 后 GREEN 目标测试，并在发现浏览器原生 required 拦截暂存不可售错误反馈后补充 `novalidate` 契约断言修复。最终聚焦回归 `$env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m pytest tests\contract\test_inventory_contract.py tests\integration\test_inventory_flow.py -q` 结果 `38 passed`。Lint `.\.venv\Scripts\python.exe -m ruff check .` 结果 `All checks passed!`。相关全量 SQLite 回归 `$env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m pytest tests\contract tests\integration tests\unit -q` 结果 `272 passed, 11 skipped`；11 个 skip 均为 SQL Server migration smoke 缺少 `PHASE22_MSSQL_URL` 或 mssql `DATABASE_URL`。浏览器验收使用临时 SQLite 验收库和 `127.0.0.1:5001` 临时服务，不触碰当前 5000 端口或真实 SQL Server 数据；桌面 1280px 下确认 `BAT202604300001` 摘要显示 `仓库库存 0 / 货架库存 48 / A-01-01 / 2026-11-16`，上架禁用，转移和下架启用，转移预选 `A-01-01`，下架 `max=48`，提交暂存不可售且缺少原因时停留当前页显示 `暂存不可售必须填写原因。` 而非原始 JSON。移动 390px 下三块动作纵向堆叠，无横向溢出。截图证据保存在 `tmp/phase27_shelf_edit_desktop.png` 与 `tmp/phase27_shelf_edit_mobile.png`。
+
+### Phase 27 Dependencies & Execution Notes
+
+**Phase 内依赖**:
+- T276 必须先执行，固定当前 UI 问题的 RED 测试。
+- T277 和 T278 都改 `shelf_edit.html`，建议串行执行；T278 可能同时改 `ShelfService` 序列化。
+- T279 依赖 T277 的稳定表单选择器和反馈容器。
+- T280 在行为定稿后同步 HelpDoc 与验收清单。
+- T281 作为收口验收，不提前执行。
+
+**与现有 Phase 的关系**:
+- 与 **T099/T249/T260**：继续保留 `/shelf` 列表选择批次、`/shelf/{batchId}/edit` 专用作业页、货架转移移动完整货架库存的既有决策。
+- 与 **Phase 26**：继续保持 `ShelfLocation` 只能通过货架作业维护，商品与批次新增/编辑不重新开放货位字段。
+- 与 **StockService**：本 Phase 只增强前端可用性和反馈，不放松服务端对归档批次、库存上限、货位组件、正整数数量和原因必填的最终校验。
+
+**建议执行顺序**: T276 → T277 → T278 → T279 → T280 → T281
+
+**总任务数**: T276-T281，共 **6 个待执行任务**。
