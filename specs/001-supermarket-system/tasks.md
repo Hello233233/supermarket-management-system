@@ -3114,7 +3114,7 @@ T045 Role-sensitive help delivery
 
 ## Phase 24: Comprehensive Seed Data / 全覆盖种子数据脚本
 
-**Status**: T236-T239 待实施。
+**Status**: T236-T239 已实施并完成真实验收。
 
 **Purpose**: 生成一份中等量级（~170行INSERT）、覆盖全部数据库约束维度、使用真实中文业务名称的SQL种子脚本 `sql/006_comprehensive_seed_data.sql`。该脚本覆盖10张核心业务表（HelpDoc除外，由004覆盖），每种约束情况2-3例，可供开发联调、手动验收和约束回归使用。
 
@@ -3168,7 +3168,7 @@ T045 Role-sensitive help delivery
   2. 如有 quickstart.md 或开发文档，补充种子数据执行顺序说明。
   验收标准: 新开发者可按头部注释独立完成数据库初始化。
 
-- [ ] T239 Phase 24 regression and acceptance
+- [X] T239 Phase 24 regression and acceptance
   模块: `Validation / Phase 24`
   输入依赖: `T236-T238`
   涉及文件或模块: `sql/006_comprehensive_seed_data.sql`
@@ -3178,6 +3178,7 @@ T045 Role-sensitive help delivery
   3. 验证订单金额、促销折扣、库存数量在页面上显示一致。
   4. 记录验收结果。
   验收标准: 全部页面可正常访问；无500错误；无数据不一致警告。
+  完成记录: 2026-05-20 已在 `MARTIX.SupermarketDB` 清空全部用户表数据后，依序执行 `sql/001_core_schema.sql`、`sql/002_constraints_and_reference_data.sql`、`sql/004_helpdoc_seed.sql`、`sql/006_comprehensive_seed_data.sql`。执行后 SQL 校验通过：HelpDoc=28、Staff=8、Suppliers=6、Products=17、ProductBatches=31、Members=12、PromotionStrategies=15、Orders=12、OrderDetails=27、PromotionRelations=12、SystemLogs=18；FK 约束未禁用/未失信，订单金额与促销折扣无不一致，核心页面 HelpDoc 均存在。浏览器以管理员账号登录后访问 `/products`、`/members`、`/sales`、`/promotions`、`/inventory/inbound`、`/shelf`、`/reports/inventory`、`/reports/sales`、`/alerts` 均正常加载且无 500；库存报表页面显示批次数 27、仓库库存 1871、货架库存 636，与 SQL 活跃批次汇总一致；销售报表显示订单数 12、实收净额 432.43，与 SQL 有效订单汇总一致。
 
 ### Phase 24 Dependencies & Execution Notes
 
