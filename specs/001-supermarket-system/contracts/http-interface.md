@@ -50,7 +50,7 @@ Product contract notes:
 
 Batch contract notes:
 - 批次新增和批次编辑必须使用商品下的独立批次入口；新增批次必须绑定已存在商品，`BatchID` 全局唯一，编辑批次时 `BatchID` 只读且不可修改。
-- 批次新增/编辑中的 `ShelfLocation` 不得由用户自由输入完整文本；页面应复用区域、货架、层位选择器，服务端可接受组件并规范化为 `A-03-02` 这类文本。
+- 批次新增/编辑不得接收或修改 `ShelfLocation`、`shelf_area`、`shelf_number`、`shelf_level` 等货位字段；商品与批次页面只读展示当前货位，货位变更必须通过 `/shelf` 上架、转移、下架等库存作业完成并写入结构化库存日志。
 - 新增批次默认 `WarehouseStock=0` 且 `ShelfStock=0`；真实到货数量必须通过 `/inventory/inbound` 登记。普通批次编辑中的库存字段只读或不提交，不能绕过 `stock.inbound`、上架、下架、报废或后续库存校正流水。
 - `POST /products/{productId}/batches/{batchId}/archive` 仅允许归档 `WarehouseStock + ShelfStock = 0` 且当前 `BatchStatus=1` 的批次；成功后写入 `SystemLogs`。
 - `POST /products/{productId}/batches/{batchId}/restore` 仅允许恢复当前 `BatchStatus=0` 的批次；成功后写入 `SystemLogs`。

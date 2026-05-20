@@ -14,7 +14,6 @@ from app.repositories.product_batch_repository import ProductBatchRepository
 from app.repositories.system_repository import SystemRepository
 from app.services.batch_label_service import BatchLabelService
 from app.services.common import format_quantity
-from app.services.stock_service import StockService
 from app.services.unit_of_work import UnitOfWork
 from app.utils.errors import ConflictError, NotFoundError, ValidationError
 
@@ -42,6 +41,7 @@ class ProductBatchService:
     def create_batch(
         self, product_id: str, payload: Mapping[str, object], *, actor_id: str
     ) -> tuple[ProductBatch, str]:
+        self._reject_shelf_location_payload(payload)
         batch_id = self.get_next_batch_id()
         if self.batches.get_by_id(batch_id):
             raise ConflictError(f"批次 {batch_id} 已存在。")
@@ -55,7 +55,7 @@ class ProductBatchService:
             warehouse_stock=0,
             shelf_stock=0,
             batch_status=1,
-            shelf_location=self._normalize_optional_shelf_location(payload),
+            shelf_location=None,
         )
         self._validate_batch(batch)
         self.batches.add(batch)
@@ -133,6 +133,7 @@ class ProductBatchService:
 
         if payload.get("batch_id") and str(payload["batch_id"]).strip() != batch_id:
             raise ValidationError("批次号不允许修改。")
+        self._reject_shelf_location_payload(payload)
 
         if "manufacture_date" in payload and payload.get("manufacture_date") not in (None, ""):
             batch.manufacture_date = self._date(
@@ -143,8 +144,6 @@ class ProductBatchService:
             batch.expiry_date = self._date(payload.get("expiry_date"), field_name="到期日期")
         if "purchase_price" in payload and payload.get("purchase_price") not in (None, ""):
             batch.purchase_price = self._decimal(payload.get("purchase_price"), field_name="采购价")
-        if self._has_shelf_location_payload(payload):
-            batch.shelf_location = self._normalize_optional_shelf_location(payload)
 
         self._validate_batch(batch)
 
@@ -200,15 +199,9 @@ class ProductBatchService:
         return any(key in payload for key in keys)
 
     @classmethod
-    def _normalize_optional_shelf_location(cls, payload: Mapping[str, object]) -> str | None:
-        has_components = any(
-            str(payload.get(key) or "").strip()
-            for key in ("shelf_area", "area", "shelf_number", "shelf", "shelf_level", "level")
-        )
-        raw_location = str(payload.get("shelf_location") or payload.get("location") or "").strip()
-        if not has_components and not raw_location:
-            return None
-        return StockService.normalize_shelf_location(payload if has_components else raw_location)
+    def _reject_shelf_location_payload(cls, payload: Mapping[str, object]) -> None:
+        if cls._has_shelf_location_payload(payload):
+            raise ValidationError("货位只能通过货架作业维护。")
 
     @staticmethod
     def _decimal(raw: object, *, field_name: str) -> Decimal:

@@ -469,7 +469,7 @@
   输入依赖: `T018`, `T021`, `specs/001-supermarket-system/spec.md`
   输出产物: 商品编辑页与更新提交的验证覆盖
   验收标准: `/products/S00001/edit` 可打开并提交有效修改；无效供应商、停用供应商、非法价格、非法日期、非法库存、重复或跨商品批次等错误输入被服务端拒绝，且不会产生部分更新。
-  后续修订: 2026-05-11 人工核对确认 `/products/{productId}/edit` 只应编辑商品主信息；批次日期、批次号、采购价、库存和货架位置校验应迁移到独立新增/编辑批次任务，普通商品编辑不得再作为库存或批次主数据入口。
+  后续修订: 2026-05-11 人工核对确认 `/products/{productId}/edit` 只应编辑商品主信息；批次日期、批次号、采购价、库存和货架位置校验应迁移到独立新增/编辑批次任务，普通商品编辑不得再作为库存或批次主数据入口。2026-05-20 Phase 26 进一步收口：`ShelfLocation` 不再作为普通批次新增/编辑字段，只能通过货架作业维护。
 
 - [X] T063 [US2] Complete supplier disable UI workflow in `app/blueprints/suppliers/routes.py`, `app/services/supplier_service.py`, `app/templates/suppliers/list.html`, `app/templates/suppliers/form.html`, `tests/contract/test_inventory_contract.py`
   模块: `US2 / Supplier Disable Closure`
@@ -1014,7 +1014,7 @@ T045 Role-sensitive help delivery
   涉及文件或模块: `app/services/product_batch_service.py`, `app/services/product_service.py`, `app/repositories/product_batch_repository.py`
   目标: 拆分或明确 `ProductService` 与 `ProductBatchService` 职责，避免商品更新混入批次新增/编辑。
   输出产物: 独立批次主数据服务，负责批次创建、批次加载、批次编辑字段校验、批次归属校验和批次二维码数据来源衔接。
-  验收标准: `ProductService.create_product()` 和 `ProductService.update_product()` 不再构造或更新 `ProductBatch`；批次服务校验批次必须属于当前商品、`BatchID` 不能重复、生产日期不得晚于到期日期、采购价非负、货架位置符合区域/货架/层位规则；既有批次二维码生成能力仍以 `BatchID` 为输入保留，不因页面拆分丢失。
+  验收标准: `ProductService.create_product()` 和 `ProductService.update_product()` 不再构造或更新 `ProductBatch`；批次服务校验批次必须属于当前商品、`BatchID` 不能重复、生产日期不得晚于到期日期、采购价非负；既有批次二维码生成能力仍以 `BatchID` 为输入保留，不因页面拆分丢失。2026-05-20 Phase 26 起，批次服务必须拒绝普通批次新增/编辑中的货位字段。
 
 - [X] T105 [US2] Add independent batch create route and page for existing products in `app/blueprints/products/routes.py`, `app/services/product_batch_service.py`, `app/templates/products/batch_form.html`
   模块: `US2 / Batch Create`
@@ -1023,8 +1023,8 @@ T045 Role-sensitive help delivery
   涉及文件或模块: `app/blueprints/products/routes.py`, `app/services/product_batch_service.py`, `app/templates/products/batch_form.html`
   目标: 新增 `/products/<product_id>/batches/new` 独立入口，用于给指定已存在商品新增批次。
   输出产物: 新增批次 GET 页面与提交路径，显示所属商品信息并填写新批次主数据。
-  前端支持: 页面展示商品编号、商品名称、分类、供应商、单位和状态；表单填写 `batch_id`、生产日期、到期日期、采购价、货架区域/货架/层位或现有货架位置字段；新增完成后可继续生成或查看该 `BatchID` 对应二维码。
-  验收标准: 只能给已存在商品新增批次；`batch_id` 全局唯一且不能为空；日期、采购价、货架位置合法；新批次库存默认 `WarehouseStock=0`、`ShelfStock=0`，真实到货数量必须走入库登记；若未来允许初始建档库存，必须在任务中追加 UI 文案和测试，不在本任务默认开放；批次二维码功能不回退。
+  前端支持: 页面展示商品编号、商品名称、分类、供应商、单位和状态；表单填写 `batch_id`、生产日期、到期日期和采购价；新增完成后可继续生成或查看该 `BatchID` 对应二维码。2026-05-20 Phase 26 起，新增批次页面不再填写货位字段。
+  验收标准: 只能给已存在商品新增批次；`batch_id` 全局唯一且不能为空；日期和采购价合法；新批次库存默认 `WarehouseStock=0`、`ShelfStock=0`，货位默认为未上架，真实到货数量必须走入库登记；若未来允许初始建档库存，必须在任务中追加 UI 文案和测试，不在本任务默认开放；批次二维码功能不回退。
 
 - [X] T106 [US2] Add independent batch edit route and page with immutable batch id in `app/blueprints/products/routes.py`, `app/services/product_batch_service.py`, `app/templates/products/batch_form.html`
   模块: `US2 / Batch Edit`
@@ -1033,8 +1033,8 @@ T045 Role-sensitive help delivery
   涉及文件或模块: `app/blueprints/products/routes.py`, `app/services/product_batch_service.py`, `app/templates/products/batch_form.html`
   目标: 新增 `/products/<product_id>/batches/<batch_id>/edit` 独立入口，用于编辑已有批次主数据。
   输出产物: 编辑批次 GET 页面与提交路径，预填旧数据并只读展示 `batch_id`。
-  前端支持: 允许修改生产日期、到期日期、采购价、货架位置等批次主信息；`batch_id` 只读展示，不作为可编辑输入；保留批次二维码查看或生成入口。
-  验收标准: 服务端确认批次属于当前商品；绕过前端提交不同 `batch_id` 时拒绝或忽略且不迁移主键；普通批次编辑不作为常规库存变更入口。
+  前端支持: 允许修改生产日期、到期日期和采购价等批次主信息；`batch_id` 只读展示，不作为可编辑输入；当前货位只读展示，保留批次二维码查看或生成入口。
+  验收标准: 服务端确认批次属于当前商品；绕过前端提交不同 `batch_id` 时拒绝或忽略且不迁移主键；普通批次编辑不作为常规库存或货位变更入口。
 
 - [X] T107 [US2] Keep batch inventory fields read-only in normal batch edit and document separate correction work in `app/services/product_batch_service.py`, `app/templates/products/batch_form.html`, `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/quickstart.md`, `docs/verification-checklist.md`
   模块: `US2 / Batch Inventory Boundary`
@@ -3571,3 +3571,47 @@ T045 Role-sensitive help delivery
 **建议执行顺序**: T240-T249 → T250-T256 → T257-T263 与 T265（T264 跳过）→ T266 → T267 → T268 → T269 → T270
 
 **总任务数**: T240–T270，共 **31 个编号**；其中 T264 为已跳过决策记录，实际待实施 **30 个任务**。
+
+---
+
+## Phase 26: Product/Batch Shelf Boundary and Product Ordering
+
+**Goal**: 收紧商品与批次页面的货位边界：`ShelfLocation` 只作为货架作业结果只读展示，所有货位变更统一走 `/shelf` 作业；同时在商品与批次列表“全部”状态下启用商品优先、停用商品靠后。
+
+**Independent Test**: 以仓储员打开商品与批次新增/编辑批次页面，不出现货位选择器；直接向批次新增或编辑接口提交货位字段返回校验错误且不会修改 `ShelfLocation`；访问 `/products?status=all` 时启用商品排序早于停用商品。
+
+- [X] T271 [US2] Update product/batch shelf boundary specs and contracts
+  模块: `US2 / Product Batch Shelf Boundary`
+  涉及文件或模块: `specs/001-supermarket-system/spec.md`, `specs/001-supermarket-system/contracts/http-interface.md`, `specs/001-supermarket-system/data-model.md`, `specs/001-supermarket-system/quickstart.md`, `specs/001-supermarket-system/tasks.md`
+  目标: 明确批次新增/编辑不再接收或修改货位字段，商品与批次页面只读展示当前货位；记录商品列表全部状态启用优先排序。
+  验收标准: 规格、契约、数据模型、快速验收步骤和任务记录一致，不再把货架位置描述为普通批次主数据编辑项。
+  完成记录: 2026-05-20 已更新 `spec.md`、HTTP contract、data model、quickstart、verification checklist 和本任务记录；旧 T104-T106 中关于批次新增/编辑可维护货位的口径已追加 Phase 26 收口说明。
+
+- [X] T272 [US2] Add failing contract/integration tests for shelf read-only and product ordering
+  模块: `Tests / Product Batch Boundary`
+  涉及文件或模块: `tests/contract/test_product_pages_contract.py`, `tests/integration/test_inventory_flow.py`
+  目标: 先用测试固定新增/编辑批次无货位选择器、批次接口拒绝货位字段、全部商品启用优先排序。
+  验收标准: 新增目标测试在当前实现下失败，失败原因分别指向排序、模板选择器和直接货位写入仍存在。
+  完成记录: 2026-05-20 已新增/调整 `tests/contract/test_product_pages_contract.py` 和 `tests/integration/test_inventory_flow.py`。RED 命令：`$env:PYTHONPATH='.'; pytest tests/contract/test_product_pages_contract.py::TestProductListBatchActionButtons::test_product_list_all_status_orders_active_products_before_inactive tests/contract/test_product_pages_contract.py::TestNewBatchCreatePage::test_new_batch_page_has_batch_creation_form_fields tests/contract/test_product_pages_contract.py::TestBatchEditPage::test_batch_edit_page_allows_editing_dates_and_price_only tests/contract/test_product_pages_contract.py::TestBatchCreatePost::test_batch_create_rejects_shelf_location_fields tests/integration/test_inventory_flow.py::test_batch_edit_rejects_direct_shelf_location_change -q`，结果 5 个目标断言失败，失败原因符合预期。
+
+- [X] T273 [US2] Implement shelf read-only behavior in product/batch module
+  模块: `US2 / Product Batch Implementation`
+  涉及文件或模块: `app/templates/products/batch_form.html`, `app/services/product_batch_service.py`, `app/blueprints/products/routes.py`, `app/services/help_service.py`, `sql/004_helpdoc_seed.sql`
+  目标: 移除商品与批次新增/编辑中的货位选择器；批次新增/编辑接口拒绝 `shelf_location`、`shelf_area`、`shelf_number`、`shelf_level` 等货位字段；帮助文案同步说明货位需通过货架管理维护。
+  验收标准: 批次新增/编辑不能绕过 `/shelf` 直接改 `ShelfLocation`，已有当前货位仍可只读展示。
+  完成记录: 2026-05-20 已移除 `products/batch_form.html` 中新增/编辑批次货位选择器；`ProductBatchService` 在新增/编辑批次时拒绝货位字段并保持 `ShelfLocation` 仅由货架作业维护；产品路由不再传递货位选项；HelpDoc 默认文案和 SQL seed 已同步。
+
+- [X] T274 [US2] Implement active-first ordering for `/products?status=all`
+  模块: `US2 / Product List Ordering`
+  涉及文件或模块: `app/repositories/product_repository.py`, `app/services/product_service.py`
+  目标: 商品与批次列表无状态筛选或 `status=all` 时先按 `ProductStatus` 启用优先，再按商品编号稳定排序；启用/停用单独筛选保持原行为。
+  验收标准: `status=all` 下启用商品早于停用商品；分页总数和关键词筛选不变。
+  完成记录: 2026-05-20 已在 `ProductRepository.list_filtered()` 中对无状态筛选查询按 `ProductStatus, ProductID` 排序；指定启用/停用筛选时仍按商品编号排序。
+
+- [X] T275 [US2] Run focused regression and lint
+  模块: `Validation / Product Batch Boundary`
+  输入依赖: `T271-T274`
+  涉及文件或模块: `tests/contract/test_product_pages_contract.py`, `tests/integration/test_inventory_flow.py`, `app/`, `specs/`
+  目标: 运行本 Phase 聚焦测试和 lint；如全量测试受环境限制，记录限制。
+  验收标准: 目标测试通过，ruff 通过；任何未执行项都有明确原因。
+  完成记录: 2026-05-20 已运行目标 GREEN：`$env:PYTHONPATH='.'; pytest tests/contract/test_product_pages_contract.py::TestProductListBatchActionButtons::test_product_list_all_status_orders_active_products_before_inactive tests/contract/test_product_pages_contract.py::TestNewBatchCreatePage::test_new_batch_page_has_batch_creation_form_fields tests/contract/test_product_pages_contract.py::TestBatchEditPage::test_batch_edit_page_allows_editing_dates_and_price_only tests/contract/test_product_pages_contract.py::TestBatchCreatePost::test_batch_create_defaults_stock_to_zero tests/contract/test_product_pages_contract.py::TestBatchCreatePost::test_batch_create_rejects_shelf_location_fields tests/integration/test_inventory_flow.py::test_batch_edit_rejects_direct_shelf_location_change -q`，结果 `6 passed`。已运行产品/库存聚焦回归 `pytest tests/contract/test_product_pages_contract.py tests/integration/test_inventory_flow.py -q`，结果 `56 passed`。已运行相关全量回归 `$env:PYTHONPATH='.'; pytest tests/contract tests/integration tests/unit -q`，结果 `269 passed, 11 skipped`；11 个 skip 均为 SQL Server migration smoke 缺少 `PHASE22_MSSQL_URL` 或 mssql `DATABASE_URL`。直接 `ruff check .` 与 `python -m ruff check .` 在系统 PATH/Python 下不可用，已使用项目虚拟环境运行 `.\.venv\Scripts\python.exe -m ruff check .`，结果 `All checks passed!`。

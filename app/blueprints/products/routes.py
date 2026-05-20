@@ -18,12 +18,6 @@ from app.policies.rbac import roles_required
 from app.repositories.supplier_repository import SupplierRepository
 from app.services.product_batch_service import ProductBatchService
 from app.services.product_service import ProductService
-from app.services.stock_service import (
-    SHELF_AREAS,
-    SHELF_LEVELS,
-    SHELF_LOCATION_PATTERN,
-    SHELF_NUMBERS,
-)
 from app.utils.db import get_session
 
 products_bp = Blueprint("products", __name__, url_prefix="/products")
@@ -197,9 +191,6 @@ def new_batch(product_id: str):
         product=product,
         batch=None,
         next_batch_id=batch_service.get_next_batch_id(),
-        shelf_areas=SHELF_AREAS,
-        shelf_numbers=SHELF_NUMBERS,
-        shelf_levels=SHELF_LEVELS,
     )
 
 
@@ -228,27 +219,11 @@ def edit_batch(product_id: str, batch_id: str):
     session = get_session()
     ProductService(session).get_product(product_id)
     batch_ctx = ProductBatchService(session).get_batch_context(product_id, batch_id)
-    current_area = ""
-    current_shelf = ""
-    current_level = ""
-    raw_location = str(batch_ctx.get("shelfLocation") or "").strip()
-    if raw_location:
-        loc_match = SHELF_LOCATION_PATTERN.match(raw_location)
-        if loc_match:
-            current_area = loc_match.group("area")
-            current_shelf = loc_match.group("shelf")
-            current_level = loc_match.group("level")
     return render_template(
         "products/batch_form.html",
         page_title=f"编辑批次 {batch_id}",
         product=None,
         batch=batch_ctx,
-        shelf_areas=SHELF_AREAS,
-        shelf_numbers=SHELF_NUMBERS,
-        shelf_levels=SHELF_LEVELS,
-        current_shelf_area=current_area,
-        current_shelf_number=current_shelf,
-        current_shelf_level=current_level,
     )
 
 

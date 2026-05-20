@@ -67,11 +67,11 @@ class ProductRepository(BaseRepository):
             statement = statement.where(condition)
             count_statement = count_statement.where(condition)
 
-        statement = (
-            statement.order_by(Product.product_id)
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        )
+        if product_status is None:
+            statement = statement.order_by(Product.product_status, Product.product_id)
+        else:
+            statement = statement.order_by(Product.product_id)
+        statement = statement.offset((page - 1) * page_size).limit(page_size)
         total = int(self.session.scalar(count_statement) or 0)
         return list(self.session.scalars(statement)), total
 

@@ -344,6 +344,46 @@ class TestProductListBatchActionButtons:
         assert edit_a_url in html, f"Product list must contain edit link {edit_a_url}"
         assert edit_b_url in html, f"Product list must contain edit link {edit_b_url}"
 
+    def test_product_list_all_status_orders_active_products_before_inactive(
+        self, app, client, db_session
+    ):
+        seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+        supplier = Supplier(
+            supplier_id="SUP-ORDER",
+            company_name="Order Supplier",
+            contact_person="Li",
+            contact_phone="021-50000001",
+            business_status=BusinessStatus.ACTIVE.value,
+            address="Shanghai",
+        )
+        inactive_product = Product(
+            product_id="A-INACTIVE-FIRST",
+            supplier_id=supplier.supplier_id,
+            product_name="Inactive Product",
+            unit="盒",
+            retail_price=Decimal("8.00"),
+            product_status=ProductStatus.INACTIVE.value,
+            category="Dairy",
+        )
+        active_product = Product(
+            product_id="Z-ACTIVE-LAST",
+            supplier_id=supplier.supplier_id,
+            product_name="Active Product",
+            unit="盒",
+            retail_price=Decimal("9.00"),
+            product_status=ProductStatus.ACTIVE.value,
+            category="Dairy",
+        )
+        db_session.add_all([supplier, inactive_product, active_product])
+        db_session.commit()
+
+        _login(client, account="warehouse")
+        page = client.get("/products", query_string={"status": "all"})
+
+        assert page.status_code == 200
+        html = page.get_data(as_text=True)
+        assert html.index("Active Product") < html.index("Inactive Product")
+
 
 # ---------------------------------------------------------------------------
 # Phase 13 T101: New batch create page contract
@@ -387,9 +427,9 @@ class TestNewBatchCreatePage:
         assert 'name="manufacture_date"' in html
         assert 'name="expiry_date"' in html
         assert 'name="purchase_price"' in html
-        assert 'name="shelf_area"' in html
-        assert 'name="shelf_number"' in html
-        assert 'name="shelf_level"' in html
+        assert 'name="shelf_area"' not in html
+        assert 'name="shelf_number"' not in html
+        assert 'name="shelf_level"' not in html
 
     def test_new_batch_page_shows_readonly_system_batch_id(self, app, client, db_session):
         seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
@@ -438,7 +478,7 @@ class TestBatchEditPage:
     """GET /products/{productId}/batches/{batchId}/edit -- independent batch edit page.
 
     The batch edit page must pre-fill existing batch data, show batch_id as
-    read-only, allow editing dates/price/shelf location, and NOT expose
+    read-only, allow editing dates/price, show shelf location as read-only, and NOT expose
     warehouse_stock or shelf_stock as editable fields.
     """
 
@@ -505,7 +545,7 @@ class TestBatchEditPage:
         assert any(read_only_indicators), \
             "batch_id must be read-only on the batch edit page"
 
-    def test_batch_edit_page_allows_editing_dates_price_and_shelf(self, app, client, db_session):
+    def test_batch_edit_page_allows_editing_dates_and_price_only(self, app, client, db_session):
         seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
         supplier, product = seed_product_graph(db_session)
         today = date.today()
@@ -533,14 +573,10 @@ class TestBatchEditPage:
         assert 'name="expiry_date"' in html
         assert 'name="purchase_price"' in html
 
-        # Shelf location selectors must be present
-        shelf_selectors_present = (
-            'name="shelf_area"' in html
-            or 'name="shelf_number"' in html
-            or 'name="shelf_level"' in html
-        )
-        assert shelf_selectors_present, \
-            "Batch edit page must have shelf location selectors"
+        assert "当前货位" in html
+        assert 'name="shelf_area"' not in html
+        assert 'name="shelf_number"' not in html
+        assert 'name="shelf_level"' not in html
 
     def test_batch_edit_page_has_no_stock_input_fields(self, app, client, db_session):
         seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
@@ -617,9 +653,6 @@ class TestBatchCreatePost:
                 "manufacture_date": today.isoformat(),
                 "expiry_date": (today + timedelta(days=30)).isoformat(),
                 "purchase_price": "10.00",
-                "shelf_area": "A",
-                "shelf_number": "01",
-                "shelf_level": "01",
             },
         )
         assert response.status_code == 201
@@ -633,6 +666,27 @@ class TestBatchCreatePost:
             "New batch warehouse_stock must default to 0"
         assert batch.shelf_stock == 0, \
             "New batch shelf_stock must default to 0"
+
+    def test_batch_create_rejects_shelf_location_fields(self, app, client, db_session):
+        seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+        supplier, product = seed_product_graph(db_session)
+
+        _login(client, account="warehouse")
+        today = date.today()
+        response = client.post(
+            f"/products/{product.product_id}/batches",
+            json={
+                "manufacture_date": today.isoformat(),
+                "expiry_date": (today + timedelta(days=30)).isoformat(),
+                "purchase_price": "10.00",
+                "shelf_area": "A",
+                "shelf_number": "01",
+                "shelf_level": "01",
+            },
+        )
+
+        assert response.status_code == 400
+        assert "货位只能通过货架作业维护" in response.get_json()["error"]
 
     def test_batch_create_fails_for_nonexistent_product(self, app, client, db_session):
         seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)

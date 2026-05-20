@@ -391,6 +391,36 @@ def test_batch_edit_rejects_batch_id_change(client, db_session) -> None:
     assert batch.manufacture_date is not None
 
 
+def test_batch_edit_rejects_direct_shelf_location_change(client, db_session) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=2)
+    _supplier, product = seed_product_graph(db_session)
+    batch = seed_batch(
+        db_session,
+        batch_id="B-BATCH-LOC-LOCK",
+        warehouse_stock="0",
+        shelf_stock="5",
+        shelf_location="A-01-01",
+    )
+
+    _login(client)
+
+    response = client.patch(
+        f"/products/{product.product_id}/batches/{batch.batch_id}",
+        json={
+            "shelf_area": "B",
+            "shelf_number": "02",
+            "shelf_level": "01",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "货位只能通过货架作业维护" in response.get_json()["error"]
+    db_session.expire_all()
+    stored = db_session.get(ProductBatch, batch.batch_id)
+    assert stored is not None
+    assert stored.shelf_location == "A-01-01"
+
+
 def test_product_edit_cannot_create_or_modify_batches(client, db_session) -> None:
     """Product edit must NOT create or modify batches / stock.
 

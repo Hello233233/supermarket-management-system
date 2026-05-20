@@ -98,7 +98,7 @@
 - 作废回滚返回原始 `BatchID` 的 `ShelfStock`
 - 销售、入库、上架、下架、报废、作废回滚涉及的数量均必须为正整数
 - 新增批次只创建批次主数据，`WarehouseStock` 与 `ShelfStock` 默认均为 0；真实到货数量必须通过入库登记增加 `WarehouseStock`
-- 普通批次编辑不得直接修改 `WarehouseStock` 或 `ShelfStock`；如未来需要管理员库存校正，必须走独立库存校正动作并写入审计日志
+- 普通批次编辑不得直接修改 `WarehouseStock`、`ShelfStock` 或 `ShelfLocation`；`ShelfLocation` 是当前货架作业结果，只能通过上架、货架转移、下架/清空货架库存等库存作业变更并写入结构化日志；如未来需要管理员库存校正，必须走独立库存校正动作并写入审计日志
 - 过期、下架或无 `ShelfStock` 的批次不得参与结账
 - 仅 `WarehouseStock + ShelfStock = 0` 的活跃批次允许归档；归档只设置 `BatchStatus=0`，不删除批次主数据和历史记录
 - 已归档批次默认从商品批次列表、库存报表、预警、入库/报废下拉、货架工作台和 POS 可售批次候选中隐藏，但追溯仍可按 `BatchID` 查询

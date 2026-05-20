@@ -126,28 +126,6 @@
               <input class="form-control" id="purchase_price" name="purchase_price" type="number" min="0" step="0.01" value="{{ batch.purchasePrice }}">
             </div>
 
-            <div class="col-md-4">
-              <label class="form-label" for="batch_shelf_area">货架区域</label>
-              <select class="form-select" id="batch_shelf_area" name="shelf_area">
-                <option value="">不设置</option>
-                {% for area in shelf_areas %}<option value="{{ area }}" {% if area == current_shelf_area %}selected{% endif %}>{{ area }}</option>{% endfor %}
-              </select>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label" for="batch_shelf_number">货架</label>
-              <select class="form-select" id="batch_shelf_number" name="shelf_number">
-                <option value="">不设置</option>
-                {% for shelf in shelf_numbers %}<option value="{{ shelf }}" {% if shelf == current_shelf_number %}selected{% endif %}>{{ shelf }}</option>{% endfor %}
-              </select>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label" for="batch_shelf_level">层位</label>
-              <select class="form-select" id="batch_shelf_level" name="shelf_level">
-                <option value="">不设置</option>
-                {% for level in shelf_levels %}<option value="{{ level }}" {% if level == current_shelf_level %}selected{% endif %}>{{ level }}</option>{% endfor %}
-              </select>
-            </div>
-
             <div class="col-12">
               <div class="border rounded p-3 bg-light">
                 <h2 class="h6 mb-3">当前库存（只读，修改库存请通过入库、上架、下架或报废操作）</h2>
@@ -364,30 +342,8 @@
               <input class="form-control" id="purchase_price" name="purchase_price" type="number" min="0" step="0.01">
             </div>
 
-            <div class="col-md-4">
-              <label class="form-label" for="batch_shelf_area">货架区域</label>
-              <select class="form-select" id="batch_shelf_area" name="shelf_area">
-                <option value="">不设置</option>
-                {% for area in shelf_areas %}<option value="{{ area }}">{{ area }}</option>{% endfor %}
-              </select>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label" for="batch_shelf_number">货架</label>
-              <select class="form-select" id="batch_shelf_number" name="shelf_number">
-                <option value="">不设置</option>
-                {% for shelf in shelf_numbers %}<option value="{{ shelf }}">{{ shelf }}</option>{% endfor %}
-              </select>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label" for="batch_shelf_level">层位</label>
-              <select class="form-select" id="batch_shelf_level" name="shelf_level">
-                <option value="">不设置</option>
-                {% for level in shelf_levels %}<option value="{{ level }}">{{ level }}</option>{% endfor %}
-              </select>
-            </div>
-
             <div class="col-12">
-              <div class="text-muted small">新批次库存默认为 0，真实到货数量请通过入库登记增加。</div>
+              <div class="text-muted small">新批次库存默认为 0，货位默认为未上架；真实到货数量与货位变更请通过入库登记和货架作业处理。</div>
             </div>
           </div>
 
