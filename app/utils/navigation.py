@@ -4,9 +4,23 @@
 
 from __future__ import annotations
 
-from flask import url_for
+from datetime import date, datetime, time
 
-from app.models.enums import StaffRole
+from flask import url_for
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models.enums import (
+    EmploymentStatus,
+    OrderStatus,
+    RecordStatus,
+    StaffRole,
+)
+from app.models.member import Member
+from app.models.order import Order
+from app.models.product_batch import ProductBatch
+from app.models.promotion import PromotionStrategy
+from app.models.staff import Staff
 
 ALL_ROLES = tuple(StaffRole)
 
@@ -392,3 +406,138 @@ def build_dashboard_sections(role: StaffRole) -> list[dict[str, object]]:
 
 def get_workspace(role: StaffRole) -> dict[str, object]:
     return ROLE_WORKSPACE[role]
+
+
+def get_dashboard_metrics(
+    role: StaffRole, session: Session
+) -> list[dict[str, object]]:
+    """Return four role-specific metric cards using read-only aggregate queries."""
+    today = date.today()
+    today_start = datetime.combine(today, time.min)
+    month_start = datetime.combine(today.replace(day=1), time.min)
+    metrics: list[dict[str, object]]
+
+    if role == StaffRole.WAREHOUSE:
+        pending = session.scalar(
+            select(func.count()).select_from(ProductBatch).where(
+                ProductBatch.batch_status == 1,
+                ProductBatch.warehouse_stock > 0,
+                ProductBatch.shelf_location.is_(None),
+            )
+        )
+        low_stock = session.scalar(
+            select(func.count()).select_from(ProductBatch).where(
+                ProductBatch.batch_status == 1,
+                ProductBatch.shelf_location.isnot(None),
+                ProductBatch.shelf_stock > 0,
+                ProductBatch.shelf_stock < 2,
+            )
+        )
+        total = session.scalar(
+            select(func.count()).select_from(ProductBatch).where(
+                ProductBatch.batch_status == 1,
+            )
+        )
+        on_shelf = session.scalar(
+            select(func.count()).select_from(ProductBatch).where(
+                ProductBatch.batch_status == 1,
+                ProductBatch.shelf_location.isnot(None),
+                ProductBatch.shelf_stock > 0,
+            )
+        )
+        shelf_pct = round((on_shelf or 0) / (total or 1) * 100)
+        metrics = [
+            {"label": "待上架批次", "value": pending or 0, "unit": "批", "hint": "仓库有货但未分配货位"},
+            {"label": "货架低库存", "value": low_stock or 0, "unit": "批", "hint": "货架库存不足 2 件"},
+            {"label": "活跃批次数", "value": total or 0, "unit": "批", "hint": "当前在册批次总数"},
+            {"label": "货架覆盖率", "value": shelf_pct, "unit": "%", "hint": "已上架且有货的批次占比"},
+        ]
+
+    elif role == StaffRole.CASHIER:
+        today_orders = session.scalar(
+            select(func.count()).select_from(Order).where(
+                Order.transaction_time >= today_start,
+            )
+        )
+        today_amount = session.scalar(
+            select(func.sum(Order.actual_amount)).select_from(Order).where(
+                Order.transaction_time >= today_start,
+                Order.order_status != int(OrderStatus.VOIDED),
+            )
+        )
+        member_count = session.scalar(
+            select(func.count()).select_from(Member)
+        )
+        pending_voids = session.scalar(
+            select(func.count()).select_from(Order).where(
+                Order.order_status == int(OrderStatus.PENDING_VOID),
+            )
+        )
+        metrics = [
+            {"label": "今日交易笔数", "value": today_orders or 0, "unit": "笔", "hint": "今日全部订单"},
+            {"label": "今日有效交易额", "value": f"{today_amount or 0:.2f}", "unit": "元", "hint": "不含已作废订单"},
+            {"label": "会员总数", "value": member_count or 0, "unit": "人", "hint": "在册会员"},
+            {"label": "待处理作废", "value": pending_voids or 0, "unit": "单", "hint": "等待审批的作废申请"},
+        ]
+
+    elif role == StaffRole.ADMIN:
+        active_staff = session.scalar(
+            select(func.count()).select_from(Staff).where(
+                Staff.employment_status == int(EmploymentStatus.ACTIVE),
+            )
+        )
+        total = session.scalar(
+            select(func.count()).select_from(ProductBatch).where(
+                ProductBatch.batch_status == 1,
+            )
+        )
+        pending_voids = session.scalar(
+            select(func.count()).select_from(Order).where(
+                Order.order_status == int(OrderStatus.PENDING_VOID),
+            )
+        )
+        sellable = session.scalar(
+            select(func.count()).select_from(ProductBatch).where(
+                ProductBatch.batch_status == 1,
+                ProductBatch.shelf_stock > 0,
+                ProductBatch.expiry_date >= today,
+            )
+        )
+        metrics = [
+            {"label": "在职员工数", "value": active_staff or 0, "unit": "人", "hint": "当前在职员工"},
+            {"label": "活跃批次数", "value": total or 0, "unit": "批", "hint": "在册批次总数"},
+            {"label": "待审批作废", "value": pending_voids or 0, "unit": "单", "hint": "等待管理员审批"},
+            {"label": "可售批次数", "value": sellable or 0, "unit": "批", "hint": "未过期且有货架库存"},
+        ]
+
+    elif role == StaffRole.FINANCE:
+        month_amount = session.scalar(
+            select(func.sum(Order.actual_amount)).select_from(Order).where(
+                Order.transaction_time >= month_start,
+                Order.order_status != int(OrderStatus.VOIDED),
+            )
+        )
+        active_promotions = session.scalar(
+            select(func.count()).select_from(PromotionStrategy).where(
+                PromotionStrategy.status == int(RecordStatus.ACTIVE),
+            )
+        )
+        total = session.scalar(
+            select(func.count()).select_from(ProductBatch).where(
+                ProductBatch.batch_status == 1,
+            )
+        )
+        member_count = session.scalar(
+            select(func.count()).select_from(Member)
+        )
+        metrics = [
+            {"label": "本月净销售额", "value": f"{month_amount or 0:.2f}", "unit": "元", "hint": "不含已作废订单"},
+            {"label": "有效促销数", "value": active_promotions or 0, "unit": "个", "hint": "当前生效的促销策略"},
+            {"label": "活跃批次数", "value": total or 0, "unit": "批", "hint": "在册批次总数"},
+            {"label": "会员总数", "value": member_count or 0, "unit": "人", "hint": "在册会员"},
+        ]
+
+    else:
+        metrics = []
+
+    return metrics

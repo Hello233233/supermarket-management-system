@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -28,6 +29,7 @@ from app.utils.maintenance import get_maintenance_state, is_maintenance_mode_ena
 from app.utils.navigation import (
     build_dashboard_sections,
     build_navigation,
+    get_dashboard_metrics,
     get_workspace,
     resolve_role,
 )
@@ -158,7 +160,17 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         if g.current_staff is None:
             session.clear()
             return redirect(url_for("auth.login"))
-        return render_template("dashboard.html", page_title="工作台")
+        db_session = get_session()
+        role = resolve_role(g.current_staff)
+        today = date.today()
+        return render_template(
+            "dashboard.html",
+            page_title="工作台",
+            today_date=f"{today.year}年{today.month}月{today.day}日",
+            workspace=get_workspace(role),
+            dashboard_sections=build_dashboard_sections(role),
+            dashboard_metrics=get_dashboard_metrics(role, db_session),
+        )
 
     @app.context_processor
     def inject_navigation():
@@ -174,8 +186,6 @@ def create_app(config_overrides: dict | None = None) -> Flask:
                 current_role,
                 active_endpoint=request.endpoint,
             ),
-            "dashboard_sections": build_dashboard_sections(current_role),
-            "workspace": get_workspace(current_role),
         }
 
     app.register_blueprint(auth_bp)
