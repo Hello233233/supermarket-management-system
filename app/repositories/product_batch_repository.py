@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import joinedload
 
 from app.models.enums import ProductStatus
@@ -80,6 +80,8 @@ class ProductBatchRepository(BaseRepository):
         state: str = "all",
         on_date: date | None = None,
         include_archived: bool = False,
+        only_shelved: bool = True,
+        sort_by: str = "location",
         page: int | None = None,
         page_size: int | None = None,
     ) -> list[ProductBatch]:
@@ -93,6 +95,8 @@ class ProductBatchRepository(BaseRepository):
             state=state,
             on_date=on_date,
             include_archived=include_archived,
+            only_shelved=only_shelved,
+            sort_by=sort_by,
         ).options(joinedload(ProductBatch.product))
         if page is not None and page_size is not None:
             statement = statement.offset((page - 1) * page_size).limit(page_size)
@@ -110,6 +114,7 @@ class ProductBatchRepository(BaseRepository):
         state: str = "all",
         on_date: date | None = None,
         include_archived: bool = False,
+        only_shelved: bool = True,
     ) -> int:
         filtered = self._shelf_workbench_statement(
             batch_id=batch_id,
@@ -121,6 +126,8 @@ class ProductBatchRepository(BaseRepository):
             state=state,
             on_date=on_date,
             include_archived=include_archived,
+            only_shelved=only_shelved,
+            sort_by="location",
         )
         count_statement = select(func.count()).select_from(filtered.order_by(None).subquery())
         return int(self.session.scalar(count_statement) or 0)
@@ -137,11 +144,15 @@ class ProductBatchRepository(BaseRepository):
         state: str,
         on_date: date | None,
         include_archived: bool,
+        only_shelved: bool = True,
+        sort_by: str = "location",
     ):
         reference_date = on_date or date.today()
         statement = select(ProductBatch)
         if not include_archived:
             statement = statement.where(ProductBatch.batch_status == 1)
+        if only_shelved:
+            statement = statement.where(ProductBatch.shelf_location.isnot(None))
         if batch_id:
             statement = statement.where(ProductBatch.batch_id.ilike(f"%{batch_id}%"))
         if product_id:
@@ -168,7 +179,26 @@ class ProductBatchRepository(BaseRepository):
                     ProductBatch.expiry_date < reference_date,
                 )
             )
-        return statement.order_by(ProductBatch.expiry_date, ProductBatch.batch_id)
+        if sort_by == "product":
+            statement = statement.join(
+                Product, Product.product_id == ProductBatch.product_id
+            )
+            return statement.order_by(
+                Product.product_name,
+                ProductBatch.expiry_date,
+                ProductBatch.batch_id,
+            )
+        if sort_by == "expiry":
+            return statement.order_by(
+                ProductBatch.expiry_date,
+                ProductBatch.batch_id,
+            )
+        return statement.order_by(
+            case((ProductBatch.shelf_location.is_(None), 1), else_=0),
+            ProductBatch.shelf_location,
+            ProductBatch.expiry_date,
+            ProductBatch.batch_id,
+        )
 
     def add(self, batch: ProductBatch) -> ProductBatch:
         self.session.add(batch)

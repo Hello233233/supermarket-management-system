@@ -34,6 +34,8 @@ class ShelfWorkbenchFilters:
     shelf_location: str = ""
     state: str = "all"
     include_archived: bool = False
+    only_shelved: bool = True
+    sort_by: str = "location"
     page: int = 1
 
 
@@ -55,6 +57,7 @@ class ShelfService:
             "shelf_level": filters.shelf_level or None,
             "state": filters.state,
             "include_archived": filters.include_archived,
+            "only_shelved": filters.only_shelved,
         }
         total = self.batches.count_for_shelf_workbench(**query_args)
         total_pages = max(1, ceil(total / self.PAGE_SIZE)) if total else 1
@@ -62,6 +65,7 @@ class ShelfService:
             filters.page = total_pages
         batches = self.batches.list_for_shelf_workbench(
             **query_args,
+            sort_by=filters.sort_by,
             page=filters.page,
             page_size=self.PAGE_SIZE,
         )
@@ -75,6 +79,8 @@ class ShelfService:
                 "shelfLocation": filters.shelf_location,
                 "state": filters.state,
                 "includeArchived": filters.include_archived,
+                "onlyShelved": filters.only_shelved,
+                "sortBy": filters.sort_by,
                 "page": filters.page,
                 "pageSize": self.PAGE_SIZE,
             },
@@ -206,6 +212,10 @@ class ShelfService:
             )
             shelf_area, shelf_number, shelf_level = shelf_location.split("-")
 
+        sort_by = str(payload.get("sort_by") or "location").strip().lower()
+        if sort_by not in {"location", "expiry", "product"}:
+            sort_by = "location"
+
         return ShelfWorkbenchFilters(
             batch_id=str(payload.get("batch_id") or "").strip(),
             product_id=str(payload.get("product_id") or "").strip(),
@@ -217,6 +227,10 @@ class ShelfService:
             include_archived=self._parse_bool(
                 payload.get("include_archived") or payload.get("includeArchived")
             ),
+            only_shelved=not self._parse_bool(
+                payload.get("show_unshelved")
+            ),
+            sort_by=sort_by,
             page=self._parse_positive_int(payload.get("page"), default=1),
         )
 
@@ -231,6 +245,8 @@ class ShelfService:
             ("shelf_level", filters.shelf_level),
             ("state", filters.state if filters.state != "all" else ""),
             ("include_archived", "1" if filters.include_archived else ""),
+            ("sort_by", filters.sort_by if filters.sort_by != "location" else ""),
+            ("show_unshelved", "1" if not filters.only_shelved else ""),
             ("page", str(page) if page is not None and page > 0 else ""),
         ):
             if value:

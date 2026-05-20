@@ -144,6 +144,8 @@ def shelf_page():
         batches=workbench["batches"],
         filters=workbench["filters"],
         include_archived=workbench["filters"]["includeArchived"],
+        only_shelved=workbench["filters"]["onlyShelved"],
+        sort_by=workbench["filters"]["sortBy"],
         return_query=workbench["returnQuery"],
         total=workbench["total"],
         total_pages=workbench["totalPages"],

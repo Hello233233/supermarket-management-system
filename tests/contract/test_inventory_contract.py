@@ -42,7 +42,7 @@ def _get_with_rendered_context(app, client, path: str):
 def test_inventory_pages_pass_product_items_to_templates(app, client, db_session) -> None:
     seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
     seed_product_graph(db_session)
-    seed_batch(db_session, batch_id="B001")
+    seed_batch(db_session, batch_id="B001", shelf_location="A-01-01")
 
     _login(client, account="warehouse")
 
@@ -656,7 +656,7 @@ def test_shelf_workbench_filters_and_batch_edit_page(client, db_session) -> None
     assert 'id="putaway_quantity" name="quantity" type="number" min="1" step="1"' in edit_html
     assert '<option value="unavailable">暂存不可售</option>' in edit_html
 
-    unsellable = client.get("/shelf", query_string={"state": "unsellable"})
+    unsellable = client.get("/shelf", query_string={"state": "unsellable", "show_unshelved": "1"})
     assert unsellable.status_code == 200
     unsellable_html = unsellable.get_data(as_text=True)
     assert "B-WAREHOUSE" in unsellable_html
@@ -1245,8 +1245,8 @@ def test_shelf_workbench_include_archived_switch_controls_archived_visibility(
 ) -> None:
     seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
     seed_product_graph(db_session)
-    seed_batch(db_session, batch_id="B-SHELF-ACTIVE", shelf_stock="1")
-    archived = seed_batch(db_session, batch_id="B-SHELF-ARCHIVED", shelf_stock="1")
+    seed_batch(db_session, batch_id="B-SHELF-ACTIVE", shelf_stock="1", shelf_location="A-01-01")
+    archived = seed_batch(db_session, batch_id="B-SHELF-ARCHIVED", shelf_stock="1", shelf_location="A-01-02")
     archived.batch_status = 0
     db_session.commit()
 
