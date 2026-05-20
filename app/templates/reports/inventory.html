@@ -95,7 +95,7 @@
       {% for batch in batches %}
       <tr>
         <td>
-          <a class="text-decoration-none" href="{{ url_for('reports.traceability', batch_id=batch.batchId) }}">
+          <a class="text-decoration-none" href="{{ url_for('reports.traceability', batch_id=batch.batchId, ref='inventory') }}">
             {{ batch.batchId }}
           </a>
         </td>

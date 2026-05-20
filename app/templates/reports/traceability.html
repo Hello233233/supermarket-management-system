@@ -3,6 +3,12 @@
 {% block content %}
 <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3">
   <div>
+    {% set ref = request.args.get('ref', '') %}
+    {% if ref == 'inventory' %}
+    <a class="btn btn-outline-secondary btn-sm mb-2" href="{{ url_for('reports.inventory_report') }}">← 返回库存报表</a>
+    {% elif ref == 'alerts' %}
+    <a class="btn btn-outline-secondary btn-sm mb-2" href="{{ url_for('reports.alerts') }}">← 返回库存预警</a>
+    {% endif %}
     <h1 class="h3 mb-1">批次追溯</h1>
     <p class="text-muted mb-0">查看单个批次在入库、货架、销售和回滚中的完整轨迹。</p>
   </div>

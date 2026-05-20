@@ -201,7 +201,7 @@
             {% if alert.expiryRiskCount == 1 %}
             {% set batch = alert.expiryRiskBatches[0] %}
             <div class="expiry-batch-list">
-              <a class="text-decoration-none" href="{{ url_for('reports.traceability', batch_id=batch.batchId) }}">{{ batch.batchId }}</a>
+              <a class="text-decoration-none" href="{{ url_for('reports.traceability', batch_id=batch.batchId, ref='alerts') }}">{{ batch.batchId }}</a>
               <div class="text-muted expiry-batch-meta">
                 {{ batch.categoryLabel }} / 仓库 {{ batch.warehouseStock }} / 货架 {{ batch.shelfStock }} / 货位 {{ batch.shelfLocation or '未设置' }} / 到期 {{ batch.expiryDate }}
               </div>
@@ -217,7 +217,7 @@
                 {% for batch in alert.expiryRiskBatches %}
                 <li>
                   <div>
-                    <a class="text-decoration-none" href="{{ url_for('reports.traceability', batch_id=batch.batchId) }}">{{ batch.batchId }}</a>
+                    <a class="text-decoration-none" href="{{ url_for('reports.traceability', batch_id=batch.batchId, ref='alerts') }}">{{ batch.batchId }}</a>
                     <span class="text-muted small">/ {{ batch.categoryLabel }} / 到期 {{ batch.expiryDate }}</span>
                   </div>
                   <div class="text-muted expiry-batch-meta">
