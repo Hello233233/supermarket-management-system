@@ -3,7 +3,7 @@
     <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
       <h2 class="h5 mb-0">{{ help_data.title }}</h2>
       <span class="badge {% if help_data.hasSqlHelpDoc %}text-bg-success{% else %}text-bg-warning{% endif %}">
-        {% if help_data.hasSqlHelpDoc %}SQL 已覆盖{% else %}SQL 缺失{% endif %}
+        {% if help_data.hasSqlHelpDoc %}帮助已更新{% else %}帮助待补充{% endif %}
       </span>
     </div>
     {% if not help_data.hasSqlHelpDoc %}

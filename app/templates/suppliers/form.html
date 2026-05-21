@@ -1,70 +1,17 @@
 {% extends "base.html" %}
-
-{% block extra_head %}
-<style>
-  .system-readonly-field {
-    background-color: #f1f3f5;
-    border-color: #d0d7de;
-    color: #495057;
-    cursor: not-allowed;
-  }
-
-  .system-readonly-field:focus {
-    background-color: #f1f3f5;
-    border-color: #d0d7de;
-    box-shadow: none;
-  }
-
-  .status-switch-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: calc(1.5em + 0.75rem + 2px);
-    padding: 0.375rem 0.75rem;
-    border: 1px solid #ced4da;
-    border-radius: 0.375rem;
-    background: #fff;
-  }
-
-  .status-switch-card__meta {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .status-switch-card__label {
-    font-size: 1rem;
-    font-weight: 500;
-    line-height: 1.5;
-    color: #198754;
-  }
-
-  .status-switch-card__label.is-inactive {
-    color: #6c757d;
-  }
-
-  .status-switch-card .form-check {
-    display: flex;
-    align-items: center;
-    min-height: 0;
-    margin-bottom: 0;
-    padding-left: 0;
-  }
-
-  .status-switch-card .form-check-input {
-    width: 2.5rem;
-    height: 1.25rem;
-    margin: 0;
-    cursor: pointer;
-  }
-</style>
-{% endblock %}
+{% import "shared/ui.html" as ui %}
 
 {% block content %}
+{{ ui.page_header(
+  "编辑供应商" if supplier else "新增供应商",
+  "维护公司名称、联系人、联系电话、地址和经营状态。",
+  back_href=url_for('suppliers.list_suppliers'),
+  icon_name="supplier"
+) }}
 <div class="row justify-content-center">
   <div class="col-lg-8">
-    <div class="card shadow-sm">
+    <div class="card ui-form-card">
       <div class="card-body p-4">
-        <h1 class="h4 mb-4">{% if supplier %}编辑供应商{% else %}新增供应商{% endif %}</h1>
         <form method="post" action="{% if supplier %}{{ url_for('suppliers.update_supplier', supplier_id=supplier.supplier_id) }}{% else %}{{ url_for('suppliers.create_supplier') }}{% endif %}">
           {% if supplier %}
           <input type="hidden" name="_method" value="PATCH">
@@ -128,9 +75,9 @@
               </div>
             </div>
           </div>
-          <div class="d-flex justify-content-between mt-4">
+          <div class="ui-action-bar">
             <a class="btn btn-outline-secondary" href="{{ url_for('suppliers.list_suppliers') }}">返回</a>
-            <div class="d-flex gap-2">
+            <div class="ui-action-bar__end">
               {% if supplier and supplier.business_status == 0 %}
               <button class="btn btn-outline-danger" type="submit" name="action" value="disable">停用供应商</button>
               {% endif %}

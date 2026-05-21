@@ -1,94 +1,49 @@
 {% extends "base.html" %}
-
-{% block extra_head %}
-<style>
-  .supplier-toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 1rem;
-    align-items: center;
-  }
-
-  .supplier-toolbar__search {
-    min-width: 0;
-  }
-
-  .supplier-toolbar__search .form-control {
-    font-size: 1.2rem;
-  }
-
-  .supplier-pagination {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    gap: 0.75rem;
-  }
-
-  .supplier-pagination__center {
-    justify-self: center;
-  }
-
-  .supplier-pagination__right {
-    justify-self: end;
-  }
-
-  @media (max-width: 1200px) {
-    .supplier-toolbar__search .form-control {
-      font-size: 1rem;
-    }
-  }
-
-  @media (max-width: 640px) {
-    .supplier-toolbar {
-      grid-template-columns: 1fr;
-    }
-
-    .supplier-toolbar__search .form-control {
-      font-size: 0.95rem;
-    }
-  }
-</style>
-{% endblock %}
+{% import "shared/ui.html" as ui %}
+{% import "shared/icons.html" as icons %}
 
 {% block content %}
 {% set can_manage_suppliers = current_role == StaffRole.ADMIN %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-  <div>
-    <div class="d-flex align-items-center gap-2">
-      <h1 class="h3 mb-1">供应商管理</h1>
-      {% if not can_manage_suppliers %}
-      <span class="badge text-bg-secondary">只读</span>
-      {% endif %}
-    </div>
-    <p class="text-muted mb-0">
-      {% if can_manage_suppliers %}
-      维护供应商主数据，并通过停用替代物理删除。
-      {% else %}
-      查看库存与财务流程依赖的供应商资料和启停状态。
-      {% endif %}
-    </p>
-  </div>
-  {% if can_manage_suppliers %}
+{% if can_manage_suppliers %}
+  {% set subtitle = "维护供应商主数据，并通过停用替代物理删除。" %}
+  {% set header_actions %}
   <a class="btn btn-primary" href="{{ url_for('suppliers.new_supplier') }}">新增供应商</a>
-  {% endif %}
-</div>
+  {% endset %}
+  {% set readonly_badge = "" %}
+{% else %}
+  {% set subtitle = "查看库存与财务流程依赖的供应商资料和启停状态。" %}
+  {% set header_actions = "" %}
+  {% set readonly_badge %}{{ ui.status_badge("只读", "secondary") }}{% endset %}
+{% endif %}
+{{ ui.page_header(
+  "供应商管理",
+  subtitle,
+  actions=header_actions,
+  badge=readonly_badge,
+  icon_name="supplier"
+) }}
 
-<div class="card shadow-sm border-0 mb-4">
+<div class="card ui-filter-card">
   <div class="card-body">
     <div class="text-muted small mb-3">当前共 {{ total }} 条供应商记录，每页 20 条。</div>
-    <form method="get" class="supplier-toolbar">
-      <div class="supplier-toolbar__search">
-        <label class="visually-hidden" for="supplier-search">搜索供应商</label>
-        <input
-          class="form-control form-control-lg"
-          id="supplier-search"
-          name="q"
-          type="search"
-          value="{{ filters.query }}"
-          placeholder="搜索编号、公司名称、联系人或联系电话，支持空格分词"
-        >
+    <form method="get">
+      <div class="ui-filter-toolbar mb-2">
+        <div class="ui-filter-search ui-filter-search--icon">
+          <label class="visually-hidden" for="supplier-search">搜索供应商</label>
+          <input
+            class="form-control form-control-lg"
+            id="supplier-search"
+            name="q"
+            type="search"
+            value="{{ filters.query }}"
+            placeholder="搜索编号、公司名称、联系人或联系电话，支持空格分词"
+          >
+          <span class="ui-filter-search__icon" aria-hidden="true">
+            {{ icons.icon("search") }}
+          </span>
+        </div>
       </div>
-      <div>
+      <div class="ui-actions">
         <button class="btn btn-sm {% if filters.status == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="all">全部</button>
         <button class="btn btn-sm {% if filters.status == 'enabled' %}btn-success{% else %}btn-outline-success{% endif %}" type="submit" name="status" value="enabled">启用</button>
         <button class="btn btn-sm {% if filters.status == 'disabled' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="disabled">停用</button>
@@ -98,10 +53,10 @@
   </div>
 </div>
 
-<div class="card shadow-sm">
+<div class="card ui-data-card">
   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
+    <table class="table table-hover ui-table align-middle">
+      <thead>
         <tr>
           <th>编号</th>
           <th>公司名称</th>
@@ -123,15 +78,15 @@
           <td>{{ supplier.contact_phone }}</td>
           <td>
             {% if supplier.business_status == BusinessStatus.ACTIVE.value %}
-            <span class="badge text-bg-success">启用</span>
+            {{ ui.status_badge("启用", "success") }}
             {% else %}
-            <span class="badge text-bg-secondary">停用</span>
+            {{ ui.status_badge("停用", "secondary") }}
             {% endif %}
           </td>
           <td>{{ supplier.address or "-" }}</td>
           {% if can_manage_suppliers %}
           <td class="text-end">
-            <div class="d-inline-flex gap-2">
+            <div class="ui-actions">
               <a class="btn btn-sm btn-outline-primary" href="{{ url_for('suppliers.edit_supplier', supplier_id=supplier.supplier_id) }}">
                 编辑
               </a>
@@ -146,39 +101,18 @@
           {% endif %}
         </tr>
         {% else %}
-        <tr>
-          <td colspan="{{ 7 if can_manage_suppliers else 6 }}" class="text-center text-muted py-4">暂无供应商记录。</td>
-        </tr>
+        {{ ui.empty_state("暂无供应商记录。", colspan=7 if can_manage_suppliers else 6) }}
         {% endfor %}
       </tbody>
     </table>
   </div>
 </div>
 
-<div class="supplier-pagination mt-3">
-  <div>
-    <a
-      class="btn btn-outline-secondary {% if not has_previous %}disabled{% endif %}"
-      href="{% if has_previous %}{{ url_for('suppliers.list_suppliers', q=filters.query, status=filters.status if filters.status != 'all' else none, page=filters.page - 1) }}{% else %}#{% endif %}"
-      {% if not has_previous %}aria-disabled="true"{% endif %}
-    >
-      上一页
-    </a>
-  </div>
-  <div class="text-muted small supplier-pagination__center">
-    第 {{ filters.page }} / {{ total_pages }} 页
-  </div>
-  <div class="supplier-pagination__right">
-    <a
-      class="btn btn-outline-secondary {% if not has_next %}disabled{% endif %}"
-      href="{% if has_next %}{{ url_for('suppliers.list_suppliers', q=filters.query, status=filters.status if filters.status != 'all' else none, page=filters.page + 1) }}{% else %}#{% endif %}"
-      {% if not has_next %}aria-disabled="true"{% endif %}
-    >
-      下一页
-    </a>
-  </div>
-</div>
-{% endblock %}
-
-{% block extra_scripts %}
+{{ ui.pagination(
+  url_for('suppliers.list_suppliers', q=filters.query, status=filters.status if filters.status != 'all' else none, page=filters.page - 1),
+  url_for('suppliers.list_suppliers', q=filters.query, status=filters.status if filters.status != 'all' else none, page=filters.page + 1),
+  has_previous,
+  has_next,
+  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页"
+) }}
 {% endblock %}

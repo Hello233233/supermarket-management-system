@@ -69,7 +69,7 @@
 | 促销管理 | 生效期内促销可维护和查询 | `tests/contract/test_reporting_system_contract.py` | 促销页面截图 |  |  |
 | 促销状态筛选 | 促销列表支持全部、启用、停用、已过期、未生效状态筛选；状态栏按 `Status`、`StartTime`、`EndTime` 派生展示启用/停用/已过期/未生效并带颜色标识 | `tests/contract/test_promotion_pages_contract.py` | `/promotions?status=all`、`/promotions?status=active`、`/promotions?status=inactive`、`/promotions?status=expired`、`/promotions?status=not_started` 截图，状态颜色截图 |  |  |
 | 促销永久生效筛选 | 促销列表“仅看永久生效”复选框点击后立即应用或取消筛选，并保留当前关键词、状态和日期条件 | `tests/contract/test_promotion_pages_contract.py` | 勾选和取消“仅看永久生效”后的 URL 与列表结果截图 |  |  |
-| 促销永久生效 | 新增和编辑促销策略可选择永久生效；不修改 SQL schema，不新增 `IsPermanent`/`Permanent` 字段；保存后 `EndTime=9999-12-31 23:59:59`，`StartTime` 仍为真实开始时间 | `tests/contract/test_promotion_pages_contract.py`, `tests/unit/test_promotion_engine.py` | 新增/编辑表单截图、数据库中 `PromotionStrategies.EndTime` 查询截图 |  |  |
+| 促销永久生效 | 按当前实现口径核对永久生效策略的页面展示、筛选和保存结果；历史 `EndTime=9999-12-31` 与“不新增 IsPermanent”口径只作为旧验收记录，不作为 Phase 28 新增约束 | `tests/contract/test_promotion_pages_contract.py`, `tests/unit/test_promotion_engine.py` | 新增/编辑表单截图、数据库中促销生效字段查询截图 |  |  |
 | 取消永久生效 | 编辑页取消永久生效后不恢复旧 `EndTime`，结束时间默认今天后 30 天，且用户可重新编辑保存 | `tests/contract/test_promotion_pages_contract.py` | 取消开关后的默认结束时间截图、重新编辑后的详情页截图 |  |  |
 | 促销开始时间上限 | 新增和编辑促销策略时，`StartTime` 不能超过今天后推 1 年；永久生效的远期 `EndTime` 不放宽该限制 | `tests/contract/test_reporting_system_contract.py`, `tests/unit/test_promotion_engine.py` | 超过一年后的错误提示截图、一年内开始时间保存成功截图 |  |  |
 | 库存预警 | 低库存、临期、过期批次可区分显示 | `tests/integration/test_reporting_system_flow.py` | 预警页面截图 |  |  |
@@ -78,6 +78,12 @@
 | 系统日志 | 可按时间、操作员、操作类型筛选审计日志，并按当前筛选条件导出 | `tests/integration/test_reporting_system_flow.py` | 日志筛选截图、导出文件名 |  |  |
 | 数据库维护 | 管理员可在独立数据库维护页生成 SQL Server `.bak` 备份，并在维护模式下执行真实 `.bak` 恢复；非管理员不可调用，恢复前自动安全备份且恢复期间拒绝新业务 | `tests/contract/test_reporting_system_contract.py` `tests/integration/test_reporting_system_flow.py` | 备份文件名或路径、恢复演练记录、维护模式截图、日志截图 |  |  |
 | 在线帮助 | 同一路由可按角色显示差异化帮助 | `tests/contract/test_reporting_system_contract.py` | 帮助面板截图 |  |  |
+
+### Phase 28 全站 UI 验收路径
+
+Phase 28 人工验收需按角色覆盖工作台、商品与批次、会员、收银台、小票摘要、销售列表与详情、库存预警、追溯、促销、系统日志、帮助面板和 `/system/database-maintenance`。每页核对 `ui-page-header`、`ui-data-card`、表格、空状态、分页或操作区是否与共享 UI 保持一致，并在 390px 窄屏下确认标题、按钮、筛选区、购物车、维护表单和帮助面板不重叠、不横向溢出。
+
+数据库维护页只验收真实 SQL Server `.bak` 能力：备份必须生成 SQL Server 可恢复的 `.bak` 文件；恢复必须使用上传文件或服务器路径中的真实 `.bak`，记录恢复原因、强确认、维护模式状态、最近备份结果和最近恢复结果。不得用 manifest、模拟文件或仅写日志替代真实 SQL Server 备份/恢复。
 
 ### 全页面在线帮助专项验收
 

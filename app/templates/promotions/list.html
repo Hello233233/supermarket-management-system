@@ -1,91 +1,44 @@
 {% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+{% import "shared/icons.html" as icons %}
+{% from "shared/date_field.html" import date_field %}
 
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/sales-list.css') }}">
 {% endblock %}
 
 {% block content %}
-<div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
-  <div>
-    <h1 class="h3 mb-1">促销策略管理</h1>
-    <p class="text-muted mb-0">搜索并核对策略的生效时间、适用范围和执行参数。</p>
-  </div>
-  <a class="btn btn-primary" href="{{ url_for('promotions.new_promotion') }}">新增促销策略</a>
-</div>
+{% set header_actions %}
+<a class="btn btn-primary" href="{{ url_for('promotions.new_promotion') }}">新增促销策略</a>
+{% endset %}
+{{ ui.page_header(
+  "促销策略管理",
+  "搜索并核对策略的生效时间、适用范围和执行参数。",
+  actions=header_actions,
+  icon_name="promotions"
+) }}
 
-<div class="card shadow-sm border-0 mb-4">
+<div class="card ui-filter-card">
   <div class="card-body">
     <div class="text-muted small mb-3">当前共 {{ strategies|length }} 条策略记录。</div>
     <form class="row g-3" method="get" action="{{ url_for('promotions.list_promotions') }}">
       <div class="col-md-3">
-        <label class="form-label" for="start">开始日期</label>
-        <div class="sales-date-field" data-date-field>
-          <input class="form-control sales-date-field__input" id="start" name="start" type="text" inputmode="numeric" autocomplete="off" value="{{ filters.start or '' }}" placeholder="年/月/日" data-date-input data-date-label="开始日期">
-          <button class="sales-date-field__toggle" type="button" aria-label="打开开始日期日历" data-date-toggle>
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M11 1a.75.75 0 0 1 .75.75V2h.5A1.75 1.75 0 0 1 14 3.75v8.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5A1.75 1.75 0 0 1 3.75 2h.5v-.25a.75.75 0 0 1 1.5 0V2h4.5v-.25A.75.75 0 0 1 11 1Zm1.25 4.5h-8.5a.25.25 0 0 0-.25.25v6.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-6.5a.25.25 0 0 0-.25-.25Zm-8.5-2a.25.25 0 0 0-.25.25V4h8.5v-.25a.25.25 0 0 0-.25-.25h-.5v.25a.75.75 0 0 1-1.5 0V3.5h-4.5v.25a.75.75 0 0 1-1.5 0V3.5h-.5Z"/>
-            </svg>
-          </button>
-          <div class="sales-date-field__panel card shadow border-0" hidden data-date-panel>
-            <div class="sales-date-field__panel-body">
-              <div class="sales-date-field__toolbar">
-                <div class="sales-date-field__nav">
-                  <button class="btn btn-sm btn-light" type="button" data-date-prev-year aria-label="上一年">‹</button>
-                  <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-year>年份</button>
-                  <button class="btn btn-sm btn-light" type="button" data-date-next-year aria-label="下一年">›</button>
-                </div>
-                <div class="sales-date-field__nav">
-                  <button class="btn btn-sm btn-light" type="button" data-date-prev-month aria-label="上一月">‹</button>
-                  <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-month>月份</button>
-                  <button class="btn btn-sm btn-light" type="button" data-date-next-month aria-label="下一月">›</button>
-                </div>
-              </div>
-              <div class="sales-date-field__weekdays" aria-hidden="true">
-                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
-              </div>
-              <div class="sales-date-field__days" data-date-days></div>
-            </div>
-          </div>
-        </div>
-        <div class="invalid-feedback d-block" hidden data-date-error></div>
+        {{ date_field("start", "start", "开始日期", filters.start or "") }}
       </div>
       <div class="col-md-3">
-        <label class="form-label" for="end">结束日期</label>
-        <div class="sales-date-field" data-date-field>
-          <input class="form-control sales-date-field__input" id="end" name="end" type="text" inputmode="numeric" autocomplete="off" value="{{ filters.end or '' }}" placeholder="年/月/日" data-date-input data-date-label="结束日期">
-          <button class="sales-date-field__toggle" type="button" aria-label="打开结束日期日历" data-date-toggle>
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M11 1a.75.75 0 0 1 .75.75V2h.5A1.75 1.75 0 0 1 14 3.75v8.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5A1.75 1.75 0 0 1 3.75 2h.5v-.25a.75.75 0 0 1 1.5 0V2h4.5v-.25A.75.75 0 0 1 11 1Zm1.25 4.5h-8.5a.25.25 0 0 0-.25.25v6.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-6.5a.25.25 0 0 0-.25-.25Zm-8.5-2a.25.25 0 0 0-.25.25V4h8.5v-.25a.25.25 0 0 0-.25-.25h-.5v.25a.75.75 0 0 1-1.5 0V3.5h-4.5v.25a.75.75 0 0 1-1.5 0V3.5h-.5Z"/>
-            </svg>
-          </button>
-          <div class="sales-date-field__panel card shadow border-0" hidden data-date-panel>
-            <div class="sales-date-field__panel-body">
-              <div class="sales-date-field__toolbar">
-                <div class="sales-date-field__nav">
-                  <button class="btn btn-sm btn-light" type="button" data-date-prev-year aria-label="上一年">‹</button>
-                  <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-year>年份</button>
-                  <button class="btn btn-sm btn-light" type="button" data-date-next-year aria-label="下一年">›</button>
-                </div>
-                <div class="sales-date-field__nav">
-                  <button class="btn btn-sm btn-light" type="button" data-date-prev-month aria-label="上一月">‹</button>
-                  <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-month>月份</button>
-                  <button class="btn btn-sm btn-light" type="button" data-date-next-month aria-label="下一月">›</button>
-                </div>
-              </div>
-              <div class="sales-date-field__weekdays" aria-hidden="true">
-                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
-              </div>
-              <div class="sales-date-field__days" data-date-days></div>
-            </div>
-          </div>
-        </div>
-        <div class="invalid-feedback d-block" hidden data-date-error></div>
+        {{ date_field("end", "end", "结束日期", filters.end or "") }}
       </div>
-      <div class="col-md-3">
+      <div class="col-md-6">
         <label class="form-label" for="promotion-search">关键词</label>
-        <input class="form-control" id="promotion-search" name="q" type="search" value="{{ filters.query or '' }}" placeholder="编号、名称、类型、商品编号等">
+        <div class="ui-filter-search ui-filter-search--icon ui-filter-search--icon-sm {% if filters.query %}ui-filter-search--has-clear{% endif %}" data-search-clear-wrapper>
+          <input class="form-control" id="promotion-search" name="q" type="search" value="{{ filters.query or '' }}" placeholder="编号、名称、类型、商品编号等" data-search-clear-target>
+          <button class="ui-filter-search__clear" type="button" aria-label="清除关键词" data-search-clear-button {% if not filters.query %}hidden{% endif %}>×</button>
+          <span class="ui-filter-search__icon" aria-hidden="true">
+            {{ icons.icon("search") }}
+          </span>
+        </div>
       </div>
-      <div class="col-md-3">
+      <div class="col-12">
         <label class="form-label">状态</label>
         <div class="d-flex flex-wrap gap-2">
           <button class="btn {% if filters.status == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="all">
@@ -106,27 +59,24 @@
           <input type="hidden" name="page" value="1">
         </div>
       </div>
-      <div class="col-md-12">
-        <div class="form-check">
+      <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        {{ ui.filter_actions("筛选", url_for('promotions.list_promotions')) }}
+        <div class="form-check mb-0 ms-auto">
           <input class="form-check-input" type="checkbox" id="permanent" name="permanent" value="1"
             {% if filters.permanent == '1' %}checked{% endif %}
             data-permanent-filter>
           <label class="form-check-label" for="permanent">仅看永久生效</label>
         </div>
       </div>
-      <div class="col-12 d-flex gap-2">
-        <button class="btn btn-primary" type="submit">筛选</button>
-        <a class="btn btn-outline-secondary" href="{{ url_for('promotions.list_promotions') }}">重置</a>
-      </div>
     </form>
   </div>
 </div>
 
-<div class="card shadow-sm border-0">
+<div class="card ui-data-card">
   <div class="card-body">
     <h2 class="h5 mb-3">已配置策略</h2>
     <div class="table-responsive">
-      <table class="table table-striped align-middle">
+      <table class="table table-striped ui-table align-middle">
         <thead>
           <tr>
             <th>策略</th>
@@ -183,13 +133,13 @@
               <span class="badge {{ business_status_badge(strategy) }}">{{ business_status_label(strategy) }}</span>
             </td>
             <td>
-              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('promotions.promotion_detail', strategy_id=strategy.strategy_id) }}">详情</a>
+              <div class="ui-actions">
+                <a class="btn btn-sm btn-outline-primary" href="{{ url_for('promotions.promotion_detail', strategy_id=strategy.strategy_id) }}">详情</a>
+              </div>
             </td>
           </tr>
           {% else %}
-          <tr>
-            <td colspan="7" class="text-center text-muted py-4">暂无促销策略。</td>
-          </tr>
+          {{ ui.empty_state("暂无促销策略。", colspan=7) }}
           {% endfor %}
         </tbody>
       </table>
@@ -203,18 +153,38 @@
 <script>
   (() => {
     const permanentToggle = document.querySelector("[data-permanent-filter]");
-    if (!permanentToggle) return;
-    permanentToggle.addEventListener("change", () => {
-      const params = new URLSearchParams(window.location.search);
-      params.delete("page");
-      if (permanentToggle.checked) {
-        params.set("permanent", "1");
-      } else {
-        params.delete("permanent");
-      }
-      const query = params.toString();
-      window.location = `${window.location.pathname}${query ? `?${query}` : ""}`;
+    if (permanentToggle) {
+      permanentToggle.addEventListener("change", () => {
+        const params = new URLSearchParams(window.location.search);
+        params.delete("page");
+        if (permanentToggle.checked) {
+          params.set("permanent", "1");
+        } else {
+          params.delete("permanent");
+        }
+        const query = params.toString();
+        window.location = `${window.location.pathname}${query ? `?${query}` : ""}`;
+      });
+    }
+
+    const searchWrapper = document.querySelector("[data-search-clear-wrapper]");
+    const searchInput = document.querySelector("[data-search-clear-target]");
+    const clearButton = document.querySelector("[data-search-clear-button]");
+    if (!searchWrapper || !searchInput || !clearButton) return;
+
+    const syncClearButton = () => {
+      const hasValue = Boolean(searchInput.value);
+      clearButton.hidden = !hasValue;
+      searchWrapper.classList.toggle("ui-filter-search--has-clear", hasValue);
+    };
+
+    clearButton.addEventListener("click", () => {
+      searchInput.value = "";
+      syncClearButton();
+      searchInput.focus();
     });
+    searchInput.addEventListener("input", syncClearButton);
+    syncClearButton();
   })();
 </script>
 {% endblock %}

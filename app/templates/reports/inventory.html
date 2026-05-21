@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+{% import "shared/icons.html" as icons %}
 {% from "shared/date_field.html" import date_field %}
 
 {% block extra_head %}
@@ -6,17 +8,21 @@
 {% endblock %}
 
 {% block content %}
-<div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3">
-  <div>
-    <h1 class="h3 mb-1">库存报表</h1>
-    <p class="text-muted mb-0">批次数：{{ summary.batchCount }}，仓库库存：{{ summary.warehouseStock }}，货架库存：{{ summary.shelfStock }}</p>
-  </div>
-  {% if current_role in (StaffRole.ADMIN, StaffRole.FINANCE) %}
+{% set header_actions %}
+{% if current_role in (StaffRole.ADMIN, StaffRole.FINANCE) %}
+<div class="ui-actions">
   <a class="btn btn-outline-primary" href="{{ export_url }}">导出 Excel</a>
-  {% endif %}
 </div>
+{% endif %}
+{% endset %}
+{{ ui.page_header(
+  "库存报表",
+  "批次数：" ~ summary.batchCount ~ "，仓库库存：" ~ summary.warehouseStock ~ "，货架库存：" ~ summary.shelfStock,
+  actions=header_actions,
+  icon_name="inventory"
+) }}
 
-<div class="card shadow-sm border-0 mb-4">
+<div class="card ui-filter-card">
   <div class="card-body">
     <form class="row g-3 align-items-end" method="get" action="{{ url_for('reports.inventory_report') }}">
       <div class="col-md-3">
@@ -43,14 +49,20 @@
       </div>
       <div class="col-md-2">
         <label class="form-label" for="batch_id">批次号</label>
-        <input class="form-control" id="batch_id" name="batch_id" value="{{ filters.batchId or '' }}">
+        <div class="ui-filter-search ui-filter-search--icon ui-filter-search--icon-sm {% if filters.batchId %}ui-filter-search--has-clear{% endif %}" data-search-clear-wrapper>
+          <input class="form-control" id="batch_id" name="batch_id" type="search" value="{{ filters.batchId or '' }}" data-search-clear-target>
+          <button class="ui-filter-search__clear" type="button" aria-label="清除批次号" data-search-clear-button {% if not filters.batchId %}hidden{% endif %}>×</button>
+          <span class="ui-filter-search__icon" aria-hidden="true">
+            {{ icons.icon("search") }}
+          </span>
+        </div>
       </div>
       <div class="col-md-2">
         {{ date_field("expiring_before", "expiring_before", "到期日前", filters.expiringBefore.replace("-", "/") if filters.expiringBefore else "") }}
       </div>
       <div class="col-auto">
         <label class="form-label">库存状态</label>
-        <div class="d-flex gap-2 flex-nowrap align-items-center">
+        <div class="ui-actions">
           <button class="btn {% if filters.state == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="state" value="all">
             全部
           </button>
@@ -70,80 +82,117 @@
         </div>
       </div>
       <div class="col-auto d-flex gap-2">
-        <button class="btn btn-primary flex-fill" type="submit">筛选</button>
-        <a class="btn btn-outline-secondary" href="{{ url_for('reports.inventory_report') }}">重置</a>
+        {{ ui.filter_actions("筛选", url_for('reports.inventory_report')) }}
       </div>
     </form>
   </div>
 </div>
 
-<div class="table-responsive">
-  <table class="table table-striped">
-    <thead>
-      <tr>
-        <th>批次号</th>
-        <th>商品</th>
-        <th>供应商</th>
-        <th>仓库库存</th>
-        <th>货架库存</th>
-        <th>到期日</th>
-        <th>状态</th>
-        <th class="text-end">操作</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for batch in batches %}
-      <tr>
-        <td>
-          <a class="text-decoration-none" href="{{ url_for('reports.traceability', batch_id=batch.batchId, ref='inventory') }}">
-            {{ batch.batchId }}
-          </a>
-        </td>
-        <td>{{ batch.productName }}</td>
-        <td>{{ batch.supplierName }}</td>
-        <td>{{ batch.warehouseStock }}</td>
-        <td>{{ batch.shelfStock }}</td>
-        <td>{{ batch.expiryDate }}</td>
-        <td>
-          {{ batch.sellableState }}
-          {% if batch.isArchived %}
-          <span class="badge text-bg-secondary ms-1">已完结</span>
-          {% endif %}
-        </td>
-        <td class="text-end">
-          {% if batch.isArchived and current_role in (StaffRole.ADMIN, StaffRole.WAREHOUSE) %}
-          <form method="post" action="{{ url_for('products.restore_batch', product_id=batch.productId, batch_id=batch.batchId) }}">
-            <button class="btn btn-sm btn-outline-success" type="submit">恢复活跃</button>
-          </form>
-          {% else %}
-          <span class="text-muted">-</span>
-          {% endif %}
-        </td>
-      </tr>
-      {% else %}
-      <tr><td colspan="8" class="text-center text-muted py-4">没有符合条件的批次记录。</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+<div class="card ui-data-card mb-4">
+  <div class="card-body">
+    <div class="ui-summary-grid">
+      <div>
+        <div class="text-muted small">批次数</div>
+        <div class="fw-semibold">{{ summary.batchCount }}</div>
+      </div>
+      <div>
+        <div class="text-muted small">仓库库存</div>
+        <div class="fw-semibold">{{ summary.warehouseStock }}</div>
+      </div>
+      <div>
+        <div class="text-muted small">货架库存</div>
+        <div class="fw-semibold">{{ summary.shelfStock }}</div>
+      </div>
+    </div>
+  </div>
 </div>
 
-<nav class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3" aria-label="库存报表分页">
-  <div class="text-muted small">第 {{ page }} / {{ total_pages }} 页，共 {{ total }} 条批次记录</div>
-  <div class="btn-group">
-    {% if has_previous %}
-    <a class="btn btn-outline-primary" href="{{ previous_url }}">上一页</a>
-    {% else %}
-    <span class="btn btn-outline-secondary disabled">上一页</span>
-    {% endif %}
-    {% if has_next %}
-    <a class="btn btn-outline-primary" href="{{ next_url }}">下一页</a>
-    {% else %}
-    <span class="btn btn-outline-secondary disabled">下一页</span>
-    {% endif %}
+<div class="card ui-data-card">
+  <div class="table-responsive">
+    <table class="table table-striped ui-table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>批次号</th>
+          <th>商品</th>
+          <th>供应商</th>
+          <th>仓库库存</th>
+          <th>货架库存</th>
+          <th>到期日</th>
+          <th>状态</th>
+          <th class="text-end">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for batch in batches %}
+        <tr>
+          <td>
+            <a class="text-decoration-none" href="{{ url_for('reports.traceability', batch_id=batch.batchId, ref='inventory') }}">
+              {{ batch.batchId }}
+            </a>
+          </td>
+          <td>{{ batch.productName }}</td>
+          <td>{{ batch.supplierName }}</td>
+          <td>{{ batch.warehouseStock }}</td>
+          <td>{{ batch.shelfStock }}</td>
+          <td>{{ batch.expiryDate }}</td>
+          <td>
+            {{ batch.sellableState }}
+            {% if batch.isArchived %}
+            {{ ui.status_badge("已完结", "secondary") }}
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <div class="ui-actions justify-content-end">
+              {% if batch.isArchived and current_role in (StaffRole.ADMIN, StaffRole.WAREHOUSE) %}
+              <form method="post" action="{{ url_for('products.restore_batch', product_id=batch.productId, batch_id=batch.batchId) }}">
+                <button class="btn btn-sm btn-outline-success" type="submit">恢复活跃</button>
+              </form>
+              {% else %}
+              <span class="text-muted">-</span>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        {{ ui.empty_state("没有符合条件的批次记录。", colspan=8) }}
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
-</nav>
+</div>
+
+{{ ui.pagination(
+  previous_url,
+  next_url,
+  has_previous,
+  has_next,
+  "第 " ~ page ~ " / " ~ total_pages ~ " 页，共 " ~ total ~ " 条批次记录",
+  "库存报表分页"
+) }}
 {% endblock %}
 
 {% block extra_scripts %}
 <script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
+<script>
+  (() => {
+    const searchWrapper = document.querySelector("[data-search-clear-wrapper]");
+    const searchInput = document.querySelector("[data-search-clear-target]");
+    const clearButton = document.querySelector("[data-search-clear-button]");
+    if (!searchWrapper || !searchInput || !clearButton) return;
+
+    const syncClearButton = () => {
+      const hasValue = Boolean(searchInput.value);
+      clearButton.hidden = !hasValue;
+      searchWrapper.classList.toggle("ui-filter-search--has-clear", hasValue);
+    };
+
+    clearButton.addEventListener("click", () => {
+      searchInput.value = "";
+      syncClearButton();
+      searchInput.focus();
+    });
+    searchInput.addEventListener("input", syncClearButton);
+    syncClearButton();
+  })();
+</script>
 {% endblock %}

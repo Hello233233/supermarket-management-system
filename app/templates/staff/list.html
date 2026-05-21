@@ -1,45 +1,23 @@
 {% extends "base.html" %}
-
-{% block extra_head %}
-<style>
-  .staff-status-filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-
-  .staff-pagination {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    gap: 0.75rem;
-  }
-
-  .staff-pagination__center {
-    justify-self: center;
-  }
-
-  .staff-pagination__right {
-    justify-self: end;
-  }
-</style>
-{% endblock %}
+{% import "shared/ui.html" as ui %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-  <div>
-    <h1 class="h3 mb-1">员工管理</h1>
-    <p class="text-muted mb-0">维护员工账号、角色权限和在职状态。</p>
-  </div>
-  <a class="btn btn-primary" href="{{ url_for('staff.new_staff') }}">新增员工</a>
-</div>
+{% set header_actions %}
+<a class="btn btn-primary" href="{{ url_for('staff.new_staff') }}">新增员工</a>
+{% endset %}
+{{ ui.page_header(
+  "员工管理",
+  "维护员工账号、角色权限和在职状态。",
+  actions=header_actions,
+  icon_name="staff"
+) }}
 
-<div class="card shadow-sm border-0 mb-4">
+<div class="card ui-filter-card">
   <div class="card-body">
     <form class="row g-3 align-items-end" method="get">
       <div class="col-12">
         <div class="form-label mb-2">员工状态</div>
-        <div class="staff-status-filters">
+        <div class="ui-actions">
           <button class="btn {% if filters.status_key == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="all">
             全部
           </button>
@@ -59,10 +37,10 @@
   </div>
 </div>
 
-<div class="card shadow-sm">
+<div class="card ui-data-card">
   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
+    <table class="table table-hover ui-table align-middle">
+      <thead>
         <tr>
           <th>员工编号</th>
           <th>姓名</th>
@@ -81,55 +59,41 @@
             <div class="d-flex align-items-center gap-2">
               <span>{{ staff.staff_name }}</span>
               {% if g.current_staff and g.current_staff.staff_id == staff.staff_id %}
-              <span class="badge text-bg-primary">我</span>
+              {{ ui.status_badge("我", "primary") }}
               {% endif %}
             </div>
           </td>
           <td>{{ staff.account }}</td>
           <td>{{ staff.role_label }}</td>
           <td>
-            <span class="badge {% if staff.is_active %}text-bg-success{% else %}text-bg-secondary{% endif %}">
-              {{ staff.employment_label }}
-            </span>
+            {% if staff.is_active %}
+            {{ ui.status_badge(staff.employment_label, "success") }}
+            {% else %}
+            {{ ui.status_badge(staff.employment_label, "secondary") }}
+            {% endif %}
           </td>
           <td>{{ staff.staff_phone or "-" }}</td>
           <td class="text-end">
-            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('staff.edit_staff', staff_id=staff.staff_id) }}">
-              编辑
-            </a>
+            <div class="ui-actions">
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('staff.edit_staff', staff_id=staff.staff_id) }}">
+                编辑
+              </a>
+            </div>
           </td>
         </tr>
         {% else %}
-        <tr>
-          <td colspan="7" class="text-center text-muted py-4">暂无员工记录。</td>
-        </tr>
+        {{ ui.empty_state("暂无员工记录。", colspan=7) }}
         {% endfor %}
       </tbody>
     </table>
   </div>
 </div>
 
-<div class="staff-pagination mt-3">
-  <div>
-    <a
-      class="btn btn-outline-secondary {% if not has_previous %}disabled{% endif %}"
-      href="{% if has_previous %}{{ url_for('staff.list_staff', status=filters.status_key, page=filters.page - 1) }}{% else %}#{% endif %}"
-      {% if not has_previous %}aria-disabled="true"{% endif %}
-    >
-      上一页
-    </a>
-  </div>
-  <div class="text-muted small staff-pagination__center">
-    第 {{ filters.page }} / {{ total_pages }} 页
-  </div>
-  <div class="staff-pagination__right">
-    <a
-      class="btn btn-outline-secondary {% if not has_next %}disabled{% endif %}"
-      href="{% if has_next %}{{ url_for('staff.list_staff', status=filters.status_key, page=filters.page + 1) }}{% else %}#{% endif %}"
-      {% if not has_next %}aria-disabled="true"{% endif %}
-    >
-      下一页
-    </a>
-  </div>
-</div>
+{{ ui.pagination(
+  url_for('staff.list_staff', status=filters.status_key, page=filters.page - 1),
+  url_for('staff.list_staff', status=filters.status_key, page=filters.page + 1),
+  has_previous,
+  has_next,
+  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页"
+) }}
 {% endblock %}

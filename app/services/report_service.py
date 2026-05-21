@@ -277,7 +277,7 @@ class ReportService:
             batch.product is None or batch.product.supplier_id != filters.supplier_id
         ):
             return False
-        if filters.batch_id and batch.batch_id != filters.batch_id:
+        if filters.batch_id and filters.batch_id.lower() not in batch.batch_id.lower():
             return False
         if filters.expiring_before and batch.expiry_date > filters.expiring_before:
             return False

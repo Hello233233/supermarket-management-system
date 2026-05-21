@@ -1,36 +1,25 @@
 {% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
 {% from "shared/date_field.html" import date_field %}
 
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/sales-list.css') }}">
-<style>
-  .system-log-pagination {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    gap: 0.75rem;
-  }
-
-  .system-log-pagination__center {
-    justify-self: center;
-  }
-
-  .system-log-pagination__right {
-    justify-self: end;
-  }
-</style>
 {% endblock %}
 
 {% block content %}
-<div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3">
-  <div>
-    <h1 class="h3 mb-1">系统日志</h1>
-    <p class="text-muted mb-0">当前共 {{ total }} 条日志记录，每页 {{ filters.pageSize }} 条。</p>
-  </div>
+{% set header_actions %}
+<div class="ui-actions">
   <a class="btn btn-outline-primary" href="{{ export_url }}">导出日志</a>
 </div>
+{% endset %}
+{{ ui.page_header(
+  "系统日志",
+  "筛选、查看并导出结构化操作日志。",
+  actions=header_actions,
+  icon_name="logs"
+) }}
 
-<div class="card shadow-sm border-0 mb-4">
+<div class="card ui-filter-card">
   <div class="card-body">
     <form class="row g-3 align-items-end" method="get" action="{{ url_for('system.system_logs') }}">
       <div class="col-md-3">
@@ -55,61 +44,66 @@
         </select>
       </div>
       <div class="col-md-2 d-flex gap-2">
-        <button class="btn btn-primary flex-fill" type="submit">筛选</button>
-        <a class="btn btn-outline-secondary" href="{{ url_for('system.system_logs') }}">重置</a>
+        {{ ui.filter_actions("筛选", url_for('system.system_logs')) }}
       </div>
     </form>
   </div>
 </div>
 
-<div class="system-log-pagination mb-3">
-  <div>
-    <a class="btn btn-outline-secondary {% if not hasPrevious %}disabled{% endif %}" href="{% if hasPrevious %}{{ previous_url }}{% else %}#{% endif %}" {% if not hasPrevious %}aria-disabled="true"{% endif %}>上一页</a>
-  </div>
-  <div class="text-muted small system-log-pagination__center">
-    第 {{ filters.page }} / {{ totalPages }} 页
-  </div>
-  <div class="system-log-pagination__right">
-    <a class="btn btn-outline-secondary {% if not hasNext %}disabled{% endif %}" href="{% if hasNext %}{{ next_url }}{% else %}#{% endif %}" {% if not hasNext %}aria-disabled="true"{% endif %}>下一页</a>
+<div class="card ui-data-card mb-4">
+  <div class="card-body">
+    <div class="ui-summary-grid">
+      <div>
+        <div class="text-muted small">日志总数</div>
+        <div class="fw-semibold">{{ total }}</div>
+      </div>
+      <div>
+        <div class="text-muted small">当前页</div>
+        <div class="fw-semibold">{{ filters.page }} / {{ totalPages }}</div>
+      </div>
+      <div>
+        <div class="text-muted small">每页条数</div>
+        <div class="fw-semibold">{{ filters.pageSize }}</div>
+      </div>
+    </div>
   </div>
 </div>
 
-<div class="table-responsive">
-  <table class="table table-striped">
-    <thead>
-      <tr>
-        <th>时间</th>
-        <th>操作人</th>
-        <th>操作类型</th>
-        <th>内容</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for log in logs %}
-      <tr>
-        <td>{{ log.operationTime }}</td>
-        <td>{{ log.staffId }}</td>
-        <td>{{ log.operationTypeLabel }}</td>
-        <td>{{ log.message }}</td>
-      </tr>
-      {% else %}
-      <tr>
-        <td colspan="4" class="text-center text-muted py-4">没有符合当前筛选条件的日志记录。</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+<div class="card ui-data-card">
+  <div class="table-responsive">
+    <table class="table table-striped ui-table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>时间</th>
+          <th>操作人</th>
+          <th>操作类型</th>
+          <th>内容</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td>{{ log.operationTime }}</td>
+          <td>{{ log.staffId }}</td>
+          <td>{{ log.operationTypeLabel }}</td>
+          <td>{{ log.message }}</td>
+        </tr>
+        {% else %}
+        {{ ui.empty_state("没有符合当前筛选条件的日志记录。", colspan=4) }}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 
-<div class="system-log-pagination mt-3">
-  <div>
-    <a class="btn btn-outline-secondary {% if not hasPrevious %}disabled{% endif %}" href="{% if hasPrevious %}{{ previous_url }}{% else %}#{% endif %}" {% if not hasPrevious %}aria-disabled="true"{% endif %}>上一页</a>
-  </div>
-  <div class="text-muted small system-log-pagination__center">第 {{ filters.page }} / {{ totalPages }} 页</div>
-  <div class="system-log-pagination__right">
-    <a class="btn btn-outline-secondary {% if not hasNext %}disabled{% endif %}" href="{% if hasNext %}{{ next_url }}{% else %}#{% endif %}" {% if not hasNext %}aria-disabled="true"{% endif %}>下一页</a>
-  </div>
-</div>
+{{ ui.pagination(
+  previous_url,
+  next_url,
+  hasPrevious,
+  hasNext,
+  "第 " ~ filters.page ~ " / " ~ totalPages ~ " 页",
+  "系统日志分页"
+) }}
 {% endblock %}
 
 {% block extra_scripts %}

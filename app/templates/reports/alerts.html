@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
 
 {% block extra_head %}
 <style>
@@ -64,16 +65,20 @@
   }
 
   .alert-export-help {
-    width: 2rem;
-    height: 2rem;
+    width: 14px;
+    height: 14px;
     padding: 0;
+    border-radius: 999px;
+    font-size: 0.625rem;
     font-weight: 700;
     line-height: 1;
+    flex-shrink: 0;
   }
 
   .alert-export-help-wrapper {
     position: relative;
     display: inline-flex;
+    align-self: center;
   }
 
   .alert-export-help:focus-visible {
@@ -111,19 +116,13 @@
 {% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-3">
-  <div>
-    <h1 class="h3 mb-1">库存预警</h1>
-    <p class="text-muted mb-0">
-      当前共有 {{ summary.total }} 个商品预警，其中高优先级 {{ summary.high }} 个，中优先级 {{ summary.medium }} 个。
-    </p>
-  </div>
-  {% if export_url %}
-  <div class="d-flex align-items-center gap-2">
+{% set header_actions %}
+{% if export_url %}
+<div class="ui-actions">
     <a class="btn btn-outline-primary" href="{{ export_url }}">导出 Excel</a>
     <span class="alert-export-help-wrapper" data-alert-export-help-wrapper>
       <button
-        class="btn btn-sm btn-outline-secondary alert-export-help"
+        class="btn btn-outline-secondary alert-export-help"
         type="button"
         data-alert-export-help
         aria-controls="alert-export-help-text"
@@ -137,122 +136,127 @@
         导出包含商品预警汇总和到期批次明细两个工作表
       </span>
     </span>
-  </div>
-  {% endif %}
 </div>
+{% endif %}
+{% endset %}
+{{ ui.page_header(
+  "库存预警",
+  "页面为紧凑摘要。当前共有 " ~ summary.total ~ " 个商品预警，其中高优先级 " ~ summary.high ~ " 个，中优先级 " ~ summary.medium ~ " 个。",
+  actions=header_actions,
+  icon_name="inventory"
+) }}
 
-<div class="table-responsive">
-  <table class="table table-striped">
-    <thead>
-      <tr>
-        <th>商品编号</th>
-        <th>商品</th>
-        <th>供应商</th>
-        <th>仓库库存</th>
-        <th>货架库存</th>
-        <th>总库存</th>
-        <th>阈值</th>
-        <th>预警类型</th>
-        <th>严重级别</th>
-        <th>处理建议</th>
-        <th>到期批次</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for alert in alerts %}
-      <tr class="alert-row alert-row--{{ alert.severity }}">
-        <td>{{ alert.productId }}</td>
-        <td>{{ alert.productName }}</td>
-        <td>{{ alert.supplierName }}</td>
-        <td>{{ alert.warehouseStockTotal }}</td>
-        <td>{{ alert.shelfStockTotal }}</td>
-        <td>{{ alert.totalStock }}</td>
-        <td>{{ alert.threshold }}</td>
-        <td>{{ alert.categoryLabel }}</td>
-        <td>{{ alert.severityLabel }}</td>
-        <td>
-          <div class="alert-recommendations">
-            {% for recommendation in alert.recommendations %}
-            <span class="alert-rec-badge alert-rec--{{ recommendation.severity }}" data-alert-recommendation="{{ recommendation.type }}">{{ recommendation.text }}</span>
-            {% endfor %}
-          </div>
-        </td>
-        <td>
-          {% if alert.expiryRiskCount == 0 %}
-          <span class="text-muted">无到期批次</span>
-          {% else %}
-            {% set risk = alert.expiryRiskSummary %}
-            <div class="expiry-risk-summary" data-expiry-risk-summary>
-              {% if risk.hasExpiredStock %}
-              <div class="expiry-risk-summary__row" data-expiry-risk-row="expired">
-                <strong>已过期</strong>
-                <span>仓 {{ risk.expiredWarehouseStock }}</span>
-                <span>架 {{ risk.expiredShelfStock }}</span>
-              </div>
-              {% endif %}
-              {% if risk.hasNearExpiryStock %}
-              <div class="expiry-risk-summary__row" data-expiry-risk-row="near_expiry">
-                <strong>临期</strong>
-                <span>仓 {{ risk.nearExpiryWarehouseStock }}</span>
-                <span>架 {{ risk.nearExpiryShelfStock }}</span>
-              </div>
-              {% endif %}
+<div class="card ui-data-card">
+  <div class="table-responsive">
+    <table class="table table-striped ui-table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>商品编号</th>
+          <th>商品</th>
+          <th>供应商</th>
+          <th>仓库库存</th>
+          <th>货架库存</th>
+          <th>总库存</th>
+          <th>阈值</th>
+          <th>预警类型</th>
+          <th>严重级别</th>
+          <th>处理建议</th>
+          <th>到期批次</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for alert in alerts %}
+        <tr class="alert-row alert-row--{{ alert.severity }}">
+          <td>{{ alert.productId }}</td>
+          <td>{{ alert.productName }}</td>
+          <td>{{ alert.supplierName }}</td>
+          <td>{{ alert.warehouseStockTotal }}</td>
+          <td>{{ alert.shelfStockTotal }}</td>
+          <td>{{ alert.totalStock }}</td>
+          <td>{{ alert.threshold }}</td>
+          <td>{{ alert.categoryLabel }}</td>
+          <td>{{ alert.severityLabel }}</td>
+          <td>
+            <div class="alert-recommendations">
+              {% for recommendation in alert.recommendations %}
+              <span class="alert-rec-badge alert-rec--{{ recommendation.severity }}" data-alert-recommendation="{{ recommendation.type }}">{{ recommendation.text }}</span>
+              {% endfor %}
             </div>
-            {% if alert.expiryRiskCount == 1 %}
-            {% set batch = alert.expiryRiskBatches[0] %}
-            <div class="expiry-batch-list">
-              <a class="text-decoration-none" href="{{ url_for('reports.traceability', batch_id=batch.batchId, ref='alerts') }}">{{ batch.batchId }}</a>
-              <div class="text-muted expiry-batch-meta">
-                {{ batch.categoryLabel }} / 仓库 {{ batch.warehouseStock }} / 货架 {{ batch.shelfStock }} / 货位 {{ batch.shelfLocation or '未设置' }} / 到期 {{ batch.expiryDate }}
-              </div>
-              <div class="btn-group btn-group-sm" role="group" aria-label="批次处理入口">
-                <a class="btn btn-outline-secondary" href="{{ url_for('inventory.edit_shelf_batch', batch_id=batch.batchId) }}">去下架</a>
-                <a class="btn btn-outline-danger" href="{{ url_for('inventory.scrap_page', batch_id=batch.batchId) }}">去报废</a>
-              </div>
-            </div>
+          </td>
+          <td>
+            {% if alert.expiryRiskCount == 0 %}
+            <span class="text-muted">无到期批次</span>
             {% else %}
-            <details>
-              <summary>查看到期批次</summary>
-              <ul class="list-unstyled mb-0 mt-2 expiry-batch-list">
-                {% for batch in alert.expiryRiskBatches %}
-                <li>
-                  <div>
-                    <a class="text-decoration-none" href="{{ url_for('reports.traceability', batch_id=batch.batchId, ref='alerts') }}">{{ batch.batchId }}</a>
-                    <span class="text-muted small">/ {{ batch.categoryLabel }} / 到期 {{ batch.expiryDate }}</span>
-                  </div>
-                  <div class="text-muted expiry-batch-meta">
-                    仓库 {{ batch.warehouseStock }} / 货架 {{ batch.shelfStock }} / 货位 {{ batch.shelfLocation or '未设置' }}
-                  </div>
-                  <div class="btn-group btn-group-sm mt-1" role="group" aria-label="批次处理入口">
-                    <a class="btn btn-outline-secondary" href="{{ url_for('inventory.edit_shelf_batch', batch_id=batch.batchId) }}">去下架</a>
-                    <a class="btn btn-outline-danger" href="{{ url_for('inventory.scrap_page', batch_id=batch.batchId) }}">去报废</a>
-                  </div>
-                </li>
-                {% endfor %}
-              </ul>
-            </details>
+              {% set risk = alert.expiryRiskSummary %}
+              <div class="expiry-risk-summary" data-expiry-risk-summary>
+                {% if risk.hasExpiredStock %}
+                <div class="expiry-risk-summary__row" data-expiry-risk-row="expired">
+                  <strong>已过期</strong>
+                  <span>仓 {{ risk.expiredWarehouseStock }}</span>
+                  <span>架 {{ risk.expiredShelfStock }}</span>
+                </div>
+                {% endif %}
+                {% if risk.hasNearExpiryStock %}
+                <div class="expiry-risk-summary__row" data-expiry-risk-row="near_expiry">
+                  <strong>临期</strong>
+                  <span>仓 {{ risk.nearExpiryWarehouseStock }}</span>
+                  <span>架 {{ risk.nearExpiryShelfStock }}</span>
+                </div>
+                {% endif %}
+              </div>
+              {% if alert.expiryRiskCount == 1 %}
+              {% set batch = alert.expiryRiskBatches[0] %}
+              <div class="expiry-batch-list">
+                <a class="text-decoration-none" href="{{ url_for('reports.traceability', batch_id=batch.batchId, ref='alerts') }}">{{ batch.batchId }}</a>
+                <div class="text-muted expiry-batch-meta">
+                  {{ batch.categoryLabel }} / 仓库 {{ batch.warehouseStock }} / 货架 {{ batch.shelfStock }} / 货位 {{ batch.shelfLocation or '未设置' }} / 到期 {{ batch.expiryDate }}
+                </div>
+                <div class="ui-actions" role="group" aria-label="批次处理入口">
+                  <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('inventory.edit_shelf_batch', batch_id=batch.batchId) }}">去下架</a>
+                  <a class="btn btn-sm btn-outline-danger" href="{{ url_for('inventory.scrap_page', batch_id=batch.batchId) }}">去报废</a>
+                </div>
+              </div>
+              {% else %}
+              <details>
+                <summary>查看到期批次</summary>
+                <ul class="list-unstyled mb-0 mt-2 expiry-batch-list">
+                  {% for batch in alert.expiryRiskBatches %}
+                  <li>
+                    <div>
+                      <a class="text-decoration-none" href="{{ url_for('reports.traceability', batch_id=batch.batchId, ref='alerts') }}">{{ batch.batchId }}</a>
+                      <span class="text-muted small">/ {{ batch.categoryLabel }} / 到期 {{ batch.expiryDate }}</span>
+                    </div>
+                    <div class="text-muted expiry-batch-meta">
+                      仓库 {{ batch.warehouseStock }} / 货架 {{ batch.shelfStock }} / 货位 {{ batch.shelfLocation or '未设置' }}
+                    </div>
+                    <div class="ui-actions mt-1" role="group" aria-label="批次处理入口">
+                      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('inventory.edit_shelf_batch', batch_id=batch.batchId) }}">去下架</a>
+                      <a class="btn btn-sm btn-outline-danger" href="{{ url_for('inventory.scrap_page', batch_id=batch.batchId) }}">去报废</a>
+                    </div>
+                  </li>
+                  {% endfor %}
+                </ul>
+              </details>
+              {% endif %}
             {% endif %}
-          {% endif %}
-        </td>
-      </tr>
-      {% else %}
-      <tr>
-        <td colspan="11" class="text-center text-muted py-4">当前没有预警记录。</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+          </td>
+        </tr>
+        {% else %}
+        {{ ui.empty_state("当前没有预警记录。", colspan=11) }}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 
-<div class="alerts-pagination mt-3">
-  <div>
-    <a class="btn btn-outline-secondary {% if not hasPrevious %}disabled{% endif %}" href="{% if hasPrevious %}{{ url_for('reports.alerts', page=filters.page - 1) }}{% else %}#{% endif %}" {% if not hasPrevious %}aria-disabled="true"{% endif %}>上一页</a>
-  </div>
-  <div class="text-muted small alerts-pagination__center">第 {{ filters.page }} / {{ totalPages }} 页</div>
-  <div class="alerts-pagination__right">
-    <a class="btn btn-outline-secondary {% if not hasNext %}disabled{% endif %}" href="{% if hasNext %}{{ url_for('reports.alerts', page=filters.page + 1) }}{% else %}#{% endif %}" {% if not hasNext %}aria-disabled="true"{% endif %}>下一页</a>
-  </div>
-</div>
+{{ ui.pagination(
+  url_for('reports.alerts', page=filters.page - 1),
+  url_for('reports.alerts', page=filters.page + 1),
+  hasPrevious,
+  hasNext,
+  "第 " ~ filters.page ~ " / " ~ totalPages ~ " 页",
+  "库存预警分页"
+) }}
 {% endblock %}
 
 {% block extra_scripts %}

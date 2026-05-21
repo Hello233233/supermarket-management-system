@@ -1,9 +1,18 @@
 {% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
 
 {% block content %}
+{{ ui.page_header(
+  "小票摘要",
+  order.order_id,
+  back_href=url_for('pos.pos_page'),
+  back_label="返回收银台",
+  icon_name="sales"
+) }}
+
 <div class="row justify-content-center">
   <div class="col-lg-8">
-    <div class="card shadow-sm">
+    <div class="card shadow-sm ui-data-card">
       <div class="card-body p-4">
         <div class="d-flex justify-content-between align-items-start mb-4">
           <div>
@@ -17,20 +26,20 @@
           </div>
         </div>
 
-        <div class="row g-3 mb-4">
-          <div class="col-md-4">
+        <div class="ui-summary-grid mb-4">
+          <div class="ui-summary-item">
             <div class="border rounded p-3 h-100">
               <div class="text-muted small">收银员</div>
               <div class="fw-semibold">{{ order.staff.staff_name }}</div>
             </div>
           </div>
-          <div class="col-md-4">
+          <div class="ui-summary-item">
             <div class="border rounded p-3 h-100">
               <div class="text-muted small">会员</div>
               <div class="fw-semibold">{{ order.member.member_name if order.member else "散客" }}</div>
             </div>
           </div>
-          <div class="col-md-4">
+          <div class="ui-summary-item">
             <div class="border rounded p-3 h-100">
               <div class="text-muted small">获得积分</div>
               <div class="fw-semibold">{{ "%.2f"|format(points_earned) }}</div>
@@ -40,7 +49,7 @@
 
         <h2 class="h6 text-uppercase text-muted">商品明细</h2>
         <div class="table-responsive mb-4">
-          <table class="table">
+          <table class="table ui-table">
             <thead>
               <tr>
                 <th>商品</th>
@@ -58,6 +67,10 @@
                 <td>{{ detail.quantity }}</td>
                 <td>{{ "%.2f"|format(detail.sales_price) }}</td>
                 <td>{{ "%.2f"|format(detail.quantity * detail.sales_price) }}</td>
+              </tr>
+              {% else %}
+              <tr class="ui-empty-state-row">
+                <td class="ui-empty-state" colspan="5">暂无商品明细。</td>
               </tr>
               {% endfor %}
             </tbody>

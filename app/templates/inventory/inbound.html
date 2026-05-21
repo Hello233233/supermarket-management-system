@@ -1,10 +1,14 @@
 {% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
 
 {% block content %}
-<div class="card shadow-sm">
+{% set header_actions %}
+<a class="btn btn-outline-secondary" href="{{ url_for('products.list_products') }}">商品与批次</a>
+{% endset %}
+{{ ui.page_header("入库登记", "选择商品和已有批次登记入库数量，增加仓库库存。", actions=header_actions, icon_name="inbound") }}
+
+<div class="card ui-filter-card">
   <div class="card-body p-4">
-    <h1 class="h4 mb-2">入库登记</h1>
-    <p class="text-muted mb-4">选择商品和已有批次登记入库数量，增加仓库库存。如需新建批次，请先在<a href="{{ url_for('products.list_products') }}">商品与批次</a>页面操作。</p>
     <form method="post" action="{{ url_for('inventory.create_inbound') }}" data-inbound-form>
       <div class="row g-3">
         <div class="col-md-4">
@@ -47,12 +51,15 @@
         <label class="form-label" for="remark">备注</label>
         <input class="form-control" id="remark" name="remark" placeholder="入库备注仅作为日志说明">
       </div>
+      <div class="alert d-none mt-3 mb-0" role="status" aria-live="polite" data-inbound-feedback></div>
     </form>
+  </div>
+</div>
 
-    <div class="mt-4 border rounded p-3 bg-light" id="batch-context" hidden>
+<div class="card ui-data-card" id="batch-context" hidden>
+  <div class="card-body">
       <h2 class="h6 mb-3">选中批次信息</h2>
       <div class="row g-3" data-context-content></div>
-    </div>
   </div>
 </div>
 {% endblock %}
@@ -64,10 +71,19 @@
     const batchSelect = document.querySelector("[data-inbound-batch]");
     const contextContainer = document.getElementById("batch-context");
     const contextContent = contextContainer ? contextContainer.querySelector("[data-context-content]") : null;
+    const form = document.querySelector("[data-inbound-form]");
+    const feedback = document.querySelector("[data-inbound-feedback]");
 
     if (!productSelect || !batchSelect) {
       return;
     }
+
+    const setFeedback = (type, message) => {
+      if (!feedback) return;
+      const variant = type === "success" ? "success" : (type === "warning" ? "warning" : "danger");
+      feedback.className = `alert alert-${variant} mt-3 mb-0`;
+      feedback.textContent = message;
+    };
 
     const syncBatches = () => {
       const productId = productSelect.value;
@@ -139,7 +155,7 @@
           </div>
           <div class="col-md-3">
             <div class="text-muted small">状态</div>
-            <div>${statusBadge} ${expiredTag} ${nearExpiryTag}</div>
+            <div class="ui-actions">${statusBadge} ${expiredTag} ${nearExpiryTag}</div>
           </div>
           <div class="col-md-2">
             <div class="text-muted small">生产日期</div>
@@ -180,6 +196,38 @@
 
     productSelect.addEventListener("change", syncBatches);
     batchSelect.addEventListener("change", showBatchContext);
+    form?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const submitButton = form.querySelector("button[type='submit']");
+      const originalLabel = submitButton ? submitButton.textContent : "";
+      if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.textContent = "正在入库...";
+      }
+      try {
+        const response = await fetch(form.action, {
+          method: form.method || "POST",
+          headers: { Accept: "application/json" },
+          body: new FormData(form),
+        });
+        const contentType = response.headers.get("content-type") || "";
+        const payload = contentType.includes("application/json") ? await response.json() : {};
+        if (!response.ok) {
+          throw new Error(payload.error || "入库失败，请检查批次和数量。");
+        }
+        const batchId = payload.batchId || batchSelect.value;
+        const stockText = payload.warehouseStock ? `，当前仓库库存 ${payload.warehouseStock}` : "";
+        setFeedback("success", `入库成功：${batchId}${stockText}。`);
+        showBatchContext();
+      } catch (error) {
+        setFeedback("danger", error.message || "入库失败，请稍后重试。");
+      } finally {
+        if (submitButton) {
+          submitButton.disabled = false;
+          submitButton.textContent = originalLabel;
+        }
+      }
+    });
     syncBatches();
   })();
 </script>

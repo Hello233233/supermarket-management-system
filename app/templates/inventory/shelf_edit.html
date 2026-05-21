@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
 
 {% block content %}
 {% set list_query = request.query_string.decode("utf-8") %}
@@ -6,7 +7,7 @@
 {% set shelf_stock = batch.shelfStock|int %}
 {% set can_putaway = warehouse_stock > 0 and not batch.isArchived %}
 {% set can_shelf_action = shelf_stock > 0 and not batch.isArchived %}
-<div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-start gap-3 mb-4">
+<div class="ui-page-header">
   <div>
     <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('inventory.shelf_page') }}{% if list_query %}?{{ list_query }}{% endif %}">返回货架管理</a>
     <h1 class="h3 mt-2 mb-1">批次 {{ batch.batchId }}</h1>
@@ -17,23 +18,23 @@
   </span>
 </div>
 
-<div class="border rounded p-3 mb-3 bg-white" data-shelf-summary>
-  <div class="row g-3">
-    <div class="col-6 col-lg-3">
-      <div class="text-muted small">仓库库存</div>
-      <div class="fw-semibold" data-shelf-summary-field="warehouseStock">{{ batch.warehouseStock }}</div>
+<div class="border rounded p-3 mb-3 bg-white ui-data-card" data-shelf-summary>
+  <div class="ui-summary-grid">
+    <div class="ui-summary-item">
+      <div class="ui-summary-label">仓库库存</div>
+      <div class="ui-summary-value" data-shelf-summary-field="warehouseStock">{{ batch.warehouseStock }}</div>
     </div>
-    <div class="col-6 col-lg-3">
-      <div class="text-muted small">货架库存</div>
-      <div class="fw-semibold" data-shelf-summary-field="shelfStock">{{ batch.shelfStock }}</div>
+    <div class="ui-summary-item">
+      <div class="ui-summary-label">货架库存</div>
+      <div class="ui-summary-value" data-shelf-summary-field="shelfStock">{{ batch.shelfStock }}</div>
     </div>
-    <div class="col-6 col-lg-3">
-      <div class="text-muted small">当前货位</div>
-      <div class="fw-semibold" data-shelf-summary-field="location">{{ batch.currentLocation }}</div>
+    <div class="ui-summary-item">
+      <div class="ui-summary-label">当前货位</div>
+      <div class="ui-summary-value" data-shelf-summary-field="location">{{ batch.currentLocation }}</div>
     </div>
-    <div class="col-6 col-lg-3">
-      <div class="text-muted small">到期日</div>
-      <div class="fw-semibold">{{ batch.expiryDate }}</div>
+    <div class="ui-summary-item">
+      <div class="ui-summary-label">到期日</div>
+      <div class="ui-summary-value">{{ batch.expiryDate }}</div>
     </div>
   </div>
 </div>
@@ -43,7 +44,7 @@
 <div class="row g-3 align-items-stretch">
   <div class="col-lg-4">
     <form
-      class="h-100 border rounded p-3 bg-white d-flex flex-column"
+      class="h-100 border rounded p-3 bg-white d-flex flex-column ui-data-card"
       method="post"
       action="{{ url_for('inventory.putaway') }}"
       data-shelf-action-form="putaway"
@@ -91,7 +92,7 @@
 
   <div class="col-lg-4">
     <form
-      class="h-100 border rounded p-3 bg-white d-flex flex-column"
+      class="h-100 border rounded p-3 bg-white d-flex flex-column ui-data-card"
       method="post"
       action="{{ url_for('inventory.transfer') }}"
       data-shelf-action-form="transfer"
@@ -142,7 +143,7 @@
 
   <div class="col-lg-4">
     <form
-      class="h-100 border rounded p-3 bg-white d-flex flex-column"
+      class="h-100 border rounded p-3 bg-white d-flex flex-column ui-data-card"
       method="post"
       action="{{ url_for('inventory.remove_from_shelf') }}"
       data-shelf-action-form="remove"

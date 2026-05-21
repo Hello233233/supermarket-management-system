@@ -1,90 +1,17 @@
 {% extends "base.html" %}
-
-{% block extra_head %}
-<style>
-  .system-readonly-field {
-    background-color: #f1f3f5;
-    border-color: #d0d7de;
-    color: #495057;
-    cursor: not-allowed;
-  }
-
-  .system-readonly-field:focus {
-    background-color: #f1f3f5;
-    border-color: #d0d7de;
-    box-shadow: none;
-  }
-
-  .status-switch-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: calc(1.5em + 0.75rem + 2px);
-    padding: 0.375rem 0.75rem;
-    border: 1px solid #ced4da;
-    border-radius: 0.375rem;
-    background: #fff;
-  }
-
-  .status-switch-card.is-invalid {
-    border-color: #dc3545;
-  }
-
-  .status-switch-card.is-readonly {
-    background-color: #f8f9fa;
-    border-color: #d0d7de;
-  }
-
-  .status-switch-card__meta {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .status-switch-card__label {
-    font-size: 1rem;
-    font-weight: 500;
-    line-height: 1.5;
-    color: #198754;
-  }
-
-  .status-switch-card__label.is-inactive {
-    color: #6c757d;
-  }
-
-  .status-switch-card .form-check {
-    display: flex;
-    align-items: center;
-    min-height: 0;
-    margin-bottom: 0;
-    padding-left: 0;
-  }
-
-  .status-switch-card .form-check-input {
-    width: 2.5rem;
-    height: 1.25rem;
-    margin: 0;
-    cursor: pointer;
-  }
-
-  .status-switch-card .form-check-input:disabled {
-    cursor: not-allowed;
-    opacity: 0.75;
-  }
-</style>
-{% endblock %}
+{% import "shared/ui.html" as ui %}
 
 {% block content %}
+{{ ui.page_header(
+  "新增员工" if form_mode == "create" else "编辑员工 " ~ staff_member.staff_id,
+  "维护员工账号、角色、在职状态和联系方式。",
+  back_href=url_for('staff.list_staff'),
+  icon_name="staff"
+) }}
 <div class="row justify-content-center">
   <div class="col-lg-7">
-    <div class="card shadow-sm">
+    <div class="card ui-form-card">
       <div class="card-body p-4">
-        <h1 class="h4 mb-4">
-          {% if form_mode == "create" %}
-          新增员工
-          {% else %}
-          编辑员工 {{ staff_member.staff_id }}
-          {% endif %}
-        </h1>
         {% set self_edit = form_mode == "edit" and g.current_staff and staff_member and g.current_staff.staff_id == staff_member.staff_id %}
 
         <form
@@ -204,7 +131,7 @@
             {% endif %}
           </div>
 
-          <div class="d-flex justify-content-between mt-4">
+          <div class="ui-action-bar">
             <a class="btn btn-outline-secondary" href="{{ url_for('staff.list_staff') }}">返回</a>
             <button class="btn btn-primary" type="submit">
               {% if form_mode == "create" %}创建员工{% else %}保存修改{% endif %}

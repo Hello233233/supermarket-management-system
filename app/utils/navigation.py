@@ -69,6 +69,7 @@ NAVIGATION_SPEC = (
         "items": (
             {
                 "label": "工作台",
+                "icon": "reports",
                 "endpoint": "dashboard",
                 "roles": ALL_ROLES,
                 "description": "从角色感知的总览页开始，快速进入日常高频页面。",
@@ -87,6 +88,7 @@ NAVIGATION_SPEC = (
         "items": (
             {
                 "label": "员工管理",
+                "icon": "staff",
                 "endpoint": "staff.list_staff",
                 "roles": (StaffRole.ADMIN,),
                 "description": "维护员工账号、角色权限和在职状态。",
@@ -103,6 +105,7 @@ NAVIGATION_SPEC = (
             },
             {
                 "label": "供应商管理",
+                "icon": "supplier",
                 "endpoint": "suppliers.list_suppliers",
                 "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE, StaffRole.FINANCE),
                 "description": "查看采购与分析流程使用的供应商资料和经营状态。",
@@ -126,6 +129,7 @@ NAVIGATION_SPEC = (
         "items": (
             {
                 "label": "收银台",
+                "icon": "pos",
                 "endpoint": "pos.pos_page",
                 "roles": (StaffRole.ADMIN, StaffRole.CASHIER),
                 "description": "完成按批次结账、会员绑定和小票确认。",
@@ -143,6 +147,7 @@ NAVIGATION_SPEC = (
             },
             {
                 "label": "会员管理",
+                "icon": "members",
                 "endpoint": "members.list_members",
                 "roles": (StaffRole.ADMIN, StaffRole.CASHIER),
                 "description": "维护结账和积分体系使用的会员资料。",
@@ -161,6 +166,7 @@ NAVIGATION_SPEC = (
             },
             {
                 "label": "销售订单",
+                "icon": "sales",
                 "endpoint": "sales.list_sales",
                 "roles": (StaffRole.ADMIN, StaffRole.CASHIER, StaffRole.FINANCE),
                 "description": "查看订单历史、明细内容和各角色可执行的作废动作。",
@@ -184,6 +190,7 @@ NAVIGATION_SPEC = (
         "items": (
             {
                 "label": "商品与批次",
+                "icon": "products",
                 "endpoint": "products.list_products",
                 "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE),
                 "description": "维护可售商品、批次资料及二维码关联信息。",
@@ -201,6 +208,7 @@ NAVIGATION_SPEC = (
             },
             {
                 "label": "入库登记",
+                "icon": "inbound",
                 "endpoint": "inventory.inbound_page",
                 "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE),
                 "description": "登记到货入库，并在需要时回滚错误入库记录。",
@@ -216,6 +224,7 @@ NAVIGATION_SPEC = (
             },
             {
                 "label": "库存报废",
+                "icon": "scrap",
                 "endpoint": "inventory.scrap_page",
                 "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE),
                 "description": "登记仓库或货架库存的报废原因，并扣减对应批次库存。",
@@ -230,6 +239,7 @@ NAVIGATION_SPEC = (
             },
             {
                 "label": "货架管理",
+                "icon": "shelf",
                 "endpoint": "inventory.shelf_page",
                 "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE),
                 "description": "在仓库与货架位置之间流转库存，并保持批次级追踪。",
@@ -246,6 +256,7 @@ NAVIGATION_SPEC = (
             },
             {
                 "label": "库存预警",
+                "icon": "alerts",
                 "endpoint": "reports.alerts",
                 "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE),
                 "description": "关注低库存、临期和不可售批次等风险状态。",
@@ -257,6 +268,7 @@ NAVIGATION_SPEC = (
             },
             {
                 "label": "批次追溯",
+                "icon": "traceability",
                 "endpoint": "reports.traceability_lookup",
                 "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE, StaffRole.FINANCE),
                 "description": "查询批次并追踪其入库、货架、销售和回滚全过程。",
@@ -269,6 +281,7 @@ NAVIGATION_SPEC = (
             },
             {
                 "label": "库存报表",
+                "icon": "reports",
                 "endpoint": "reports.inventory_report",
                 "roles": (StaffRole.ADMIN, StaffRole.WAREHOUSE, StaffRole.FINANCE),
                 "description": "按批次、供应商和可售状态查看库存余额。",
@@ -286,6 +299,7 @@ NAVIGATION_SPEC = (
         "items": (
             {
                 "label": "促销策略",
+                "icon": "promotions",
                 "endpoint": "promotions.list_promotions",
                 "roles": (StaffRole.ADMIN, StaffRole.FINANCE),
                 "description": "维护促销规则、适用范围和生效时间窗口。",
@@ -302,6 +316,7 @@ NAVIGATION_SPEC = (
             },
             {
                 "label": "销售报表",
+                "icon": "chart",
                 "endpoint": "reports.sales_report",
                 "roles": (StaffRole.ADMIN, StaffRole.FINANCE),
                 "description": "分析作废调整后的销售总额、实收和有效销售口径。",
@@ -313,6 +328,7 @@ NAVIGATION_SPEC = (
             },
             {
                 "label": "系统日志",
+                "icon": "logs",
                 "endpoint": "system.system_logs",
                 "roles": (StaffRole.ADMIN, StaffRole.FINANCE),
                 "description": "筛选、查看并导出结构化操作日志。",
@@ -327,6 +343,7 @@ NAVIGATION_SPEC = (
             },
             {
                 "label": "数据库维护",
+                "icon": "database",
                 "endpoint": "system.database_maintenance",
                 "roles": (StaffRole.ADMIN,),
                 "description": "执行 SQL Server .bak 备份与受控恢复。",
@@ -368,6 +385,7 @@ def build_navigation(role: StaffRole, *, active_endpoint: str | None) -> list[di
                     "href": url_for(item["endpoint"]),
                     "description": item["description"],
                     "role_hint": item["role_hints"].get(role, item["description"]),
+                    "icon_key": item.get("icon", "default"),
                     "active": active_endpoint in related_endpoints,
                 }
             )
@@ -397,6 +415,7 @@ def build_dashboard_sections(role: StaffRole) -> list[dict[str, object]]:
                     "href": url_for(item["endpoint"]),
                     "description": item["description"],
                     "role_hint": item["role_hints"].get(role, item["description"]),
+                    "icon_key": item.get("icon", "default"),
                 }
             )
         if items:

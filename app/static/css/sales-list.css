@@ -1,4 +1,8 @@
 .sales-date-field {
+  /* Legacy import: date picker styling is now maintained in css/ui.css. */
+}
+
+.sales-date-field {
   position: relative;
 }
 

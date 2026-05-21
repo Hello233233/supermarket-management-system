@@ -1,32 +1,16 @@
 {% extends "base.html" %}
-
-{% block extra_head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/sales-list.css') }}">
-<style>
-  .system-readonly-field {
-    background-color: #f1f3f5;
-    border-color: #d0d7de;
-    color: #495057;
-    cursor: not-allowed;
-  }
-
-  .system-readonly-field:focus {
-    background-color: #f1f3f5;
-    border-color: #d0d7de;
-    box-shadow: none;
-  }
-</style>
-{% endblock %}
+{% import "shared/ui.html" as ui %}
+{% from "shared/date_field.html" import date_field %}
 
 {% block content %}
-<div class="mb-4">
-  <div>
-    <h1 class="h3 mb-1">{{ form_title or "新增促销策略" }}</h1>
-    <p class="text-muted mb-0">维护策略的优惠类型、适用范围、生效时间和状态。</p>
-  </div>
-</div>
+{{ ui.page_header(
+  form_title or "新增促销策略",
+  "维护策略的优惠类型、适用范围、生效时间和状态。",
+  back_href=back_url if back_url else url_for('promotions.list_promotions'),
+  icon_name="promotions"
+) }}
 
-<div class="card shadow-sm border-0">
+<div class="card ui-form-card">
   <div class="card-body">
     {% if form_error %}
     <div class="alert alert-danger" role="alert" data-promotion-form-error>{{ form_error }}</div>
@@ -51,6 +35,7 @@
     {% set status_value = values.get('status', strategy.status if strategy else 1) %}
     {% set start_time_value = values.get('start_time', strategy.start_time.strftime('%Y/%m/%d') if strategy else '') %}
     {% set end_time_value = values.get('end_time', strategy.end_time.strftime('%Y/%m/%d') if strategy and strategy.end_time else '') %}
+    {% set permanent_checked = values.get('permanent') == '1' or (strategy and strategy.is_permanent) %}
     {% set remarks_value = values.get('remarks', strategy.remarks if strategy and strategy.remarks else '') %}
     <form method="post" action="{{ form_action or url_for('promotions.create_promotion') }}" class="row g-3">
       {% if strategy %}
@@ -122,69 +107,10 @@
         </select>
       </div>
       <div class="col-md-6">
-        <label class="form-label" for="start_time">开始时间</label>
-        <div class="sales-date-field" data-date-field data-max-date="today-plus-1-year">
-          <input class="form-control sales-date-field__input" id="start_time" name="start_time" type="text" inputmode="numeric" autocomplete="off" value="{{ start_time_value }}" placeholder="年/月/日" data-date-input data-date-label="开始时间" required>
-          <button class="sales-date-field__toggle" type="button" aria-label="打开开始时间日历" data-date-toggle>
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M11 1a.75.75 0 0 1 .75.75V2h.5A1.75 1.75 0 0 1 14 3.75v8.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5A1.75 1.75 0 0 1 3.75 2h.5v-.25a.75.75 0 0 1 1.5 0V2h4.5v-.25A.75.75 0 0 1 11 1Zm1.25 4.5h-8.5a.25.25 0 0 0-.25.25v6.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-6.5a.25.25 0 0 0-.25-.25Zm-8.5-2a.25.25 0 0 0-.25.25V4h8.5v-.25a.25.25 0 0 0-.25-.25h-.5v.25a.75.75 0 0 1-1.5 0V3.5h-4.5v.25a.75.75 0 0 1-1.5 0V3.5h-.5Z"/>
-            </svg>
-          </button>
-          <div class="sales-date-field__panel card shadow border-0" hidden data-date-panel>
-            <div class="sales-date-field__panel-body">
-              <div class="sales-date-field__toolbar">
-                <div class="sales-date-field__nav">
-                  <button class="btn btn-sm btn-light" type="button" data-date-prev-year aria-label="上一年">‹</button>
-                  <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-year>年份</button>
-                  <button class="btn btn-sm btn-light" type="button" data-date-next-year aria-label="下一年">›</button>
-                </div>
-                <div class="sales-date-field__nav">
-                  <button class="btn btn-sm btn-light" type="button" data-date-prev-month aria-label="上一月">‹</button>
-                  <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-month>月份</button>
-                  <button class="btn btn-sm btn-light" type="button" data-date-next-month aria-label="下一月">›</button>
-                </div>
-              </div>
-              <div class="sales-date-field__weekdays" aria-hidden="true">
-                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
-              </div>
-              <div class="sales-date-field__days" data-date-days></div>
-            </div>
-          </div>
-        </div>
-        <div class="invalid-feedback d-block" hidden data-date-error></div>
+        {{ date_field("start_time", "start_time", "开始时间", start_time_value, required=True, max_date="today-plus-1-year") }}
       </div>
       <div class="col-md-6">
-        <label class="form-label" for="end_time">结束时间</label>
-        <div class="sales-date-field" data-date-field>
-          {% set permanent_checked = values.get('permanent') == '1' or (strategy and strategy.is_permanent) %}
-          <input class="form-control sales-date-field__input" id="end_time" name="end_time" type="text" inputmode="numeric" autocomplete="off" value="{{ '' if permanent_checked else end_time_value }}" placeholder="年/月/日" data-date-input data-date-label="结束时间" {% if not permanent_checked %}required{% endif %} {% if permanent_checked %}disabled{% endif %}>
-          <button class="sales-date-field__toggle" type="button" aria-label="打开结束时间日历" data-date-toggle>
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M11 1a.75.75 0 0 1 .75.75V2h.5A1.75 1.75 0 0 1 14 3.75v8.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5A1.75 1.75 0 0 1 3.75 2h.5v-.25a.75.75 0 0 1 1.5 0V2h4.5v-.25A.75.75 0 0 1 11 1Zm1.25 4.5h-8.5a.25.25 0 0 0-.25.25v6.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-6.5a.25.25 0 0 0-.25-.25Zm-8.5-2a.25.25 0 0 0-.25.25V4h8.5v-.25a.25.25 0 0 0-.25-.25h-.5v.25a.75.75 0 0 1-1.5 0V3.5h-4.5v.25a.75.75 0 0 1-1.5 0V3.5h-.5Z"/>
-            </svg>
-          </button>
-          <div class="sales-date-field__panel card shadow border-0" hidden data-date-panel>
-            <div class="sales-date-field__panel-body">
-              <div class="sales-date-field__toolbar">
-                <div class="sales-date-field__nav">
-                  <button class="btn btn-sm btn-light" type="button" data-date-prev-year aria-label="上一年">‹</button>
-                  <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-year>年份</button>
-                  <button class="btn btn-sm btn-light" type="button" data-date-next-year aria-label="下一年">›</button>
-                </div>
-                <div class="sales-date-field__nav">
-                  <button class="btn btn-sm btn-light" type="button" data-date-prev-month aria-label="上一月">‹</button>
-                  <button class="btn btn-sm btn-light sales-date-field__nav-label" type="button" data-date-current-month>月份</button>
-                  <button class="btn btn-sm btn-light" type="button" data-date-next-month aria-label="下一月">›</button>
-                </div>
-              </div>
-              <div class="sales-date-field__weekdays" aria-hidden="true">
-                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
-              </div>
-              <div class="sales-date-field__days" data-date-days></div>
-            </div>
-          </div>
-        </div>
-        <div class="invalid-feedback d-block" hidden data-date-error></div>
+        {{ date_field("end_time", "end_time", "结束时间", "" if permanent_checked else end_time_value, required=not permanent_checked, disabled=permanent_checked) }}
       </div>
       <div class="col-12">
         <div class="form-check">
@@ -200,7 +126,7 @@
         <textarea class="form-control" id="remarks" name="remarks" rows="2">{{ remarks_value }}</textarea>
       </div>
       <div class="col-12">
-        <div class="d-flex justify-content-between align-items-center mt-4">
+        <div class="d-flex justify-content-between align-items-center mt-4" data-ui-action-bar>
           {% if back_url %}
           <a class="btn btn-outline-secondary" href="{{ back_url }}">返回</a>
           {% else %}

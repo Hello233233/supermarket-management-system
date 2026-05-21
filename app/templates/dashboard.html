@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "shared/icons.html" as icons %}
 
 {% block extra_head %}
 <style>
@@ -195,7 +196,9 @@
 <div class="dashboard-shortcuts">
   {% for item in section["items"] %}
   <a class="dashboard-shortcut-card" href="{{ item["href"] }}">
-    <div class="dashboard-shortcut-icon">{{ item["label"][0] }}</div>
+    <div class="dashboard-shortcut-icon">
+      {{ icons.icon(item["icon_key"], label=item["label"], size="1.15rem") }}
+    </div>
     <div class="dashboard-shortcut-body">
       <div class="h5 mb-1">{{ item["label"] }}</div>
       <p class="text-muted mb-1 small">{{ item["description"] }}</p>

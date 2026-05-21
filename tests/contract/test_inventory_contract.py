@@ -1461,6 +1461,32 @@ def test_inventory_report_defaults_to_active_batches_and_can_include_archived(
     } == {"B-REPORT-ACTIVE", "B-REPORT-ARCHIVED"}
 
 
+def test_inventory_report_batch_id_supports_fuzzy_search(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="BAT202605190001", warehouse_stock="1")
+    seed_batch(db_session, batch_id="BAT202605190002", warehouse_stock="1")
+    seed_batch(db_session, batch_id="LOT202605190003", warehouse_stock="1")
+    db_session.commit()
+
+    _login(client, account="warehouse")
+    response = client.get(
+        "/reports/inventory",
+        query_string={"batch_id": "20260519"},
+        headers={"Accept": "application/json"},
+    )
+
+    assert response.status_code == 200
+    assert [item["batchId"] for item in response.get_json()["batches"]] == [
+        "BAT202605190001",
+        "BAT202605190002",
+        "LOT202605190003",
+    ]
+
+
 def test_alerts_hide_archived_batches_and_show_them_after_restore(client, db_session) -> None:
     seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
     seed_product_graph(db_session)

@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
 
 {% block content %}
-<div class="card shadow-sm">
+{{ ui.page_header("库存报废", "报废会扣减指定位置的批次库存，并记录处理原因。", icon_name="scrap") }}
+
+<div class="card ui-filter-card">
   <div class="card-body p-4">
-    <h1 class="h4 mb-2">库存报废</h1>
-    <p class="text-muted mb-4">报废会扣减指定位置的批次库存，并记录处理原因。</p>
     <form method="post" action="{{ url_for('inventory.scrap_inventory') }}" data-scrap-form data-initial-batch-id="{{ selected_batch_id }}">
       <div class="row g-3 align-items-end">
         <div class="col-md-3">
@@ -45,16 +46,24 @@
           <input class="form-control" id="reason" name="reason" required>
         </div>
       </div>
-      <div class="alert {% if preselect_error %}alert-warning{% else %}alert-secondary{% endif %} mt-3 mb-0" role="status" data-scrap-preview>
-        {% if preselect_error %}
-        {{ preselect_error }}
-        {% elif selected_preview %}
-        {{ selected_preview.batchId }} / {{ selected_preview.productName }} / 仓库 {{ selected_preview.warehouseStock }} / 货架 {{ selected_preview.shelfStock }} / 货位 {{ selected_preview.shelfLocation or "未设置" }} / 到期 {{ selected_preview.expiryDate }}
-        {% else %}
-        请选择批次后确认当前库存。
-        {% endif %}
+      <div class="card ui-data-card mt-3">
+        <div class="card-body">
+          <h2 class="h6 mb-2">批次预检</h2>
+          <div class="alert {% if preselect_error %}alert-warning{% else %}alert-secondary{% endif %} mb-0" role="status" data-scrap-preview>
+            {% if preselect_error %}
+            {{ preselect_error }}
+            {% elif selected_preview %}
+            {{ selected_preview.batchId }} / {{ selected_preview.productName }} / 仓库 {{ selected_preview.warehouseStock }} / 货架 {{ selected_preview.shelfStock }} / 货位 {{ selected_preview.shelfLocation or "未设置" }} / 到期 {{ selected_preview.expiryDate }}
+            {% else %}
+            请选择批次后确认当前库存。
+            {% endif %}
+          </div>
+        </div>
       </div>
-      <button class="btn btn-primary mt-4" type="submit">确认报废</button>
+      <div class="alert d-none mt-3 mb-0" role="status" aria-live="polite" data-scrap-feedback></div>
+      <div class="ui-actions mt-4">
+        <button class="btn btn-primary" type="submit">确认报废</button>
+      </div>
     </form>
   </div>
 </div>
@@ -67,10 +76,24 @@
     const batchSelect = document.querySelector("[data-scrap-batch]");
     const preview = document.querySelector("[data-scrap-preview]");
     const form = document.querySelector("[data-scrap-form]");
+    const feedback = document.querySelector("[data-scrap-feedback]");
     if (!productSelect || !batchSelect || !preview || !form) {
       return;
     }
     const initialBatchId = form.dataset.initialBatchId || "";
+
+    const setFeedback = (type, message) => {
+      if (!feedback) return;
+      const variant = type === "success" ? "success" : (type === "warning" ? "warning" : "danger");
+      feedback.className = `alert alert-${variant} mt-3 mb-0`;
+      feedback.textContent = message;
+    };
+
+    const setPreview = (type, message) => {
+      const variant = type === "success" ? "success" : (type === "warning" ? "warning" : "secondary");
+      preview.className = `alert alert-${variant} mb-0`;
+      preview.textContent = message;
+    };
 
     const syncBatches = () => {
       const productId = productSelect.value;
@@ -95,7 +118,7 @@
     const loadPreview = async () => {
       const batchId = batchSelect.value;
       if (!batchId) {
-        preview.textContent = "请选择批次后确认当前库存。";
+        setPreview("secondary", "请选择批次后确认当前库存。");
         return;
       }
       try {
@@ -104,13 +127,13 @@
         });
         const payload = await response.json();
         if (!response.ok) {
-          preview.textContent = payload.error || "批次预检失败。";
+          setPreview("warning", payload.error || "批次预检失败。");
           return;
         }
         const shelfLocation = payload.shelfLocation || "未设置";
-        preview.textContent = `${payload.batchId} / ${payload.productName} / 仓库 ${payload.warehouseStock} / 货架 ${payload.shelfStock} / 货位 ${shelfLocation} / 到期 ${payload.expiryDate}`;
+        setPreview("success", `${payload.batchId} / ${payload.productName} / 仓库 ${payload.warehouseStock} / 货架 ${payload.shelfStock} / 货位 ${shelfLocation} / 到期 ${payload.expiryDate}`);
       } catch (_error) {
-        preview.textContent = "批次预检失败，请重试。";
+        setPreview("warning", "批次预检失败，请重试。");
       }
     };
 
@@ -123,6 +146,37 @@
     if (initialBatchId) {
       loadPreview();
     }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const submitButton = form.querySelector("button[type='submit']");
+      const originalLabel = submitButton ? submitButton.textContent : "";
+      if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.textContent = "正在报废...";
+      }
+      try {
+        const response = await fetch(form.action, {
+          method: form.method || "POST",
+          headers: { Accept: "application/json" },
+          body: new FormData(form),
+        });
+        const contentType = response.headers.get("content-type") || "";
+        const payload = contentType.includes("application/json") ? await response.json() : {};
+        if (!response.ok) {
+          throw new Error(payload.error || "报废失败，请检查批次、位置、数量和原因。");
+        }
+        setFeedback("success", `报废成功：${payload.batchId || batchSelect.value}。`);
+        loadPreview();
+      } catch (error) {
+        setFeedback("danger", error.message || "报废失败，请稍后重试。");
+      } finally {
+        if (submitButton) {
+          submitButton.disabled = false;
+          submitButton.textContent = originalLabel;
+        }
+      }
+    });
   })();
 </script>
 {% endblock %}
