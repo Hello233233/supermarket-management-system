@@ -3728,3 +3728,475 @@ T045 Role-sensitive help delivery
 **建议执行顺序**: T276 → T277 → T278 → T279 → T280 → T281
 
 **总任务数**: T276-T281，共 **6 个待执行任务**。
+
+---
+
+## Phase 28: Full-Site Frontend UI/UX Systemization
+
+**Goal**: 在不改变 SQL schema、不重写业务逻辑、不破坏既有后端行为的前提下，完成全站已登录页面的前端样式、布局、交互反馈、状态表达和帮助文案统一，使系统形成一致的 Bootstrap 5 后台管理体验。
+
+**Investigation Basis**: 2026-05-20 并行只读探查覆盖规格契约、前端结构、HelpDoc 和后端接口风险。结论为：业务闭环已基本完整，当前前端主要问题是页头、筛选区、数据区、分页、空状态、表单控件、状态 badge、只读字段、操作按钮组和日期控件分散重复；`dashboard` 与 `/shelf/{batchId}/edit` 可作为精调参考，但 POS、库存预警、数据库维护等高交互页面需要保持业务边界后再小步统一。
+
+**Scope Guardrails**:
+1. SQL schema 绝对不变；不得新增、删除或迁移数据库字段、表、约束或索引。
+2. 不修改核心业务规则：库存真值仍为 `WarehouseStock`、`ShelfStock`、`ShelfLocation`、`BatchStatus`；库存动作仍落到具体 `BatchID`；POS 仍只销售货架库存和正整数数量。
+3. 不删除已有功能入口，不把可操作功能改成只读，不隐藏后端已返回且用户需要理解的数据。
+4. 不改变 `/shelf` 列表页与 `/shelf/{batchId}/edit` 作业页边界；不把货架动作表单放回列表页。
+5. 不改变 `/alerts` 商品聚合边界；普通低库存预警不展开所有普通批次，只有临期/过期批次提供批次级处理入口。
+6. 不改变 POS FEFO 默认批次、候选批次人工添加、购物车 sessionStorage、清空购物车保留会员、库存刷新和结账阻断规则。
+7. 不改变销售报表、库存报表、系统日志和预警导出的筛选口径；导出必须继续使用当前筛选条件。
+8. 帮助入口必须继续覆盖全部已登录页面；`moduleName` 与 SQL `HelpDoc.ModuleFileName` 稳定映射。
+
+**Accepted UI Direction**:
+1. 优先新增轻量公共 CSS 与 shared template/macro，复用 Bootstrap 5，不引入新的前端框架或重依赖。
+2. 全站统一页面结构：页头区、查询/筛选区、状态/摘要区、数据区、操作区、帮助提示区、分页区。
+3. 统一字号、标题层级、表格密度、按钮层级、状态 badge、提示信息、空状态、错误状态、表单控件、搜索栏、筛选栏和分页。
+4. 操作按钮使用水平或自适应按钮组，窄屏下自然换行，不出现拥挤、竖排、错位或遮挡。
+5. 建立全站 SVG 图标系统，替换 dashboard 首字临时图标，并为页头、操作按钮、空状态、状态提示和帮助提示提供统一图标来源。
+6. 高风险页面先保留结构和行为，只做安全样式对齐；公共基础稳定后再做 POS、库存预警、数据库维护、货架作业等复杂页面微调。
+
+**Independent Test**: 分别以管理员、仓储员、收银员、财务访问 dashboard、商品与批次、批次表单、会员、员工、供应商、POS、销售、入库、报废、货架、库存预警、追溯、销售报表、库存报表、促销、系统日志和数据库维护页面。所有页面应使用统一页头、筛选/数据/操作/分页样式；dashboard 首字临时图标被语义 SVG 图标替换，后续页面可复用同一图标系统；所有原有按钮、表单、导出和帮助入口仍可用；桌面与 390px 窄屏下无严重错位；自动化契约、集成、单元测试与 lint 通过。
+
+### Phase 28-1: UI Foundation and Regression Guardrails
+
+- [ ] T282 [P] [US4] Add failing UI contract tests for shared layout primitives and unchanged routes in `tests/contract/test_ui_system_contract.py`
+  模块: `Tests / UI System Foundation`
+  输入依赖: `T281`
+  涉及文件或模块: `tests/contract/test_ui_system_contract.py`, `app/templates/base.html`, `app/templates/shared/`
+  目标:
+  1. 新增 UI 系统契约测试，固定 `static/css/ui.css` 被 `base.html` 引入。
+  2. 断言 shared macro 或片段存在统一页头、分页、空状态、状态 badge、SVG icon 和只读字段/状态开关样式入口。
+  3. 断言全局帮助按钮仍按当前页面 `current_help_module` 渲染，不改 `/api/help/{moduleName}` 调用方式。
+  4. 断言主要页面仍包含原有关键路由入口：`/products/new`、`/members/new`、`/suppliers/new`、`/staff/new`、`/promotions/new`、`/alerts/export`、`/reports/export`、`/system/database-maintenance`。
+  验收标准: 现有实现下测试应因缺少 `ui.css` 或 shared UI primitives 失败；失败不得指向业务路由缺失。
+
+- [ ] T283 [P] [US4] Add responsive and empty-state contract tests for representative pages in `tests/contract/test_ui_system_contract.py`
+  模块: `Tests / Page Layout Contracts`
+  输入依赖: `T282`
+  涉及文件或模块: `tests/contract/test_ui_system_contract.py`, `app/templates/products/list.html`, `app/templates/members/list.html`, `app/templates/reports/sales.html`, `app/templates/inventory/shelf.html`
+  目标:
+  1. 覆盖主数据列表页存在统一查询区、数据区、分页区和空状态 class。
+  2. 覆盖销售报表、库存报表、系统日志等查询类页面存在统一筛选卡片和导出操作位。
+  3. 覆盖 `/shelf` 文案从“已上架批次数”收敛为“符合条件批次数”或等价筛选语义。
+  4. 覆盖表格操作按钮容器使用统一 action group class，避免按钮松散堆叠。
+  验收标准: 测试先失败，失败点集中在模板缺少统一 class 或旧文案仍存在。
+
+- [ ] T284 [US4] Create shared UI stylesheet and include it globally in `app/static/css/ui.css` and `app/templates/base.html`
+  模块: `CSS / UI Foundation`
+  输入依赖: `T282`
+  涉及文件或模块: `app/static/css/ui.css`, `app/templates/base.html`
+  目标:
+  1. 新增 `ui.css`，定义 `.ui-page-header`、`.ui-filter-card`、`.ui-data-card`、`.ui-table`、`.ui-actions`、`.ui-pagination`、`.ui-empty-state`、`.ui-summary-grid`、`.ui-status-badge`、`.ui-icon`、`.system-readonly-field`、`.status-switch-card`。
+  2. 样式基于 Bootstrap 5 变量和现有蓝/绿/灰状态，不引入单一重色调或大面积装饰渐变。
+  3. 表格默认密度适合后台管理：紧凑但保留可读行高，数字列可使用 `.text-end`。
+  4. 移动端保证查询控件、按钮组、分页和浮动帮助按钮不遮挡主要操作。
+  验收标准: `ui.css` 全局生效；dashboard 和 POS 现有专用样式不被覆盖破坏。
+
+- [ ] T285 [US4] Add shared UI macros for page headers, pagination, badges, empty states, and filter actions in `app/templates/shared/ui.html`
+  模块: `Templates / Shared UI`
+  输入依赖: `T284`
+  涉及文件或模块: `app/templates/shared/ui.html`
+  目标:
+  1. 新增 `page_header(title, subtitle, actions="", badge="", back_href="", back_label="返回")`。
+  2. 新增 `pagination(previous_href, next_href, has_previous, has_next, label, aria_label="分页")`。
+  3. 新增 `empty_state(message, colspan=None)`，支持表格空行和卡片空状态两种使用方式。
+  4. 新增 `status_badge(label, variant="secondary")`，统一 `success`、`warning`、`danger`、`secondary`、`primary` 语义。
+  5. 新增 `filter_actions(primary_label="筛选", reset_href=None)`，统一查询/筛选按钮和重置按钮。
+  验收标准: 宏不包含业务判断，只接收调用方传入的文案、URL 和状态；模板可逐步引入而不影响现有路由。
+
+- [ ] T286 [US4] Add reusable SVG icon system and dashboard icon replacement in `app/templates/shared/icons.html`
+  模块: `Templates+Assets / Shared Icons`
+  输入依赖: `T284`, `T285`
+  涉及文件或模块: `app/templates/shared/icons.html`, `app/static/css/ui.css`, `app/templates/dashboard.html`, `app/utils/navigation.py`, `tests/contract/test_ui_system_contract.py`
+  目标:
+  1. 选定 Bootstrap Icons 作为首选开源 SVG 来源，记录 MIT license 来源，优先本地化精选 SVG 或内联 symbol/macro，不引入整套 icon font 或新的重依赖。
+  2. 新增统一 `icon(name, label=None, class_name="", size="1em")` 或等价 macro，保证装饰图标 `aria-hidden`、有语义图标可提供 label。
+  3. 在 `ui.css` 中定义 `.ui-icon`、`.ui-icon-button`、`.ui-page-title-icon`、`.ui-empty-icon`、`.dashboard-shortcut-icon` 的尺寸、对齐和窄屏行为。
+  4. 在 `app/utils/navigation.py` 为 dashboard 快捷入口透传稳定 icon key，替换 `item["label"][0]` 首字临时图标。
+  5. 建立首批模块 icon map：员工/人员、供应商、POS、会员、销售订单、商品与批次、入库、报废、货架、库存预警、批次追溯、库存报表、促销、销售报表、系统日志、数据库维护。
+  6. 图标语义优先表达业务对象或操作，不用纯装饰图形替代关键文字；所有原文字标题和按钮文案必须保留。
+  验收标准: dashboard 不再渲染首字图标；后续页面任务可复用同一 icon key；没有网络图标依赖；缺失 icon key 时有安全 fallback 且不导致模板报错。
+
+- [ ] T287 [US4] Rename date-picker stylesheet responsibility without breaking imports in `app/static/css/sales-list.css` and `app/templates/base.html`
+  模块: `CSS / Date Picker Foundation`
+  输入依赖: `T284`
+  涉及文件或模块: `app/static/css/sales-list.css`, `app/static/css/ui.css`, `app/templates/base.html`, `app/templates/shared/date_field.html`
+  目标:
+  1. 将日期控件样式职责记录到 `ui.css` 或保留兼容注释，明确 `sales-list.css` 仅为 legacy import。
+  2. 不一次性删除 `sales-list.css`，避免已引入页面失效；后续页面迁移完成后再考虑清理。
+  3. 确认 `shared/date_field.html` 输出的 class 与全局样式一致。
+  验收标准: 所有日期控件仍可显示日历按钮和面板；现有 `sales-date-field.js` 无需改 API。
+
+### Phase 28-2: Master Data Lists and Basic Management Pages
+
+- [ ] T288 [US4] Unify product list header, filters, product cards, batch tables, actions, and pagination in `app/templates/products/list.html`
+  模块: `Template / Products List`
+  输入依赖: `T284`, `T285`, `T286`
+  涉及文件或模块: `app/templates/products/list.html`
+  目标:
+  1. 使用 shared 页头和 `.ui-filter-card` 统一商品搜索、状态筛选和“显示已完结”开关。
+  2. 保留“新增商品”“编辑商品”“新增批次”“编辑批次”“完结归档”“恢复活跃”入口和原有 `url_for()`。
+  3. 商品卡片中的商品状态、批次状态、货位、库存数量保持可见，不隐藏后端已返回数据。
+  4. 批次行操作按钮改用 `.ui-actions`，窄屏下可换行。
+  5. 分页改用统一 `.ui-pagination`。
+  验收标准: `tests/contract/test_product_pages_contract.py` 仍通过；`/products?status=all` 启用优先排序不回退。
+
+- [ ] T289 [P] [US4] Unify member list search, level filter, table, actions, empty state, and pagination in `app/templates/members/list.html`
+  模块: `Template / Members List`
+  输入依赖: `T284`, `T285`, `T286`
+  涉及文件或模块: `app/templates/members/list.html`
+  目标:
+  1. 使用统一页头、查询区、数据区和分页样式。
+  2. 保留会员编号、姓名、手机号、等级、积分和编辑入口。
+  3. 等级筛选不使用内联 `style="max-width: 200px;"`，改用公共 class。
+  4. 空记录和无结果使用统一空状态。
+  验收标准: `tests/contract/test_member_pages_contract.py` 仍通过；会员搜索和等级筛选 query 参数不变。
+
+- [ ] T290 [P] [US4] Unify supplier list role-aware header, filters, table actions, readonly badge, and pagination in `app/templates/suppliers/list.html`
+  模块: `Template / Suppliers List`
+  输入依赖: `T284`, `T285`, `T286`
+  涉及文件或模块: `app/templates/suppliers/list.html`
+  目标:
+  1. 使用统一页头表达管理员可维护、仓储/财务只读的角色差异。
+  2. 保留非管理员“只读”状态提示和管理员“新增供应商”“编辑”“停用”入口。
+  3. 状态筛选按钮统一为 segmented/filter button 风格。
+  4. 表格操作按钮使用统一 `.ui-actions`。
+  验收标准: 非管理员仍看不到新增/停用按钮；供应商停用表单 action 和 hidden `_method` 不变。
+
+- [ ] T291 [P] [US4] Unify staff list status filters, current-user badge, table actions, and pagination in `app/templates/staff/list.html`
+  模块: `Template / Staff List`
+  输入依赖: `T284`, `T285`, `T286`
+  涉及文件或模块: `app/templates/staff/list.html`
+  目标:
+  1. 使用统一页头、筛选卡片、状态筛选按钮和分页。
+  2. 保留“我” badge、角色、在职状态和编辑入口。
+  3. 员工状态筛选继续提交 `status` 和 `page=1`。
+  验收标准: 管理员员工列表页面原有字段和路由可见；自编辑保护仍由表单页和后端控制。
+
+- [ ] T292 [US4] Run focused contract tests for master-data list pages in `tests/contract/test_ui_system_contract.py`
+  模块: `Validation / Master Lists`
+  输入依赖: `T288-T291`
+  涉及文件或模块: `tests/contract/test_product_pages_contract.py`, `tests/contract/test_member_pages_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/contract/test_ui_system_contract.py`
+  目标:
+  1. 运行商品、会员、供应商、员工相关契约测试。
+  2. 确认所有新增/编辑/停用/恢复/分页/筛选入口仍存在。
+  3. 修复仅由本 Phase 引入的模板回归。
+  验收标准: 聚焦测试通过；如发现旧测试对纯样式 class 过度脆弱，只调整测试到稳定业务选择器。
+
+### Phase 28-3: Shared Form Surfaces and Date Controls
+
+- [ ] T293 [US4] Unify product form shell, readonly generated ID, unit builder layout, and action bar in `app/templates/products/form.html`
+  模块: `Template / Product Form`
+  输入依赖: `T284`, `T285`, `T286`
+  涉及文件或模块: `app/templates/products/form.html`
+  目标:
+  1. 使用统一表单容器、只读编号样式和底部操作栏。
+  2. 保留供应商选择、状态、商品名称、单位 builder、零售价、分类字段。
+  3. 不新增任何批次、库存、货位字段。
+  4. 移除重复 `.system-readonly-field` 内联 CSS，改用 `ui.css`。
+  验收标准: `tests/contract/test_product_pages_contract.py` 中商品表单边界测试仍通过。
+
+- [ ] T294 [P] [US4] Unify member form shell, readonly level display, birthday date field, delete action, and action bar in `app/templates/members/form.html`
+  模块: `Template / Member Form`
+  输入依赖: `T284`, `T285`, `T286`, `T287`
+  涉及文件或模块: `app/templates/members/form.html`, `app/templates/shared/date_field.html`
+  目标:
+  1. 使用统一表单容器、只读编号和只读等级样式。
+  2. 将生日日期控件尽量迁移到 `shared/date_field.html`，或保证手写结构与公共样式一致。
+  3. 保留编辑会员时“删除会员”按钮和原有提交 action。
+  4. 不改变会员等级由积分规则集中计算的业务语义。
+  验收标准: 会员表单等级规则、积分字段和删除入口测试仍通过。
+
+- [ ] T295 [P] [US4] Unify supplier form shell, status switch, readonly ID, and action bar in `app/templates/suppliers/form.html`
+  模块: `Template / Supplier Form`
+  输入依赖: `T284`, `T285`, `T286`
+  涉及文件或模块: `app/templates/suppliers/form.html`
+  目标:
+  1. 移除重复 `.system-readonly-field` 和 `.status-switch-card` 内联 CSS，使用 `ui.css`。
+  2. 保留 checkbox switch 提交语义：隐藏停用值和 checked 启用值仍能被后端规范化。
+  3. 修正编辑页中停用按钮显示条件如发现文案或样式误导，但不改变服务端停用逻辑。
+  验收标准: `test_supplier_form_uses_status_switch_and_normalizes_submitted_status` 仍通过。
+
+- [ ] T296 [P] [US4] Unify staff form shell, WTForms errors, status switch, self-edit readonly state, and action bar in `app/templates/staff/form.html`
+  模块: `Template / Staff Form`
+  输入依赖: `T284`, `T285`, `T286`
+  涉及文件或模块: `app/templates/staff/form.html`
+  目标:
+  1. 使用统一表单容器、错误 alert、只读字段、状态开关和底部操作栏。
+  2. 保留 `form.hidden_tag()`、WTForms 字段错误输出和自编辑时角色/在职状态不可改提示。
+  3. 不改变密码留空保持不变的语义。
+  验收标准: 员工创建、编辑、自编辑保护和审计相关测试仍通过。
+
+- [ ] T297 [US4] Extend shared date macro for required, disabled, readonly, max-date, and custom class usage in `app/templates/shared/date_field.html`
+  模块: `Template / Date Field Macro`
+  输入依赖: `T287`
+  涉及文件或模块: `app/templates/shared/date_field.html`, `app/static/js/sales-date-field.js`
+  目标:
+  1. 支持 `required`、`disabled`、`readonly`、`max_date`、`placeholder`、`input_class` 参数。
+  2. 保持已有调用签名兼容，避免报表和系统日志模板立即失效。
+  3. 不改变 `sales-date-field.js` 的 data attribute 契约。
+  验收标准: 已使用 macro 的销售报表、库存报表、系统日志日期控件仍可渲染。
+
+- [ ] T298 [US4] Migrate duplicated date picker markup in `app/templates/sales/list.html` and `app/templates/promotions/list.html` to the shared macro
+  模块: `Template / Date Field Migration`
+  输入依赖: `T297`
+  涉及文件或模块: `app/templates/sales/list.html`, `app/templates/promotions/list.html`
+  目标:
+  1. 将销售列表开始/结束日期迁移到 `date_field()`，保留 `data-max-date="today"`。
+  2. 将促销列表开始/结束日期迁移到 `date_field()`，保留当前 value 和查询参数。
+  3. 保留销售姓名关键词、状态筛选和分页返回 query。
+  4. 保留促销状态筛选、永久生效即时筛选和 `page=1` 语义。
+  验收标准: 销售列表和促销列表相关契约测试仍通过；日期按钮和错误提示仍工作。
+
+- [ ] T299 [US4] Unify promotion form shell, permanent date behavior, business status controls, and form feedback in `app/templates/promotions/form.html`
+  模块: `Template / Promotion Form`
+  输入依赖: `T284`, `T285`, `T286`, `T297`
+  涉及文件或模块: `app/templates/promotions/form.html`
+  目标:
+  1. 使用统一表单容器、错误 alert、只读策略编号和底部操作栏。
+  2. 保留永久生效 checkbox 对结束时间 disabled/required 的前端逻辑。
+  3. 保留折扣类型切换时优惠值和门槛金额的 readonly/required 逻辑。
+  4. 时间输出继续到秒；不得恢复 `9999-12-31` 或小数秒。
+  验收标准: 促销页面编辑入口、有限值选项、错误回显、永久生效和状态筛选测试仍通过。
+
+- [ ] T300 [US4] Unify product batch form shell, QR label panel, readonly stock display, and date controls in `app/templates/products/batch_form.html`
+  模块: `Template / Product Batch Form`
+  输入依赖: `T284`, `T285`, `T286`, `T297`
+  涉及文件或模块: `app/templates/products/batch_form.html`
+  目标:
+  1. 使用统一表单容器、商品上下文摘要、只读批次号和底部操作栏。
+  2. 保留新增/编辑批次时库存只读或不提交，货位只读展示且不能提交。
+  3. 保留二维码折叠懒加载、缓存、批次号标注和 PNG 下载按钮。
+  4. 日期控件迁移或样式对齐，不改变生产日期、到期日期和采购价字段语义。
+  验收标准: 批次页面边界、二维码契约和货位拒绝测试仍通过。
+
+- [ ] T301 [US4] Run focused form and date-control regression tests in `tests/contract/test_promotion_pages_contract.py`
+  模块: `Validation / Forms and Date Controls`
+  输入依赖: `T293-T300`
+  涉及文件或模块: `tests/contract/test_product_pages_contract.py`, `tests/contract/test_promotion_pages_contract.py`, `tests/contract/test_member_pages_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/unit/test_datetime_formatting.py`
+  目标:
+  1. 运行主数据表单、促销表单、日期格式和批次表单相关测试。
+  2. 确认日期输入仍接受项目既有 `YYYY/MM/DD` 页面输入格式。
+  3. 确认所有服务端错误仍能在页面内回显。
+  验收标准: 聚焦测试通过；不出现因宏迁移导致的字段 name/id 变化。
+
+### Phase 28-4: Inventory, Sales, Reports, Promotion Detail, and System Pages
+
+- [ ] T302 [US2] Unify inbound page layout in `app/templates/inventory/inbound.html` and add inline submit feedback without changing `POST /inventory/inbound` semantics
+  模块: `Template JS / Inbound UX`
+  输入依赖: `T284`, `T285`, `T286`
+  涉及文件或模块: `app/templates/inventory/inbound.html`, `app/blueprints/inventory/routes.py`（仅在选择后端 PRG 分流时）
+  目标:
+  1. 使用统一页头、表单区、批次上下文摘要和反馈区。
+  2. 保留商品到活跃批次筛选关系、批次预览和备注字段。
+  3. 解决普通表单提交后落到 JSON 页面问题：优先前端 fetch + 页面内反馈；若改后端，只做 `Accept`/`request.is_json` 分流并保持 JSON API 原行为。
+  4. 已归档批次预览失败时继续隐藏上下文，不暴露已归档批次详情。
+  验收标准: 入库成功、校验失败、归档批次预览失败均在当前页面有明确反馈；库存服务语义不变。
+
+- [ ] T303 [US2] Unify scrap page layout in `app/templates/inventory/scrap.html` and add inline submit feedback without changing `POST /inventory/scrap` semantics
+  模块: `Template JS / Scrap UX`
+  输入依赖: `T284`, `T285`, `T286`, `T302`
+  涉及文件或模块: `app/templates/inventory/scrap.html`, `app/blueprints/inventory/routes.py`（仅在选择后端 PRG 分流时）
+  目标:
+  1. 使用统一页头、表单区、批次预览、反馈区和操作按钮。
+  2. 保留 `batch_id` 查询参数预选活跃批次能力。
+  3. 解决普通表单提交后落到 JSON 页面问题，策略与 T302 保持一致。
+  4. 报废原因必填、库存位置和正整数数量仍由服务端最终校验。
+  验收标准: 报废页契约测试仍通过；预选缺失/归档批次提示不回退。
+
+- [ ] T304 [US2] Unify shelf workbench list filters, status text, table density, actions, and pagination in `app/templates/inventory/shelf.html`
+  模块: `Template / Shelf Workbench`
+  输入依赖: `T284`, `T285`, `T286`, `T283`
+  涉及文件或模块: `app/templates/inventory/shelf.html`
+  目标:
+  1. 使用统一页头和筛选卡片，顶部统计文案改为“符合条件批次数”或等价语义。
+  2. 保留批次号、商品、区域/货架/层位、状态、显示未上架、包含已完结、排序方式和分页 query。
+  3. 保留列表页只展示“选择批次”入口，不渲染上架/转移/下架表单。
+  4. 表格状态 badge、批次状态 badge 和操作按钮使用公共样式。
+  验收标准: `/shelf` 工作台筛选、分页和 edit 入口测试仍通过。
+
+- [ ] T305 [US2] Apply global UI polish to shelf edit without changing Phase 27 behavior in `app/templates/inventory/shelf_edit.html`
+  模块: `Template / Shelf Edit Polish`
+  输入依赖: `T284`, `T285`, `T286`, `T281`, `T304`
+  涉及文件或模块: `app/templates/inventory/shelf_edit.html`
+  目标:
+  1. 将 Phase 27 已完成的批次摘要、三块动作面板、反馈区对齐到 `ui.css`。
+  2. 保留 `data-shelf-summary`、`data-shelf-feedback`、`data-shelf-action-form`、`data-shelf-action-submit` 和占用提示 data 属性。
+  3. 不改变 JSON fetch 提交、禁用原因、当前货位预选和 `novalidate` 行为。
+  验收标准: Phase 27 货架相关契约和集成测试仍通过。
+
+- [ ] T306 [US3] Unify sales list and sales detail layout in `app/templates/sales/list.html` and `app/templates/sales/detail.html`
+  模块: `Template / Sales Pages`
+  输入依赖: `T284`, `T285`, `T286`, `T298`
+  涉及文件或模块: `app/templates/sales/list.html`, `app/templates/sales/detail.html`
+  目标:
+  1. 销售列表使用统一页头、筛选卡、数据卡、状态 badge、操作按钮和分页。
+  2. 销售详情使用统一摘要区、审批操作区、商品明细表和促销明细表。
+  3. 保留返回列表时携带 query、作废申请、批准、驳回和当前状态下无操作提示。
+  4. 不为审批驳回订单重新显示作废申请入口。
+  验收标准: 销售契约、作废状态机和报表口径测试仍通过。
+
+- [ ] T307 [US4] Unify sales report, inventory report, and system log query pages in `app/templates/reports/sales.html`, `app/templates/reports/inventory.html`, and `app/templates/system/logs.html`
+  模块: `Template / Reports and Logs`
+  输入依赖: `T284`, `T285`, `T286`, `T297`
+  涉及文件或模块: `app/templates/reports/sales.html`, `app/templates/reports/inventory.html`, `app/templates/system/logs.html`
+  目标:
+  1. 三类查询页使用统一页头、筛选卡、导出操作位、数据表和分页。
+  2. 保留销售报表和库存报表当前筛选条件导出 URL。
+  3. 保留仓储员库存报表无导出入口、财务/管理员可导出的 RBAC 可见性。
+  4. 系统日志页不得出现备份/恢复表单。
+  验收标准: 报表导出、日志导出、权限和日期半开区间测试仍通过。
+
+- [ ] T308 [US4] Unify alert page UI in `app/templates/reports/alerts.html`, including recommendation chips, export help, empty state, and pagination
+  模块: `Template / Alerts`
+  输入依赖: `T284`, `T285`, `T286`
+  涉及文件或模块: `app/templates/reports/alerts.html`
+  目标:
+  1. 保持商品聚合主表，不回退为每批次主行。
+  2. 处理建议使用统一紧凑 chip/badge，保留多建议堆叠。
+  3. 到期批次摘要和展开明细继续承载临期/过期仓库/货架数量，不新增四个主表列。
+  4. 导出 tooltip 补充“页面为紧凑摘要，完整风险数量字段可通过 Excel 核对”。
+  5. 保留单个/多个风险批次的“去下架 / 去报废”导航。
+  验收标准: `/alerts` 聚合、导出、批次级处理入口和 HelpDoc/contract 断言仍通过。
+
+- [ ] T309 [US4] Unify traceability lookup and detail pages in `app/templates/reports/traceability_lookup.html` and `app/templates/reports/traceability.html`
+  模块: `Template / Traceability`
+  输入依赖: `T284`, `T285`, `T286`
+  涉及文件或模块: `app/templates/reports/traceability_lookup.html`, `app/templates/reports/traceability.html`
+  目标:
+  1. 查询页使用统一表单页头和大输入控件样式。
+  2. 详情页摘要区补充活跃/已归档状态 badge，匹配 HelpDoc 当前描述。
+  3. 生命周期表使用统一表格密度和空状态。
+  4. 保留从库存报表/库存预警返回的 ref 导航。
+  验收标准: 追溯状态标签测试通过；已归档批次仍可追溯。
+
+- [ ] T310 [US4] Unify promotion list and detail pages in `app/templates/promotions/list.html` and `app/templates/promotions/detail.html` without changing split-page boundary
+  模块: `Template / Promotion Pages`
+  输入依赖: `T284`, `T285`, `T286`, `T298`, `T299`
+  涉及文件或模块: `app/templates/promotions/list.html`, `app/templates/promotions/detail.html`
+  目标:
+  1. 促销列表使用统一页头、筛选卡、状态筛选、永久生效开关、表格和空状态。
+  2. 保留列表只进入详情页，不在列表页直接展开编辑表单。
+  3. 促销详情使用统一详情摘要/定义列表样式，保留返回列表和编辑入口。
+  4. 状态 badge 继续使用业务派生状态，不直接等同数据库 `Status`。
+  验收标准: 促销拆页、状态筛选、永久生效、错误回显和 HelpDoc 映射测试仍通过。
+
+- [ ] T311 [US1] Apply restrained UI polish to POS and checkout result in `app/templates/pos/index.html` and `app/templates/pos/checkout_result.html` without changing cart behavior
+  模块: `Template+CSS / POS`
+  输入依赖: `T284`, `T285`, `T286`
+  涉及文件或模块: `app/templates/pos/index.html`, `app/templates/pos/checkout_result.html`, `app/static/css/pos.css`, `app/static/js/pos.js`
+  目标:
+  1. 保持 POS 专用高效率布局，只统一表格密度、按钮组、候选批次、空购物车、促销预览、会员 chip 和小票摘要样式。
+  2. 如调整“查询商品”按钮文案，必须明确其会快速添加默认 FEFO 批次；不得误导为只查询不添加。
+  3. 保留候选批次人工添加、一键清空购物车保留会员、库存刷新、sessionStorage 草稿和空购物车结账阻断。
+  4. 小票页保留订单明细行小计、积分展示、促销结果和返回收银台入口。
+  验收标准: POS contract 和 checkout integration 测试仍通过；移动端按钮不溢出。
+
+- [ ] T312 [US4] Unify database maintenance panels and high-risk action styling in `app/templates/system/database_maintenance.html` without changing maintenance semantics
+  模块: `Template / Database Maintenance`
+  输入依赖: `T284`, `T285`, `T286`
+  涉及文件或模块: `app/templates/system/database_maintenance.html`
+  目标:
+  1. 使用统一页头、维护状态区、备份面板、恢复面板、结果面板和风险确认样式。
+  2. 保留 `.bak` 备份、上传文件、服务器路径、恢复原因、强确认、维护模式状态和最近结果所有字段。
+  3. 恢复按钮继续使用高风险 `danger` 层级，备份按钮使用 primary。
+  4. 不把任何数据库维护控件放到系统日志页。
+  验收标准: 数据库维护 RBAC、日志页无维护表单、备份/恢复 HTML 合同测试仍通过。
+
+- [ ] T313 [US4] Run focused regression for inventory, sales, reporting, POS, promotion, and system pages in `tests/contract/`
+  模块: `Validation / Core Page Groups`
+  输入依赖: `T302-T312`
+  涉及文件或模块: `tests/contract/`, `tests/integration/`, `tests/unit/`
+  目标:
+  1. 运行库存、销售、POS、促销、报表、系统相关聚焦测试。
+  2. 对失败项区分模板样式回归、业务行为回归和环境限制。
+  3. 修复本 Phase 引入的回归，不在本任务处理无关旧失败。
+  验收标准: 聚焦测试通过；所有页面功能入口仍可由测试或人工路径覆盖。
+
+### Phase 28-5: HelpDoc, Documentation, Browser Acceptance, and Closeout
+
+- [ ] T314 [US4] Sync HelpDoc seed, default help, and visible page hints in `sql/004_helpdoc_seed.sql`, `app/services/help_service.py`, and `app/templates/help/panel.html`
+  模块: `Docs+Help / UI Copy Sync`
+  输入依赖: `T288-T312`
+  涉及文件或模块: `sql/004_helpdoc_seed.sql`, `app/services/help_service.py`, `app/templates/help/panel.html`, `app/templates/base.html`
+  目标:
+  1. 修正商品列表帮助中“维护库存信息”的误导表达，改为商品状态和批次主数据维护，库存仅查看且库存动作走入库/货架/报废。
+  2. 修正销售列表帮助中“自己的业务订单”的误导表达，改为按员工/会员/状态筛选订单和按权限发起或审批作废。
+  3. 修正会员帮助文案，说明会员列表支持编号、姓名、手机号搜索和等级筛选；会员手机号防枚举属于收银绑定接口保护。
+  4. 追溯页在 T309 补状态 badge 后保留 HelpDoc “活跃或已归档状态”描述。
+  5. 预警导出帮助同步“页面紧凑摘要、Excel 完整风险数量字段”。
+  6. 将帮助面板用户可见 badge 从“SQL 已覆盖 / SQL 缺失”调整为更业务化的“帮助已更新 / 帮助待补充”，但保留 `hasSqlHelpDoc` 和 `missingModuleName` 数据用于验收定位。
+  验收标准: HelpDoc fallback 仍友好；SQL seed 重复执行仍幂等；不暴露技术路径给普通用户。
+
+- [ ] T315 [US4] Update verification checklist and quickstart manual UI acceptance paths in `docs/verification-checklist.md` and `specs/001-supermarket-system/quickstart.md`
+  模块: `Docs / Manual Verification`
+  输入依赖: `T314`
+  涉及文件或模块: `docs/verification-checklist.md`, `specs/001-supermarket-system/quickstart.md`, `specs/001-supermarket-system/tasks.md`
+  目标:
+  1. 增加全站 UI 验收路径：管理员、仓储员、收银员、财务分别访问各自主要页面。
+  2. 记录桌面和 390px 窄屏核对点：页头、筛选区、表格、操作按钮、分页、帮助按钮不重叠。
+  3. 移除或标记旧促销永久生效文档冲突，确保验收口径使用 `IsPermanent=1` 且 `EndTime=NULL`。
+  4. 保留真实 SQL Server `.bak` 备份/恢复需要目标环境执行的限制说明。
+  验收标准: 文档与当前规格、契约和页面行为一致。
+
+- [ ] T316 [US4] Run full automated regression and lint after full-site UI changes in `tests/contract/`, `tests/integration/`, and `tests/unit/`
+  模块: `Validation / Full Regression`
+  输入依赖: `T313-T315`
+  涉及文件或模块: `tests/contract/`, `tests/integration/`, `tests/unit/`, `app/`, `specs/`, `docs/`
+  目标:
+  1. 运行 `$env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m pytest tests\contract tests\integration tests\unit -q`。
+  2. 运行 `.\.venv\Scripts\python.exe -m ruff check .`。
+  3. 如 SQL Server migration smoke 因缺少 `PHASE22_MSSQL_URL` 或 mssql `DATABASE_URL` 跳过，按既有项目格式记录。
+  4. 确认 Phase 22-27 的时间格式、预警导出、报表导出、HelpDoc、货架作业、商品批次边界和 POS 行为不回退。
+  验收标准: 自动化回归和 lint 通过；任何跳过项都有明确环境原因。
+
+- [ ] T317 [US4] Perform browser/manual acceptance across all logged-in page groups and record evidence for `/dashboard`, `/products`, `/pos`, `/alerts`, and `/system/database-maintenance`
+  模块: `Validation / Browser Acceptance`
+  输入依赖: `T316`
+  涉及文件或模块: `/dashboard`, `/products`, `/products/new`, `/products/{productId}/batches/new`, `/members`, `/members/new`, `/staff`, `/suppliers`, `/pos`, `/sales`, `/inventory/inbound`, `/inventory/scrap`, `/shelf`, `/shelf/{batchId}/edit`, `/alerts`, `/traceability`, `/reports/sales`, `/reports/inventory`, `/promotions`, `/system/logs`, `/system/database-maintenance`
+  目标:
+  1. 使用临时 SQLite 验收库或可用 SQL Server 环境启动本地服务，记录使用环境。
+  2. 桌面宽度核对全部页面：页头、查询区、数据区、操作区、状态区、帮助入口、分页和导出入口。
+  3. 390px 窄屏核对代表页面：主数据列表、商品批次表单、POS、货架作业、库存预警、销售报表、数据库维护。
+  4. 验证关键表单仍可提交或由页面内反馈处理：入库、报废、货架动作、促销保存、会员保存、销售作废申请。
+  5. 验证所有帮助按钮可打开并加载当前 `moduleName` 内容。
+  验收标准: 主要页面无严重错位、重叠或按钮不可达；发现的问题记录为待修复任务或在本 Phase 内修复。
+
+- [ ] T318 [US4] Phase 28 closeout and task reconciliation in `specs/001-supermarket-system/tasks.md`
+  模块: `Validation / Phase 28 Closeout`
+  输入依赖: `T316-T317`
+  涉及文件或模块: `specs/001-supermarket-system/tasks.md`, `tmp/业务可达性分析报告.md`（如需要）
+  目标:
+  1. 在 T316 和 T317 完成记录中写明测试命令、结果、浏览器验收 URL、角色和环境限制。
+  2. 对照本 Phase 的所有页面范围，确认没有遗漏已登录页面。
+  3. 记录没有修改 SQL schema、没有修改核心业务规则、没有删除功能入口、没有将可操作功能改成只读。
+  4. 若存在因风险过高延后的视觉项，明确延后原因和后续 Phase 建议。
+  验收标准: Phase 28 可追踪闭环完成；tasks.md、HelpDoc、验证清单和实际页面行为无冲突。
+
+### Phase 28 Dependencies & Execution Notes
+
+**Phase 内依赖**:
+- T282-T283 必须先执行，用失败测试固定公共 UI 与代表页面契约。
+- T284-T287 是公共基础，阻塞多数模板改造。
+- T288-T291 可在 T284-T286 后并行，但 T288 涉及商品/批次入口，应优先执行并保留产品契约测试。
+- T293-T296 可并行；T297 必须早于 T298-T300。
+- T302-T305 共享库存模板和可能的 inventory route 小适配，建议串行执行。
+- T306-T312 分属销售、报表、预警、追溯、促销、POS、系统维护，可在公共基础完成后并行推进。
+- T314 必须在页面文案稳定后执行；T315-T318 为收口任务，不提前执行。
+
+**与现有 Phase 的关系**:
+- 与 **Phase 22**：继续遵守 datetime helper、页面/JSON/Excel 时间格式和销售半开日期筛选。
+- 与 **Phase 23**：继续保持库存预警商品聚合、到期批次处理入口和 `/alerts/export` 独立导出边界。
+- 与 **Phase 25**：保留 POS 默认 FEFO、清空购物车保留会员、HelpDoc 友好兜底、备份文件名唯一和审批驳回不可重提。
+- 与 **Phase 26**：商品与批次表单不得重新引入货位或库存可提交字段。
+- 与 **Phase 27**：货架作业页保留页面内 JSON 反馈、库存驱动禁用和当前货位预选。
+
+**建议执行顺序**:
+T282-T283 → T284-T287 → T288-T292 → T293-T301 → T302-T313 → T314-T315 → T316 → T317 → T318
+
+**Parallel Opportunities**:
+- T289/T290/T291 可并行。
+- T294/T295/T296 可并行。
+- T306/T307/T308/T309/T310/T311/T312 可在公共基础完成后并行，但各任务必须保持文件写入范围互不重叠。
+
+**总任务数**: T282-T318，共 **37 个待执行任务**。
