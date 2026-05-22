@@ -4217,3 +4217,104 @@ T282-T283 → T284-T287 → T288-T292 → T293-T301 → T302-T313 → T314-T315 
 - T306/T307/T308/T309/T310/T311/T312 可在公共基础完成后并行，但各任务必须保持文件写入范围互不重叠。
 
 **总任务数**: T282-T318，共 **37 个待执行任务**。
+
+## Phase 29: Search Input UI Consolidation
+
+**Purpose**: 在不重写 Git 历史、不重新做完整 spec、不重构所有表单 input 的前提下，统一列表页/筛选区文本搜索输入框 UI，并通过新增修复提交收口 Phase 28 后遗留的搜索图标与清空按钮实现差异。
+
+**Scope**:
+- 统一列表页/筛选区中承担文本搜索或文本筛选职责的输入框，优先覆盖 `products/list`、`suppliers/list`、`members/list`、`promotions/list`、`reports/inventory`、`sales/list`。
+- 保留大号和小号两种搜索输入框 variant；页面只声明 variant，不复制一套图标、清空按钮和 JS。
+- 搜索图标使用 `shared/icons.html` 中的灰色 SVG `search` 图标；清空按钮统一为真实 `button type="button"`，显示灰色 `×`，有 `aria-label`，hover 时为 pointer。
+- 清空按钮只清空当前 wrapper 内的 input，不刷新、不提交、不影响其它分类、状态、日期、等级、归档等筛选控件。
+- 搜索动作只修改当前搜索框对应的 query 参数，保留 URL 中已有的其它筛选参数，删除 `page` 参数，不主动读取或提交同表单中其它控件尚未应用的新值。
+- 可选审计 `inventory/shelf`、`reports/sales`、`system/logs`、traceability 查询页；这些页面可复用视觉组件，但不得误改后端搜索语义。
+
+**Non-Goals**:
+- 不修改 SQL schema，不改 RBAC，不改库存、销售、会员、促销业务逻辑。
+- 不改变后端查询语义：原本模糊搜索的仍保持模糊；原本精确筛选的仍保持精确。
+- 不引入大型前端框架，不把所有普通文本输入框都改造成搜索组件。
+
+- [ ] T319 [P] Add focused search input UI contract tests in `tests/contract/test_ui_system_contract.py`
+  模块: `Tests / Search Input UI`
+  涉及文件或模块: `tests/contract/test_ui_system_contract.py`
+  目标:
+  1. 覆盖公共搜索输入框 macro、灰色 SVG 搜索图标、大号/小号 variant、真实清空按钮、`type="button"`、`aria-label` 和 pointer cursor 样式。
+  2. 覆盖清空按钮使用 data 属性绑定当前 wrapper，不依赖浏览器原生 `::-webkit-search-cancel-button` 作为主实现。
+  3. 覆盖页面模板不再复制多段内联清空脚本，公共 JS 支持同页多个搜索输入框。
+  验收标准: 当前混合实现下测试应能暴露重复 DOM/JS 或原生清空按钮依赖；失败不得指向业务路由或后端查询缺失。
+
+- [ ] T320 Add shared search input macro in `app/templates/shared/ui.html`
+  模块: `Templates / Shared Search Macro`
+  输入依赖: `T319`
+  涉及文件或模块: `app/templates/shared/ui.html`, `app/templates/shared/icons.html`
+  目标:
+  1. 新增可复用搜索输入框 macro，统一渲染 wrapper、label/input、搜索图标、清空按钮和 data 属性。
+  2. 支持 `lg` 与 `sm` 两种 size variant，命名、尺寸和 DOM 结构保持一致。
+  3. 清空按钮必须是 `button type="button"`，显示灰色 `×`，并由调用方传入或生成明确 `aria-label`。
+  4. 搜索图标复用 `icons.icon("search")`，保持灰色视觉和装饰/按钮语义清晰。
+  验收标准: 各页面可以只声明 id、name、value、placeholder、label 和 size variant，不再手写 SVG 图标或清空按钮结构。
+
+- [ ] T321 Add shared search input CSS and JS in `app/static/css/ui.css`, `app/static/js/ui-search.js`, and `app/templates/base.html`
+  模块: `CSS+JS / Shared Search Behavior`
+  输入依赖: `T320`
+  涉及文件或模块: `app/static/css/ui.css`, `app/static/js/ui-search.js`, `app/templates/base.html`
+  目标:
+  1. 将搜索图标、清空按钮、输入框右侧 padding、lg/sm 尺寸和 hover cursor 收敛到公共 CSS。
+  2. 公共 JS 负责清空当前 wrapper 内 input、同步清空按钮可见性和 `has-clear` 状态，不触发表单提交或页面刷新。
+  3. 公共 JS 负责搜索动作：只更新当前 input 对应 query 参数，保留 URL 既有其它筛选参数，删除 `page`，不读取同表单其它控件尚未应用的新值。
+  4. 移除对浏览器原生 search cancel 伪元素作为主清空按钮的依赖，避免跨浏览器和无障碍差异。
+  验收标准: 同一页面存在多个搜索输入框时，清空和搜索动作都只作用于当前 wrapper；无大型前端框架依赖。
+
+- [ ] T322 Migrate large master-data search fields in `app/templates/products/list.html`, `app/templates/suppliers/list.html`, and `app/templates/members/list.html`
+  模块: `Templates / Master Data Lists`
+  输入依赖: `T321`
+  涉及文件或模块: `app/templates/products/list.html`, `app/templates/suppliers/list.html`, `app/templates/members/list.html`
+  目标:
+  1. 商品、供应商、会员列表搜索框改用共享 macro 的大号 variant。
+  2. 保留原有 `q` 参数、分页链接、状态/等级/归档筛选参数和当前业务查询口径。
+  3. 清空搜索只清空当前搜索框，不提交、不清空状态、等级或归档筛选。
+  4. 搜索动作只更新 `q` 并删除 `page`，保留 URL 中已有状态、等级、归档等筛选参数。
+  验收标准: 商品、供应商、会员列表 contract 测试仍通过；模糊搜索字段和分页保留当前语义。
+
+- [ ] T323 Migrate small filter-row search fields in `app/templates/promotions/list.html`, `app/templates/reports/inventory.html`, and `app/templates/sales/list.html`
+  模块: `Templates / Operational Search Filters`
+  输入依赖: `T321`
+  涉及文件或模块: `app/templates/promotions/list.html`, `app/templates/reports/inventory.html`, `app/templates/sales/list.html`
+  目标:
+  1. 促销关键词、库存报表批次号、销售列表员工编号/姓名关键词改用共享 macro 的小号 variant。
+  2. 保留促销日期、状态、永久生效筛选；库存报表商品、供应商、日期、状态、归档筛选；销售日期和订单状态筛选。
+  3. 清空任一搜索框只清空当前输入框，不提交、不影响其它筛选。
+  4. 搜索动作只更新当前输入框对应 query 参数并删除 `page`，不主动读取或提交同表单里其它尚未应用的新值。
+  验收标准: 促销、库存报表、销售列表现有查询和分页测试仍通过；后端模糊/精确查询语义不变。
+
+- [ ] T324 Audit optional exact-text filter adoption in `app/templates/inventory/shelf.html`, `app/templates/reports/sales.html`, `app/templates/system/logs.html`, and traceability query templates
+  模块: `Templates / Optional Filter Audit`
+  输入依赖: `T321`
+  涉及文件或模块: `app/templates/inventory/shelf.html`, `app/templates/reports/sales.html`, `app/templates/system/logs.html`, `app/templates/reports/traceability_lookup.html`, `app/templates/reports/traceability.html`
+  目标:
+  1. 审计这些页面是否应复用共享搜索视觉组件，或仅保留普通文本输入。
+  2. `inventory/shelf` 批次号若迁移，必须继续保持现有模糊筛选语义。
+  3. `reports/sales` 员工号/批次号、`system/logs` 操作员、traceability 批次查询不得被误改为新的模糊搜索语义。
+  4. 若某页面不迁移，应在任务完成记录中写明原因，避免后续误判为遗漏。
+  验收标准: 可选页面的视觉复用和业务语义边界清晰；不修改后端查询、RBAC 或 SQL schema。
+
+- [ ] T325 Run focused regression, lint, and search UI closeout verification
+  模块: `Validation / Search Input Closeout`
+  输入依赖: `T319-T324`
+  涉及文件或模块: `tests/contract/test_ui_system_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/contract/test_sales_contract.py`, `tests/contract/test_reporting_system_contract.py`, `tests/contract/test_promotion_pages_contract.py`, `app/`, `specs/001-supermarket-system/tasks.md`
+  目标:
+  1. 运行搜索 UI contract 测试和受影响页面的聚焦业务 contract 测试。
+  2. 运行 `ruff check .`。
+  3. 验证清空按钮不提交、不刷新、不影响其它筛选；搜索动作保留 URL 其它筛选参数并删除 `page`。
+  4. 记录本 Phase 未修改 SQL schema、未修改 RBAC、未修改库存/销售/会员/促销业务逻辑、未改变后端查询语义。
+  验收标准: 聚焦测试和 lint 通过；如存在环境性跳过或非本 Phase 旧失败，按项目既有格式记录。
+
+**Phase 29 Dependencies & Execution Notes**:
+- T319 先执行，用失败测试固定统一搜索输入框契约。
+- T320-T321 是公共基础，阻塞页面迁移。
+- T322 与 T323 可在 T321 后分组推进，但同一模板文件不可并行写入。
+- T324 是审计任务，不得把精确筛选误改为模糊搜索。
+- T325 为收口验证任务，不提前执行。
+
+**总任务数**: T319-T325，共 **7 个待执行任务**。
