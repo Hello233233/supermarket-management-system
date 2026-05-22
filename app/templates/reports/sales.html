@@ -41,11 +41,21 @@
       </div>
       <div class="col-md-2">
         <label class="form-label" for="staff_id">员工号</label>
-        <input class="form-control" id="staff_id" name="staff_id" value="{{ filters.staffId or '' }}">
+        {{ ui.search_input(
+          id="staff_id",
+          name="staff_id",
+          value=filters.staffId or '',
+          size="sm"
+        ) }}
       </div>
       <div class="col-md-2">
         <label class="form-label" for="batch_id">批次号</label>
-        <input class="form-control" id="batch_id" name="batch_id" value="{{ filters.batchId or '' }}">
+        {{ ui.search_input(
+          id="batch_id",
+          name="batch_id",
+          value=filters.batchId or '',
+          size="sm"
+        ) }}
       </div>
       <div class="col-md-2">
         <label class="form-label" for="product_id">商品</label>

@@ -1,6 +1,5 @@
 {% extends "base.html" %}
 {% import "shared/ui.html" as ui %}
-{% import "shared/icons.html" as icons %}
 {% from "shared/date_field.html" import date_field %}
 
 {% block extra_head %}
@@ -49,13 +48,12 @@
       </div>
       <div class="col-md-2">
         <label class="form-label" for="batch_id">批次号</label>
-        <div class="ui-filter-search ui-filter-search--icon ui-filter-search--icon-sm {% if filters.batchId %}ui-filter-search--has-clear{% endif %}" data-search-clear-wrapper>
-          <input class="form-control" id="batch_id" name="batch_id" type="search" value="{{ filters.batchId or '' }}" data-search-clear-target>
-          <button class="ui-filter-search__clear" type="button" aria-label="清除批次号" data-search-clear-button {% if not filters.batchId %}hidden{% endif %}>×</button>
-          <span class="ui-filter-search__icon" aria-hidden="true">
-            {{ icons.icon("search") }}
-          </span>
-        </div>
+        {{ ui.search_input(
+          id="batch_id",
+          name="batch_id",
+          value=filters.batchId or '',
+          size="sm"
+        ) }}
       </div>
       <div class="col-md-2">
         {{ date_field("expiring_before", "expiring_before", "到期日前", filters.expiringBefore.replace("-", "/") if filters.expiringBefore else "") }}
@@ -173,26 +171,4 @@
 
 {% block extra_scripts %}
 <script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
-<script>
-  (() => {
-    const searchWrapper = document.querySelector("[data-search-clear-wrapper]");
-    const searchInput = document.querySelector("[data-search-clear-target]");
-    const clearButton = document.querySelector("[data-search-clear-button]");
-    if (!searchWrapper || !searchInput || !clearButton) return;
-
-    const syncClearButton = () => {
-      const hasValue = Boolean(searchInput.value);
-      clearButton.hidden = !hasValue;
-      searchWrapper.classList.toggle("ui-filter-search--has-clear", hasValue);
-    };
-
-    clearButton.addEventListener("click", () => {
-      searchInput.value = "";
-      syncClearButton();
-      searchInput.focus();
-    });
-    searchInput.addEventListener("input", syncClearButton);
-    syncClearButton();
-  })();
-</script>
 {% endblock %}

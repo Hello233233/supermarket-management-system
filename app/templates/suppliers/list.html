@@ -1,6 +1,5 @@
 {% extends "base.html" %}
 {% import "shared/ui.html" as ui %}
-{% import "shared/icons.html" as icons %}
 
 {% block content %}
 {% set can_manage_suppliers = current_role == StaffRole.ADMIN %}
@@ -28,20 +27,15 @@
     <div class="text-muted small mb-3">当前共 {{ total }} 条供应商记录，每页 20 条。</div>
     <form method="get">
       <div class="ui-filter-toolbar mb-2">
-        <div class="ui-filter-search ui-filter-search--icon">
-          <label class="visually-hidden" for="supplier-search">搜索供应商</label>
-          <input
-            class="form-control form-control-lg"
-            id="supplier-search"
-            name="q"
-            type="search"
-            value="{{ filters.query }}"
-            placeholder="搜索编号、公司名称、联系人或联系电话，支持空格分词"
-          >
-          <span class="ui-filter-search__icon" aria-hidden="true">
-            {{ icons.icon("search") }}
-          </span>
-        </div>
+        {{ ui.search_input(
+          id="supplier-search",
+          name="q",
+          value=filters.query,
+          placeholder="搜索编号、公司名称、联系人或联系电话，支持空格分词",
+          label="搜索供应商",
+          label_visible=false,
+          size="lg"
+        ) }}
       </div>
       <div class="ui-actions">
         <button class="btn btn-sm {% if filters.status == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="all">全部</button>

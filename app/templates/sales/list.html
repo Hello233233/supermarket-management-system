@@ -1,6 +1,5 @@
 {% extends "base.html" %}
 {% import "shared/ui.html" as ui %}
-{% import "shared/icons.html" as icons %}
 {% from "shared/date_field.html" import date_field %}
 
 {% block extra_head %}
@@ -26,21 +25,23 @@
       </div>
       <div class="col-md-3">
         <label class="form-label" for="staff_id">员工编号</label>
-        <div class="ui-filter-search ui-filter-search--icon ui-filter-search--icon-sm">
-          <input class="form-control" id="staff_id" name="staff_id" value="{{ filters.staff_id or '' }}" placeholder="例如 M1001">
-          <span class="ui-filter-search__icon" aria-hidden="true">
-            {{ icons.icon("search") }}
-          </span>
-        </div>
+        {{ ui.search_input(
+          id="staff_id",
+          name="staff_id",
+          value=filters.staff_id or '',
+          placeholder="例如 M1001",
+          size="sm"
+        ) }}
       </div>
       <div class="col-md-3">
         <label class="form-label" for="name">姓名关键词</label>
-        <div class="ui-filter-search ui-filter-search--icon ui-filter-search--icon-sm">
-          <input class="form-control" id="name" name="name" value="{{ filters.name or '' }}" placeholder="收银员或会员姓名">
-          <span class="ui-filter-search__icon" aria-hidden="true">
-            {{ icons.icon("search") }}
-          </span>
-        </div>
+        {{ ui.search_input(
+          id="name",
+          name="name",
+          value=filters.name or '',
+          placeholder="收银员或会员姓名",
+          size="sm"
+        ) }}
       </div>
       <div class="col-md-3">
         <label class="form-label" for="status">订单状态</label>

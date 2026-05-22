@@ -1,6 +1,5 @@
 {% extends "base.html" %}
 {% import "shared/ui.html" as ui %}
-{% import "shared/icons.html" as icons %}
 {% from "shared/date_field.html" import date_field %}
 
 {% block extra_head %}
@@ -30,13 +29,13 @@
       </div>
       <div class="col-md-6">
         <label class="form-label" for="promotion-search">关键词</label>
-        <div class="ui-filter-search ui-filter-search--icon ui-filter-search--icon-sm {% if filters.query %}ui-filter-search--has-clear{% endif %}" data-search-clear-wrapper>
-          <input class="form-control" id="promotion-search" name="q" type="search" value="{{ filters.query or '' }}" placeholder="编号、名称、类型、商品编号等" data-search-clear-target>
-          <button class="ui-filter-search__clear" type="button" aria-label="清除关键词" data-search-clear-button {% if not filters.query %}hidden{% endif %}>×</button>
-          <span class="ui-filter-search__icon" aria-hidden="true">
-            {{ icons.icon("search") }}
-          </span>
-        </div>
+        {{ ui.search_input(
+          id="promotion-search",
+          name="q",
+          value=filters.query or '',
+          placeholder="编号、名称、类型、商品编号等",
+          size="sm"
+        ) }}
       </div>
       <div class="col-12">
         <label class="form-label">状态</label>
@@ -166,25 +165,6 @@
         window.location = `${window.location.pathname}${query ? `?${query}` : ""}`;
       });
     }
-
-    const searchWrapper = document.querySelector("[data-search-clear-wrapper]");
-    const searchInput = document.querySelector("[data-search-clear-target]");
-    const clearButton = document.querySelector("[data-search-clear-button]");
-    if (!searchWrapper || !searchInput || !clearButton) return;
-
-    const syncClearButton = () => {
-      const hasValue = Boolean(searchInput.value);
-      clearButton.hidden = !hasValue;
-      searchWrapper.classList.toggle("ui-filter-search--has-clear", hasValue);
-    };
-
-    clearButton.addEventListener("click", () => {
-      searchInput.value = "";
-      syncClearButton();
-      searchInput.focus();
-    });
-    searchInput.addEventListener("input", syncClearButton);
-    syncClearButton();
   })();
 </script>
 {% endblock %}

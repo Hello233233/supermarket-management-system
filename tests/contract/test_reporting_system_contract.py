@@ -54,7 +54,8 @@ def test_inventory_report_page_exposes_filters_pagination_and_export(client, db_
     assert response.status_code == 200
     assert 'id="product_id" name="product_id"' in html
     assert 'id="supplier_id" name="supplier_id"' in html
-    assert 'id="batch_id" name="batch_id"' in html
+    assert 'id="batch_id"' in html
+    assert 'name="batch_id"' in html
     assert 'id="expiring_before"' in html
     assert 'name="expiring_before"' in html
     assert 'name="state" value="sellable"' in html
@@ -628,10 +629,12 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
     assert 'data-max-date="today"' in html
     assert 'data-date-input' in html
     assert 'id="status" name="status"' in html
-    assert 'id="staff_id" name="staff_id"' in html
+    assert 'id="staff_id"' in html
+    assert 'name="staff_id"' in html
     assert 'id="product_id" name="product_id"' in html
     assert 'id="supplier_id" name="supplier_id"' in html
-    assert 'id="batch_id" name="batch_id"' in html
+    assert 'id="batch_id"' in html
+    assert 'name="batch_id"' in html
     assert "ORD-SALES" in html
     assert "导出 Excel" in html
     assert "/reports/export" in html
@@ -722,7 +725,8 @@ def test_system_log_page_filters_and_export_contract(client, db_session) -> None
     assert 'name="end"' in html
     assert 'data-date-field' in html
     assert 'data-date-input' in html
-    assert 'id="staff_id" name="staff_id"' in html
+    assert 'id="staff_id"' in html
+    assert 'name="staff_id"' in html
     assert 'id="operation_type" name="operation_type"' in html
     assert 'value="2026/04/23"' in html
     assert 'value="F001"' in html
@@ -1145,7 +1149,8 @@ def test_promotion_page_edit_entry_options_and_form_error_feedback(client, db_se
     assert page.status_code == 200
     assert 'data-help-module="promotions.list"' in html
     assert 'href="/promotions/new"' in html
-    assert 'id="promotion-search" name="q"' in html
+    assert 'id="promotion-search"' in html
+    assert 'name="q"' in html
     assert 'href="/promotions/PROMO-EDIT"' in html
     assert 'href="/promotions/PROMO-EDIT/edit"' not in html
     assert 'id="discount_type" name="discount_type"' not in html

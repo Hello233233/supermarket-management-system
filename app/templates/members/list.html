@@ -1,6 +1,5 @@
 {% extends "base.html" %}
 {% import "shared/ui.html" as ui %}
-{% import "shared/icons.html" as icons %}
 
 {% block content %}
 {% set header_actions %}
@@ -18,22 +17,15 @@
     <div class="text-muted small mb-3">当前共 {{ total }} 条会员记录，每页 20 条。</div>
     <form method="get">
       <div class="ui-filter-toolbar mb-2">
-        <div class="ui-filter-search ui-filter-search--icon ui-filter-search--icon-sm {% if filters.query %}ui-filter-search--has-clear{% endif %}" data-search-clear-wrapper>
-          <label class="visually-hidden" for="member-search">搜索会员</label>
-          <input
-            class="form-control form-control-lg"
-            id="member-search"
-            name="q"
-            type="search"
-            value="{{ filters.query }}"
-            placeholder="搜索会员编号、姓名或手机号，支持空格分词"
-            data-search-clear-target
-          >
-          <button class="ui-filter-search__clear" type="button" aria-label="清除会员搜索" data-search-clear-button {% if not filters.query %}hidden{% endif %}>×</button>
-          <span class="ui-filter-search__icon" aria-hidden="true">
-            {{ icons.icon("search") }}
-          </span>
-        </div>
+        {{ ui.search_input(
+          id="member-search",
+          name="q",
+          value=filters.query,
+          placeholder="搜索会员编号、姓名或手机号，支持空格分词",
+          label="搜索会员",
+          label_visible=false,
+          size="lg"
+        ) }}
         <div class="ui-actions">
           <button class="btn btn-primary btn-lg" type="submit">搜索</button>
         </div>
@@ -95,27 +87,3 @@
 ) }}
 {% endblock %}
 
-{% block extra_scripts %}
-<script>
-  (() => {
-    const searchWrapper = document.querySelector("[data-search-clear-wrapper]");
-    const searchInput = document.querySelector("[data-search-clear-target]");
-    const clearButton = document.querySelector("[data-search-clear-button]");
-    if (!searchWrapper || !searchInput || !clearButton) return;
-
-    const syncClearButton = () => {
-      const hasValue = Boolean(searchInput.value);
-      clearButton.hidden = !hasValue;
-      searchWrapper.classList.toggle("ui-filter-search--has-clear", hasValue);
-    };
-
-    clearButton.addEventListener("click", () => {
-      searchInput.value = "";
-      syncClearButton();
-      searchInput.focus();
-    });
-    searchInput.addEventListener("input", syncClearButton);
-    syncClearButton();
-  })();
-</script>
-{% endblock %}

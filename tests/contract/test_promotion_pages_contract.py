@@ -92,7 +92,8 @@ def test_promotion_list_search_and_split_page_navigation(client, db_session) -> 
     product_search = client.get("/promotions", query_string={"q": "PRD1"})
     product_html = product_search.get_data(as_text=True)
     assert product_search.status_code == 200
-    assert 'id="promotion-search" name="q"' in product_html
+    assert 'id="promotion-search"' in product_html
+    assert 'name="q"' in product_html
     assert 'value="PRD1"' in product_html
     assert 'href="/promotions/new"' in product_html
     assert 'href="/promotions/PROMO-MILK"' in product_html

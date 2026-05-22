@@ -65,3 +65,33 @@
   {% endif %}
 </div>
 {%- endmacro %}
+
+{% macro search_input(id, name, value="", placeholder="", label="", size="lg", label_visible=true, aria_label=none) -%}
+{% set clear_aria_label = aria_label or ("清除" ~ (label if label else "搜索")) %}
+<div class="search-input search-input--{{ size }}" data-search-wrapper>
+  {% if label %}
+  <label class="{% if label_visible %}form-label{% else %}visually-hidden{% endif %}" for="{{ id }}">{{ label }}</label>
+  {% endif %}
+  <div class="search-input__body">
+    <input
+      class="form-control{% if size == 'lg' %} form-control-lg{% endif %}"
+      id="{{ id }}"
+      name="{{ name }}"
+      type="search"
+      value="{{ value }}"
+      placeholder="{{ placeholder }}"
+      data-search-target
+    >
+    <button
+      class="search-input__clear"
+      type="button"
+      aria-label="{{ clear_aria_label }}"
+      data-search-clear
+      {% if not value %}hidden{% endif %}
+    >&times;</button>
+    <span class="search-input__icon" aria-hidden="true">
+      {{ icons.icon("search") }}
+    </span>
+  </div>
+</div>
+{%- endmacro %}

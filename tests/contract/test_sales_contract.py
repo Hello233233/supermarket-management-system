@@ -88,7 +88,8 @@ def test_sales_name_keyword_filters_staff_and_member_and_preserves_navigation(
     list_page = client.get("/sales", query_string={"name": "Alice", "page": "1"})
     assert list_page.status_code == 200
     list_html = list_page.get_data(as_text=True)
-    assert 'id="name" name="name"' in list_html
+    assert 'id="name"' in list_html
+    assert 'name="name"' in list_html
     assert 'value="Alice"' in list_html
     assert "name=Alice" in list_html
     assert "page=2" in list_html

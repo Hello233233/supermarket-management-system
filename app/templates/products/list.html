@@ -1,6 +1,5 @@
 {% extends "base.html" %}
 {% import "shared/ui.html" as ui %}
-{% import "shared/icons.html" as icons %}
 
 {% block content %}
 {% set header_actions %}
@@ -18,20 +17,15 @@
     <div class="text-muted small mb-3">当前共 {{ total }} 条商品记录，每页 20 条。</div>
     <form method="get">
       <div class="ui-filter-toolbar mb-2">
-        <div class="ui-filter-search ui-filter-search--icon">
-          <label class="visually-hidden" for="product-search">搜索商品</label>
-          <input
-            class="form-control form-control-lg"
-            id="product-search"
-            name="q"
-            type="search"
-            value="{{ filters.query }}"
-            placeholder="搜索商品编号、名称或分类，支持空格分词"
-          >
-          <span class="ui-filter-search__icon" aria-hidden="true">
-            {{ icons.icon("search") }}
-          </span>
-        </div>
+        {{ ui.search_input(
+          id="product-search",
+          name="q",
+          value=filters.query,
+          placeholder="搜索商品编号、名称或分类，支持空格分词",
+          label="搜索商品",
+          label_visible=false,
+          size="lg"
+        ) }}
         <div class="ui-actions">
           <button class="btn btn-primary btn-lg" type="submit">搜索</button>
         </div>

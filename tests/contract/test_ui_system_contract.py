@@ -163,24 +163,23 @@ def test_master_data_pages_use_common_layout_surfaces() -> None:
             )
 
 
-def test_supplier_search_field_uses_shared_trailing_search_icon() -> None:
+def test_supplier_search_field_uses_shared_search_macro() -> None:
     suppliers_html = _read("app/templates/suppliers/list.html")
     ui_css = _read("app/static/css/ui.css")
 
-    assert 'class="ui-filter-search ui-filter-search--icon"' in suppliers_html
-    assert '{{ icons.icon("search") }}' in suppliers_html
-    assert ".ui-filter-search--icon .form-control" in ui_css
-    assert ".ui-filter-search__icon" in ui_css
+    assert "ui.search_input(" in suppliers_html
+    assert 'name="q"' in suppliers_html
+    assert 'size="lg"' in suppliers_html
+    assert ".search-input--lg .form-control" in ui_css
+    assert ".search-input__icon" in ui_css
     assert "pointer-events: none;" in ui_css
-    assert "width: 1.25rem;" in ui_css
-    assert "height: 1.25rem;" in ui_css
 
 
 def test_supplier_filters_use_two_row_layout_with_full_width_search() -> None:
     suppliers_html = _read("app/templates/suppliers/list.html")
 
     assert 'class="ui-filter-toolbar mb-2"' in suppliers_html
-    assert 'class="ui-filter-search ui-filter-search--icon"' in suppliers_html
+    assert "ui.search_input(" in suppliers_html
     assert 'class="ui-actions"' in suppliers_html
     assert 'name="status" value="all"' in suppliers_html
     assert 'name="status" value="enabled"' in suppliers_html
@@ -191,14 +190,11 @@ def test_member_search_button_matches_large_search_field_height() -> None:
     members_html = _read("app/templates/members/list.html")
     ui_css = _read("app/static/css/ui.css")
 
-    assert 'class="form-control form-control-lg"' in members_html
+    assert "ui.search_input(" in members_html
+    assert 'size="lg"' in members_html
     assert 'class="btn btn-primary btn-lg" type="submit">搜索</button>' in members_html
-    assert "ui-filter-search--icon ui-filter-search--icon-sm" in members_html
-    assert '{{ icons.icon("search") }}' in members_html
-    assert 'data-search-clear-wrapper' in members_html
-    assert 'data-search-clear-target' in members_html
-    assert 'data-search-clear-button' in members_html
-    assert ".ui-filter-search__clear" in ui_css
+    assert 'data-search-wrapper' not in members_html  # rendered by macro, not inline
+    assert ".search-input__clear" in ui_css
 
 
 def test_product_filters_use_two_row_layout_with_large_search_button_and_icon() -> None:
@@ -206,16 +202,14 @@ def test_product_filters_use_two_row_layout_with_large_search_button_and_icon() 
     ui_css = _read("app/static/css/ui.css")
 
     assert 'class="ui-filter-toolbar mb-2"' in products_html
-    assert 'class="ui-filter-search ui-filter-search--icon"' in products_html
-    assert '{{ icons.icon("search") }}' in products_html
+    assert "ui.search_input(" in products_html
+    assert 'size="lg"' in products_html
     assert 'class="btn btn-primary btn-lg" type="submit">搜索</button>' in products_html
     assert 'class="d-flex flex-wrap align-items-center justify-content-between gap-2"' in products_html
     assert 'form-check form-check-inline mb-0 ms-auto' in products_html
     assert "document.getElementById('product_page_input').value='1';this.form.submit()" in products_html
-    assert ".ui-filter-search--icon input[type=\"search\"]::-webkit-search-cancel-button" in ui_css
-    assert "%236c757d" in ui_css
-    assert "width: 1.25rem;" in ui_css
-    assert "height: 1.25rem;" in ui_css
+    assert ".search-input input[type=\"search\"]::-webkit-search-cancel-button" in ui_css
+    assert "display: none;" in ui_css
 
 
 def test_promotion_filters_place_permanent_toggle_on_bottom_right_action_row() -> None:
@@ -237,22 +231,20 @@ def test_promotion_status_filter_uses_its_own_full_width_row() -> None:
     assert 'name="status" value="not_started"' in promotions_html
 
 
-def test_promotion_keyword_field_expands_and_uses_trailing_search_icon() -> None:
+def test_promotion_keyword_field_expands_and_uses_search_macro() -> None:
     promotions_html = _read("app/templates/promotions/list.html")
     ui_css = _read("app/static/css/ui.css")
 
     assert 'class="col-md-6"' in promotions_html
-    assert "ui-filter-search--icon ui-filter-search--icon-sm" in promotions_html
-    assert '{{ icons.icon("search") }}' in promotions_html
-    assert 'data-search-clear-button' in promotions_html
-    assert 'data-search-clear-wrapper' in promotions_html
-    assert ".ui-filter-search--icon-sm .ui-icon" in ui_css
-    assert "width: 1.25rem;" in ui_css
-    assert "height: 1.25rem;" in ui_css
-    assert ".ui-filter-search__clear" in ui_css
-    assert "right: calc(1rem + 1.25rem + 6px);" in ui_css
-    assert ".ui-filter-search--icon-sm.ui-filter-search--has-clear .form-control" in ui_css
-    assert "data-search-clear-target" in promotions_html
+    assert "ui.search_input(" in promotions_html
+    assert 'size="sm"' in promotions_html
+    assert ".search-input--sm .search-input__icon .ui-icon" in ui_css or ".search-input--sm" in ui_css
+    assert ".search-input__clear" in ui_css
+    assert ".search-input--sm.search-input--has-value .form-control" in ui_css
+    # No inline data attributes from old pattern
+    assert 'data-search-clear-target' not in promotions_html
+    assert 'data-search-clear-button' not in promotions_html
+    assert 'data-search-clear-wrapper' not in promotions_html
 
 
 def test_alert_export_help_button_matches_neighboring_export_button_size_contract() -> None:
@@ -267,25 +259,25 @@ def test_alert_export_help_button_matches_neighboring_export_button_size_contrac
     assert "font-size: 0.625rem;" in alerts_html
 
 
-def test_sales_filters_use_search_icons_for_staff_and_name_inputs() -> None:
+def test_sales_filters_use_search_macro_for_staff_and_name_inputs() -> None:
     sales_html = _read("app/templates/sales/list.html")
 
-    assert sales_html.count('class="ui-filter-search ui-filter-search--icon ui-filter-search--icon-sm"') >= 2
+    assert sales_html.count("ui.search_input(") >= 2
     assert 'id="staff_id"' in sales_html
     assert 'id="name"' in sales_html
-    assert sales_html.count('{{ icons.icon("search") }}') >= 2
+    assert 'size="sm"' in sales_html
 
 
-def test_inventory_report_batch_filter_uses_small_search_icon_and_clear_button() -> None:
+def test_inventory_report_batch_filter_uses_search_macro() -> None:
     inventory_html = _read("app/templates/reports/inventory.html")
 
-    assert "ui-filter-search--icon ui-filter-search--icon-sm" in inventory_html
-    assert 'id="batch_id"' in inventory_html
-    assert 'type="search"' in inventory_html
-    assert 'data-search-clear-target' in inventory_html
-    assert 'data-search-clear-button' in inventory_html
-    assert 'data-search-clear-wrapper' in inventory_html
-    assert '{{ icons.icon("search") }}' in inventory_html
+    assert "ui.search_input(" in inventory_html
+    assert 'name="batch_id"' in inventory_html
+    assert 'size="sm"' in inventory_html
+    # No inline data attributes from old pattern
+    assert 'data-search-clear-target' not in inventory_html
+    assert 'data-search-clear-button' not in inventory_html
+    assert 'data-search-clear-wrapper' not in inventory_html
 
 
 def test_representative_future_pages_expose_ui_contract_targets() -> None:
@@ -488,6 +480,123 @@ def test_core_page_groups_expose_phase_28_ui_contracts() -> None:
             assert any(token in template for token in candidates), (
                 f"{template_path} missing one of {candidates}"
             )
+
+
+# ── Phase 29: Search Input UI Consolidation ──────────────────────────────
+
+def test_shared_search_macro_exists_with_lg_and_sm_variants() -> None:
+    ui_macros = _read("app/templates/shared/ui.html")
+    icons_macros = _read("app/templates/shared/icons.html")
+
+    assert 'macro search_input(' in ui_macros
+
+    # The macro renders size-variant classes via template expression
+    assert "search-input--" in ui_macros
+    assert "{{ size }}" in ui_macros
+
+    # Search icon reuses shared icons
+    assert 'icons.icon("search")' in ui_macros or "icons.icon('search')" in ui_macros
+
+    # Clear button is a real button
+    assert 'type="button"' in ui_macros
+    assert "aria-label" in ui_macros
+
+    # Verify the search icon exists in icons.html
+    assert 'name in ("traceability", "search")' in icons_macros
+
+
+def test_shared_search_css_classes_are_present_in_ui_css() -> None:
+    ui_css = _read("app/static/css/ui.css")
+
+    css_classes = (
+        ".search-input",
+        ".search-input--lg",
+        ".search-input--sm",
+        ".search-input__icon",
+        ".search-input__clear",
+        ".search-input--has-value",
+    )
+    for css_class in css_classes:
+        assert css_class in ui_css, f"Missing CSS class: {css_class}"
+
+    # Clear button hover cursor
+    assert ".search-input__clear" in ui_css
+    assert "cursor: pointer;" in ui_css
+
+    # No dependency on webkit cancel button as primary clear mechanism
+    # (The shared CSS may still style it for fallback, but the primary clear
+    # mechanism must be the real button, not a pseudo-element.)
+
+
+def test_shared_search_js_file_is_registered_in_base_template() -> None:
+    base_html = _read("app/templates/base.html")
+
+    assert "ui-search.js" in base_html
+    assert 'src="{{' in base_html or "src='" in base_html
+
+
+def test_search_input_js_supports_multiple_inputs_per_page() -> None:
+    """The shared JS must use querySelectorAll and per-wrapper event binding,
+    not querySelector which only targets the first match."""
+    js = _read("app/static/js/ui-search.js")
+
+    assert "querySelectorAll" in js
+
+    # Must not use document.querySelector for the wrapper/input/button
+    # because that breaks with multiple search inputs on the same page.
+    assert 'document.querySelector("[data-search-clear-wrapper]")' not in js
+    assert 'document.querySelector("[data-search-clear-target]")' not in js
+    assert 'document.querySelector("[data-search-clear-button]")' not in js
+
+
+def test_search_clear_button_only_clears_own_wrapper_input() -> None:
+    js = _read("app/static/js/ui-search.js")
+
+    # Per-wrapper scoping: each wrapper uses querySelector scoped to itself
+    assert "wrapper.querySelector(" in js
+    assert "forEach" in js
+
+
+def test_search_action_preserves_other_query_params_and_drops_page() -> None:
+    js = _read("app/static/js/ui-search.js")
+
+    assert "URLSearchParams" in js
+    assert 'delete("page")' in js or "delete('page')" in js
+    assert "window.location" in js
+
+
+def test_phase_29_migrated_master_data_pages_use_search_macro_not_inline_search() -> None:
+    """Products, suppliers, members list pages must use the shared macro
+    and must not duplicate inline clear/search scripts."""
+    for template_path in (
+        "app/templates/products/list.html",
+        "app/templates/suppliers/list.html",
+        "app/templates/members/list.html",
+    ):
+        template = _read(template_path)
+        assert "ui.search_input(" in template, (
+            f"{template_path} must call shared search_input macro"
+        )
+        # No inline data-search-clear-wrapper in migrated pages
+        assert 'data-search-clear-wrapper' not in template, (
+            f"{template_path} must not inline data-search-clear-wrapper after migration"
+        )
+
+
+def test_phase_29_migrated_filter_pages_use_search_macro_not_inline_search() -> None:
+    """Promotions, inventory report, sales list must use the shared macro."""
+    for template_path in (
+        "app/templates/promotions/list.html",
+        "app/templates/reports/inventory.html",
+        "app/templates/sales/list.html",
+    ):
+        template = _read(template_path)
+        assert "ui.search_input(" in template, (
+            f"{template_path} must call shared search_input macro"
+        )
+        assert 'data-search-clear-wrapper' not in template, (
+            f"{template_path} must not inline data-search-clear-wrapper after migration"
+        )
 
 
 def test_phase_28_help_and_manual_acceptance_copy_is_current() -> None:

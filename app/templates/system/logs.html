@@ -30,7 +30,12 @@
       </div>
       <div class="col-md-2">
         <label class="form-label" for="staff_id">操作员</label>
-        <input class="form-control" id="staff_id" name="staff_id" value="{{ filters.staffId or '' }}">
+        {{ ui.search_input(
+          id="staff_id",
+          name="staff_id",
+          value=filters.staffId or '',
+          size="sm"
+        ) }}
       </div>
       <div class="col-md-2">
         <label class="form-label" for="operation_type">操作类型</label>

@@ -4235,7 +4235,7 @@ T282-T283 → T284-T287 → T288-T292 → T293-T301 → T302-T313 → T314-T315 
 - 不改变后端查询语义：原本模糊搜索的仍保持模糊；原本精确筛选的仍保持精确。
 - 不引入大型前端框架，不把所有普通文本输入框都改造成搜索组件。
 
-- [ ] T319 [P] Add focused search input UI contract tests in `tests/contract/test_ui_system_contract.py`
+- [X] T319 [P] Add focused search input UI contract tests in `tests/contract/test_ui_system_contract.py`
   模块: `Tests / Search Input UI`
   涉及文件或模块: `tests/contract/test_ui_system_contract.py`
   目标:
@@ -4244,7 +4244,7 @@ T282-T283 → T284-T287 → T288-T292 → T293-T301 → T302-T313 → T314-T315 
   3. 覆盖页面模板不再复制多段内联清空脚本，公共 JS 支持同页多个搜索输入框。
   验收标准: 当前混合实现下测试应能暴露重复 DOM/JS 或原生清空按钮依赖；失败不得指向业务路由或后端查询缺失。
 
-- [ ] T320 Add shared search input macro in `app/templates/shared/ui.html`
+- [X] T320 Add shared search input macro in `app/templates/shared/ui.html`
   模块: `Templates / Shared Search Macro`
   输入依赖: `T319`
   涉及文件或模块: `app/templates/shared/ui.html`, `app/templates/shared/icons.html`
@@ -4255,7 +4255,7 @@ T282-T283 → T284-T287 → T288-T292 → T293-T301 → T302-T313 → T314-T315 
   4. 搜索图标复用 `icons.icon("search")`，保持灰色视觉和装饰/按钮语义清晰。
   验收标准: 各页面可以只声明 id、name、value、placeholder、label 和 size variant，不再手写 SVG 图标或清空按钮结构。
 
-- [ ] T321 Add shared search input CSS and JS in `app/static/css/ui.css`, `app/static/js/ui-search.js`, and `app/templates/base.html`
+- [X] T321 Add shared search input CSS and JS in `app/static/css/ui.css`, `app/static/js/ui-search.js`, and `app/templates/base.html`
   模块: `CSS+JS / Shared Search Behavior`
   输入依赖: `T320`
   涉及文件或模块: `app/static/css/ui.css`, `app/static/js/ui-search.js`, `app/templates/base.html`
@@ -4266,7 +4266,7 @@ T282-T283 → T284-T287 → T288-T292 → T293-T301 → T302-T313 → T314-T315 
   4. 移除对浏览器原生 search cancel 伪元素作为主清空按钮的依赖，避免跨浏览器和无障碍差异。
   验收标准: 同一页面存在多个搜索输入框时，清空和搜索动作都只作用于当前 wrapper；无大型前端框架依赖。
 
-- [ ] T322 Migrate large master-data search fields in `app/templates/products/list.html`, `app/templates/suppliers/list.html`, and `app/templates/members/list.html`
+- [X] T322 Migrate large master-data search fields in `app/templates/products/list.html`, `app/templates/suppliers/list.html`, and `app/templates/members/list.html`
   模块: `Templates / Master Data Lists`
   输入依赖: `T321`
   涉及文件或模块: `app/templates/products/list.html`, `app/templates/suppliers/list.html`, `app/templates/members/list.html`
@@ -4277,7 +4277,7 @@ T282-T283 → T284-T287 → T288-T292 → T293-T301 → T302-T313 → T314-T315 
   4. 搜索动作只更新 `q` 并删除 `page`，保留 URL 中已有状态、等级、归档等筛选参数。
   验收标准: 商品、供应商、会员列表 contract 测试仍通过；模糊搜索字段和分页保留当前语义。
 
-- [ ] T323 Migrate small filter-row search fields in `app/templates/promotions/list.html`, `app/templates/reports/inventory.html`, and `app/templates/sales/list.html`
+- [X] T323 Migrate small filter-row search fields in `app/templates/promotions/list.html`, `app/templates/reports/inventory.html`, and `app/templates/sales/list.html`
   模块: `Templates / Operational Search Filters`
   输入依赖: `T321`
   涉及文件或模块: `app/templates/promotions/list.html`, `app/templates/reports/inventory.html`, `app/templates/sales/list.html`
@@ -4288,7 +4288,7 @@ T282-T283 → T284-T287 → T288-T292 → T293-T301 → T302-T313 → T314-T315 
   4. 搜索动作只更新当前输入框对应 query 参数并删除 `page`，不主动读取或提交同表单里其它尚未应用的新值。
   验收标准: 促销、库存报表、销售列表现有查询和分页测试仍通过；后端模糊/精确查询语义不变。
 
-- [ ] T324 Audit optional exact-text filter adoption in `app/templates/inventory/shelf.html`, `app/templates/reports/sales.html`, `app/templates/system/logs.html`, and traceability query templates
+- [X] T324 Audit optional exact-text filter adoption in `app/templates/inventory/shelf.html`, `app/templates/reports/sales.html`, `app/templates/system/logs.html`, and traceability query templates
   模块: `Templates / Optional Filter Audit`
   输入依赖: `T321`
   涉及文件或模块: `app/templates/inventory/shelf.html`, `app/templates/reports/sales.html`, `app/templates/system/logs.html`, `app/templates/reports/traceability_lookup.html`, `app/templates/reports/traceability.html`
@@ -4299,7 +4299,7 @@ T282-T283 → T284-T287 → T288-T292 → T293-T301 → T302-T313 → T314-T315 
   4. 若某页面不迁移，应在任务完成记录中写明原因，避免后续误判为遗漏。
   验收标准: 可选页面的视觉复用和业务语义边界清晰；不修改后端查询、RBAC 或 SQL schema。
 
-- [ ] T325 Run focused regression, lint, and search UI closeout verification
+- [X] T325 Run focused regression, lint, and search UI closeout verification
   模块: `Validation / Search Input Closeout`
   输入依赖: `T319-T324`
   涉及文件或模块: `tests/contract/test_ui_system_contract.py`, `tests/contract/test_inventory_contract.py`, `tests/contract/test_sales_contract.py`, `tests/contract/test_reporting_system_contract.py`, `tests/contract/test_promotion_pages_contract.py`, `app/`, `specs/001-supermarket-system/tasks.md`
