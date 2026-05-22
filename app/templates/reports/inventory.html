@@ -24,7 +24,7 @@
 <div class="card ui-filter-card">
   <div class="card-body">
     <form class="row g-3 align-items-end" method="get" action="{{ url_for('reports.inventory_report') }}">
-      <div class="col-md-3">
+      <div class="col-md-auto">
         <label class="form-label" for="product_id">商品</label>
         <select class="form-select" id="product_id" name="product_id">
           <option value="">全部商品</option>
@@ -35,7 +35,7 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-2">
+      <div class="col-md-auto">
         <label class="form-label" for="supplier_id">供应商</label>
         <select class="form-select" id="supplier_id" name="supplier_id">
           <option value="">全部供应商</option>
@@ -46,7 +46,10 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-2">
+      <div class="col-md-auto">
+        {{ date_field("expiring_before", "expiring_before", "到期日", filters.expiringBefore.replace("-", "/") if filters.expiringBefore else "") }}
+      </div>
+      <div class="col">
         <label class="form-label" for="batch_id">批次号</label>
         {{ ui.search_input(
           id="batch_id",
@@ -55,12 +58,9 @@
           size="sm"
         ) }}
       </div>
-      <div class="col-md-2">
-        {{ date_field("expiring_before", "expiring_before", "到期日前", filters.expiringBefore.replace("-", "/") if filters.expiringBefore else "") }}
-      </div>
-      <div class="col-auto">
+      <div class="col-12">
         <label class="form-label">库存状态</label>
-        <div class="ui-actions">
+        <div class="d-flex flex-wrap gap-2">
           <button class="btn {% if filters.state == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="state" value="all">
             全部
           </button>
@@ -73,14 +73,12 @@
           <input type="hidden" name="page" value="1">
         </div>
       </div>
-      <div class="col-auto">
-        <div class="form-check mb-2">
+      <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        {{ ui.filter_actions("筛选", url_for('reports.inventory_report')) }}
+        <div class="form-check mb-0 ms-auto">
           <input class="form-check-input" type="checkbox" id="include_archived" name="include_archived" value="1" {% if filters.includeArchived %}checked{% endif %}>
           <label class="form-check-label" for="include_archived">显示已完结</label>
         </div>
-      </div>
-      <div class="col-auto d-flex gap-2">
-        {{ ui.filter_actions("筛选", url_for('reports.inventory_report')) }}
       </div>
     </form>
   </div>
