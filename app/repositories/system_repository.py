@@ -46,8 +46,9 @@ class SystemRepository(BaseRepository):
             statement = statement.where(SystemLog.operation_type == operation_type)
             count_statement = count_statement.where(SystemLog.operation_type == operation_type)
         if staff_id:
-            statement = statement.where(SystemLog.staff_id == staff_id)
-            count_statement = count_statement.where(SystemLog.staff_id == staff_id)
+            staff_pattern = f"%{staff_id}%"
+            statement = statement.where(SystemLog.staff_id.ilike(staff_pattern))
+            count_statement = count_statement.where(SystemLog.staff_id.ilike(staff_pattern))
         if start:
             statement = statement.where(SystemLog.operation_time >= start)
             count_statement = count_statement.where(SystemLog.operation_time >= start)

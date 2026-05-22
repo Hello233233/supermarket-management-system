@@ -205,9 +205,15 @@ def test_product_filters_use_two_row_layout_with_large_search_button_and_icon() 
     assert "ui.search_input(" in products_html
     assert 'size="lg"' in products_html
     assert 'class="btn btn-primary btn-lg" type="submit">搜索</button>' in products_html
-    assert 'class="d-flex flex-wrap align-items-center justify-content-between gap-2"' in products_html
+    assert (
+        'class="d-flex flex-wrap align-items-center justify-content-between gap-2"'
+        in products_html
+    )
     assert 'form-check form-check-inline mb-0 ms-auto' in products_html
-    assert "document.getElementById('product_page_input').value='1';this.form.submit()" in products_html
+    assert (
+        "document.getElementById('product_page_input').value='1';this.form.submit()"
+        in products_html
+    )
     assert ".search-input input[type=\"search\"]::-webkit-search-cancel-button" in ui_css
     assert "display: none;" in ui_css
 
@@ -216,7 +222,10 @@ def test_promotion_filters_place_permanent_toggle_on_bottom_right_action_row() -
     promotions_html = _read("app/templates/promotions/list.html")
 
     assert 'class="col-md-12"' not in promotions_html
-    assert 'class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2"' in promotions_html
+    assert (
+        'class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2"'
+        in promotions_html
+    )
     assert 'class="form-check mb-0 ms-auto"' in promotions_html
     assert 'data-permanent-filter' in promotions_html
 
@@ -238,7 +247,10 @@ def test_promotion_keyword_field_expands_and_uses_search_macro() -> None:
     assert 'class="col-md-6"' in promotions_html
     assert "ui.search_input(" in promotions_html
     assert 'size="sm"' in promotions_html
-    assert ".search-input--sm .search-input__icon .ui-icon" in ui_css or ".search-input--sm" in ui_css
+    assert (
+        ".search-input--sm .search-input__icon .ui-icon" in ui_css
+        or ".search-input--sm" in ui_css
+    )
     assert ".search-input__clear" in ui_css
     assert ".search-input--sm.search-input--has-value .form-control" in ui_css
     # No inline data attributes from old pattern

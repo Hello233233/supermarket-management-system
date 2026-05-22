@@ -245,7 +245,7 @@ class ReportService:
     def _matches_sales_filters(order: Order, filters: SalesReportFilters) -> bool:
         if filters.status is not None and order.order_status != filters.status:
             return False
-        if filters.staff_id and order.staff_id != filters.staff_id:
+        if filters.staff_id and filters.staff_id.lower() not in order.staff_id.lower():
             return False
         if filters.start and order.transaction_time < filters.start:
             return False
@@ -264,7 +264,8 @@ class ReportService:
         ):
             return False
         if filters.batch_id and not any(
-            detail.batch_id == filters.batch_id for detail in order.order_details
+            filters.batch_id.lower() in detail.batch_id.lower()
+            for detail in order.order_details
         ):
             return False
         return True

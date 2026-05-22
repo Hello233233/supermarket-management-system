@@ -676,6 +676,70 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
     assert future_export.status_code == 400
 
 
+def test_sales_report_staff_and_batch_filters_support_fuzzy_search(
+    client, db_session
+) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_staff(db_session, staff_id="OPS-ALPHA", account="alpha", role=StaffRole.CASHIER.value)
+    seed_staff(db_session, staff_id="OPS-BETA", account="beta", role=StaffRole.CASHIER.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-REPORT-ALPHA-001", shelf_stock="5")
+    seed_batch(db_session, batch_id="B-REPORT-BETA-001", shelf_stock="5")
+    alpha_order = seed_order(
+        db_session,
+        order_id="ORD-REPORT-ALPHA",
+        staff_id="OPS-ALPHA",
+        member_id=None,
+    )
+    beta_order = seed_order(
+        db_session,
+        order_id="ORD-REPORT-BETA",
+        staff_id="OPS-BETA",
+        member_id=None,
+    )
+    db_session.add_all(
+        [
+            OrderDetail(
+                order_id=alpha_order.order_id,
+                batch_id="B-REPORT-ALPHA-001",
+                quantity=1,
+                sales_price=Decimal("12.50"),
+            ),
+            OrderDetail(
+                order_id=beta_order.order_id,
+                batch_id="B-REPORT-BETA-001",
+                quantity=1,
+                sales_price=Decimal("12.50"),
+            ),
+        ]
+    )
+    db_session.commit()
+
+    _login(client, account="finance")
+    query = {"staff_id": "ALP", "batch_id": "ALPHA"}
+    response = client.get(
+        "/reports/sales",
+        query_string=query,
+        headers={"Accept": "application/json"},
+    )
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["total"] == 1
+    assert payload["filters"]["staffId"] == "ALP"
+    assert payload["filters"]["batchId"] == "ALPHA"
+    assert payload["orders"][0]["orderId"] == "ORD-REPORT-ALPHA"
+
+    export_response = client.get(
+        "/reports/export",
+        query_string={"report": "sales", **query},
+    )
+    assert export_response.status_code == 200
+    workbook = load_workbook(BytesIO(export_response.data), data_only=True)
+    rows = list(workbook["明细"].iter_rows(values_only=True))
+    assert [row[0] for row in rows[1:]] == ["ORD-REPORT-ALPHA"]
+
+
 def test_system_log_page_filters_and_export_contract(client, db_session) -> None:
     seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
     seed_staff(db_session, staff_id="C001", account="cashier", role=StaffRole.CASHIER.value)
@@ -770,6 +834,55 @@ def test_system_log_page_filters_and_export_contract(client, db_session) -> None
     client.post("/logout")
     _login(client, account="cashier")
     assert client.get("/system/logs/export", query_string=query).status_code == 403
+
+
+def test_system_log_staff_filter_supports_fuzzy_search_for_page_and_export(
+    client, db_session
+) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_staff(db_session, staff_id="OPS-ALPHA", account="alpha", role=StaffRole.CASHIER.value)
+    seed_staff(db_session, staff_id="OPS-BETA", account="beta", role=StaffRole.CASHIER.value)
+    operation_time = datetime(2026, 4, 23, 10, 30, 0)
+    db_session.add_all(
+        [
+            SystemLog(
+                staff_id="OPS-ALPHA",
+                operation_type="stock.inbound",
+                operation_description=json.dumps(
+                    {"message": "Alpha 操作记录。", "metadata": {"batch_id": "B-ALPHA"}},
+                    ensure_ascii=False,
+                ),
+                operation_time=operation_time,
+            ),
+            SystemLog(
+                staff_id="OPS-BETA",
+                operation_type="stock.inbound",
+                operation_description=json.dumps(
+                    {"message": "Beta 操作记录。", "metadata": {"batch_id": "B-BETA"}},
+                    ensure_ascii=False,
+                ),
+                operation_time=operation_time,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    _login(client, account="finance")
+    query = {"staff_id": "ALP", "operation_type": "stock.inbound"}
+    response = client.get("/system/logs", query_string=query)
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert 'value="ALP"' in html
+    assert "Alpha 操作记录。" in html
+    assert "Beta 操作记录。" not in html
+
+    export_response = client.get("/system/logs/export", query_string=query)
+    assert export_response.status_code == 200
+    workbook = load_workbook(BytesIO(export_response.data), data_only=True)
+    rows = list(workbook.active.iter_rows(values_only=True))
+    assert [row[1] for row in rows[1:]] == ["OPS-ALPHA"]
+    assert rows[1][4] == "Alpha 操作记录。"
 
 
 def test_database_maintenance_page_is_admin_only_and_logs_page_has_no_forms(

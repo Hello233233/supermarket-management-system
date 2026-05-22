@@ -170,6 +170,7 @@ Promotion contract notes:
 - `/pos/checkout-result/{orderId}` 必须展示订单明细行小计；会员订单必须展示本单获得积分，散客订单说明不产生积分。
 - `/api/members/search` 必须对短窗口重复手机号查询执行防枚举频率限制；触发限制时返回 429 或等价 JSON 错误，并记录 `member.search_throttled` 或等价审计日志，metadata 可包含 actor、来源、窗口和次数，但不得记录批量手机号列表。
 - `/sales` 必须支持姓名关键词筛选，默认匹配收银员工姓名和会员姓名；分页和详情返回路径必须保留该筛选口径。
+- `/reports/sales` 与 `/reports/export?report=sales` 的 `staff_id` 和 `batch_id` 查询参数必须支持部分编号模糊匹配；`product_id`、`supplier_id`、`status`、`start`、`end` 继续保持既有筛选口径。
 - `/sales`、`/reports/sales` 和 `/reports/export?report=sales` 的用户可见交易时间统一显示到秒；未来新生成的销售业务时间写入秒级精度。
 - 销售按日期筛选时必须使用半开区间：开始日期为 `>= 当天 00:00:00`，结束日期为 `< 次日 00:00:00`；不得使用 `23:59:59.999999` 作为结束边界，且必须覆盖历史已有小数秒的 `TransactionTime` 记录。
 - 作废审批接口必须只允许管理员访问，并严格校验订单当前状态。审批驳回订单不得再次提交作废申请；如产品后续要求重新提交，必须先显式修订规格、契约和状态机。
@@ -178,6 +179,7 @@ Promotion contract notes:
 - `/reports/inventory` 和 `/reports/export?report=inventory` 必须支持一致的状态筛选口径：`all`、`sellable`、`unsellable`；`sellable` 表示未过期且 `ShelfStock > 0`，`unsellable` 表示已过期或 `ShelfStock = 0`。
 - `/reports/inventory`、`/reports/export?report=inventory` 和 `/alerts` 默认排除已归档批次；若库存报表提供包含已归档开关，页面和导出必须使用同一口径。
 - `/traceability/{batchId}` 是已归档批次可见性的显式例外；追溯详情必须显示批次活跃/已归档状态标签，并继续保留完整生命周期记录。
+- `/system/logs` 与 `/system/logs/export` 的 `staff_id` 查询参数必须支持部分员工编号模糊匹配；`operation_type`、`start`、`end` 继续保持既有筛选口径。
 - `/system/logs`、批次追溯页面和其他审计类页面展示系统日志/审计/追溯时间时，必须保留历史小数秒语义但显示到小数点后 2 位；`/system/logs/export` 和未来审计/追溯导出必须显示到小数点后 5 位。
 - 页面、JSON、Excel、报表、追溯和日志中的 `datetime` 输出必须调用统一格式化 helper；不得裸输出 `datetime.isoformat()`。
 - `/alerts` 是预警发现与处理入口，不得直接执行库存写入。页面和 JSON 主列表必须按商品聚合，汇总同一商品所有活跃批次的仓库库存、货架库存和总库存，并展示阈值、预警类型、严重程度和处理建议。普通低库存等非到期预警不得展开所有普通批次，也不得提供商品汇总行级别的下架/报废动作。若同一商品同时命中低库存、临期、已过期、暂存不可售或不可售等多个类型，JSON 必须返回结构化 `recommendations` 数组，兼容 `recommendation` 字段不得丢失任何命中类型；页面应渲染为多条短建议或等价紧凑元素。
@@ -213,7 +215,7 @@ Promotion contract notes:
 ### T074-T080 Database Maintenance Page Boundary
 
 - 管理员数据库维护入口为 `GET /system/database-maintenance`；该页面显示维护模式状态、SQL Server `.bak` 备份表单、恢复来源输入、恢复风险确认、强确认控件和最近结果。
-- `GET /system/logs` 仅保留日期、操作员、操作类型筛选、日志分页和日志导出入口；财务仍可访问系统日志，但不可见数据库维护入口。
+- `GET /system/logs` 仅保留日期、操作员、操作类型筛选、日志分页和日志导出入口；操作员支持部分员工编号模糊匹配；财务仍可访问系统日志，但不可见数据库维护入口。
 - route 层已有 `POST /system/backup` 与 `POST /system/restore`，且都通过 RBAC 限制为管理员；非管理员不得看到数据库维护入口，也不得调用写接口。
 - 当前 service 层的 `create_backup` 已通过专用 autocommit SQL Server 维护连接执行真实 `BACKUP DATABASE ... TO DISK = N'...bak'`，并在返回成功前进一步执行 `RESTORE HEADERONLY` 与 `RESTORE VERIFYONLY WITH CHECKSUM` 校验，记录 `system.backup` 成功/失败日志；不再生成 JSON manifest 作为备份产物。备份路径优先取 SQL Server 实例默认备份目录，其次取配置 `SQL_SERVER_BACKUP_DIR`，最后才退回应用 `EXPORT_DIR`。
 - 当前 service 层的 `restore_backup` 已改为真实 SQL Server `.bak` 恢复流程：恢复前要求强确认与风险勾选，自动触发当前库安全备份，进入跨进程共享维护模式，获取恢复锁，断开应用数据库连接，通过专用 master 维护连接执行 `RESTORE HEADERONLY`、`RESTORE FILELISTONLY` 和 `RESTORE DATABASE ... WITH REPLACE, RECOVERY, CHECKSUM`，并在恢复后重建连接。

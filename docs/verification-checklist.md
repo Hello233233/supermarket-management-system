@@ -74,8 +74,8 @@
 | 促销开始时间上限 | 新增和编辑促销策略时，`StartTime` 不能超过今天后推 1 年；永久生效的远期 `EndTime` 不放宽该限制 | `tests/contract/test_reporting_system_contract.py`, `tests/unit/test_promotion_engine.py` | 超过一年后的错误提示截图、一年内开始时间保存成功截图 |  |  |
 | 库存预警 | 低库存、临期、过期批次可区分显示 | `tests/integration/test_reporting_system_flow.py` | 预警页面截图 |  |  |
 | 批次溯源 | 可串联入库、上架、销售、报废、作废回滚 | `tests/integration/test_reporting_system_flow.py` | 批次生命周期截图 |  |  |
-| 报表导出 | 销售/库存报表与页面口径一致 | `tests/integration/test_reporting_system_flow.py` | 导出文件名 |  |  |
-| 系统日志 | 可按时间、操作员、操作类型筛选审计日志，并按当前筛选条件导出 | `tests/integration/test_reporting_system_flow.py` | 日志筛选截图、导出文件名 |  |  |
+| 报表导出 | 销售/库存报表与页面口径一致；销售报表员工号、批次号支持部分编号模糊匹配，导出使用同一口径 | `tests/integration/test_reporting_system_flow.py` | 销售报表部分编号筛选截图、导出文件名 |  |  |
+| 系统日志 | 可按时间、部分操作员编号、操作类型筛选审计日志，并按当前筛选条件导出 | `tests/integration/test_reporting_system_flow.py` | 日志部分操作员编号筛选截图、导出文件名 |  |  |
 | 数据库维护 | 管理员可在独立数据库维护页生成 SQL Server `.bak` 备份，并在维护模式下执行真实 `.bak` 恢复；非管理员不可调用，恢复前自动安全备份且恢复期间拒绝新业务 | `tests/contract/test_reporting_system_contract.py` `tests/integration/test_reporting_system_flow.py` | 备份文件名或路径、恢复演练记录、维护模式截图、日志截图 |  |  |
 | 在线帮助 | 同一路由可按角色显示差异化帮助 | `tests/contract/test_reporting_system_contract.py` | 帮助面板截图 |  |  |
 

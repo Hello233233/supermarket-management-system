@@ -4228,11 +4228,11 @@ T282-T283 → T284-T287 → T288-T292 → T293-T301 → T302-T313 → T314-T315 
 - 搜索图标使用 `shared/icons.html` 中的灰色 SVG `search` 图标；清空按钮统一为真实 `button type="button"`，显示灰色 `×`，有 `aria-label`，hover 时为 pointer。
 - 清空按钮只清空当前 wrapper 内的 input，不刷新、不提交、不影响其它分类、状态、日期、等级、归档等筛选控件。
 - 搜索动作只修改当前搜索框对应的 query 参数，保留 URL 中已有的其它筛选参数，删除 `page` 参数，不主动读取或提交同表单中其它控件尚未应用的新值。
-- 可选审计 `inventory/shelf`、`reports/sales`、`system/logs`、traceability 查询页；这些页面可复用视觉组件，但不得误改后端搜索语义。
+- 可选审计 `inventory/shelf`、`reports/sales`、`system/logs`、traceability 查询页；这些页面可复用视觉组件，但仅允许按已批准约束调整 `reports/sales` 员工号/批次号和 `system/logs` 操作员为部分编号模糊匹配，其他后端搜索语义不得被误改。
 
 **Non-Goals**:
 - 不修改 SQL schema，不改 RBAC，不改库存、销售、会员、促销业务逻辑。
-- 不改变后端查询语义：原本模糊搜索的仍保持模糊；原本精确筛选的仍保持精确。
+- 不改变后端查询语义，除已批准的 `reports/sales` 员工号/批次号和 `system/logs` 操作员改为部分编号模糊匹配外，原本模糊搜索的仍保持模糊，原本精确筛选的仍保持精确。
 - 不引入大型前端框架，不把所有普通文本输入框都改造成搜索组件。
 
 - [X] T319 [P] Add focused search input UI contract tests in `tests/contract/test_ui_system_contract.py`
@@ -4288,16 +4288,16 @@ T282-T283 → T284-T287 → T288-T292 → T293-T301 → T302-T313 → T314-T315 
   4. 搜索动作只更新当前输入框对应 query 参数并删除 `page`，不主动读取或提交同表单里其它尚未应用的新值。
   验收标准: 促销、库存报表、销售列表现有查询和分页测试仍通过；后端模糊/精确查询语义不变。
 
-- [X] T324 Audit optional exact-text filter adoption in `app/templates/inventory/shelf.html`, `app/templates/reports/sales.html`, `app/templates/system/logs.html`, and traceability query templates
+- [X] T324 Audit optional text filter adoption in `app/templates/inventory/shelf.html`, `app/templates/reports/sales.html`, `app/templates/system/logs.html`, and traceability query templates
   模块: `Templates / Optional Filter Audit`
   输入依赖: `T321`
   涉及文件或模块: `app/templates/inventory/shelf.html`, `app/templates/reports/sales.html`, `app/templates/system/logs.html`, `app/templates/reports/traceability_lookup.html`, `app/templates/reports/traceability.html`
   目标:
   1. 审计这些页面是否应复用共享搜索视觉组件，或仅保留普通文本输入。
   2. `inventory/shelf` 批次号若迁移，必须继续保持现有模糊筛选语义。
-  3. `reports/sales` 员工号/批次号、`system/logs` 操作员、traceability 批次查询不得被误改为新的模糊搜索语义。
+  3. `reports/sales` 员工号/批次号和 `system/logs` 操作员按本次约束支持部分编号模糊匹配；traceability 批次查询不得被误改为新的模糊搜索语义。
   4. 若某页面不迁移，应在任务完成记录中写明原因，避免后续误判为遗漏。
-  验收标准: 可选页面的视觉复用和业务语义边界清晰；不修改后端查询、RBAC 或 SQL schema。
+  验收标准: 可选页面的视觉复用和业务语义边界清晰；除已批准的报表/日志部分编号模糊匹配外，不修改后端查询、RBAC 或 SQL schema。
 
 - [X] T325 Run focused regression, lint, and search UI closeout verification
   模块: `Validation / Search Input Closeout`
@@ -4307,14 +4307,14 @@ T282-T283 → T284-T287 → T288-T292 → T293-T301 → T302-T313 → T314-T315 
   1. 运行搜索 UI contract 测试和受影响页面的聚焦业务 contract 测试。
   2. 运行 `ruff check .`。
   3. 验证清空按钮不提交、不刷新、不影响其它筛选；搜索动作保留 URL 其它筛选参数并删除 `page`。
-  4. 记录本 Phase 未修改 SQL schema、未修改 RBAC、未修改库存/销售/会员/促销业务逻辑、未改变后端查询语义。
+  4. 记录本 Phase 未修改 SQL schema、未修改 RBAC、未修改库存/销售/会员/促销业务逻辑；除已批准的 `/reports/sales` 员工号/批次号与 `/system/logs` 操作员部分编号模糊匹配外，未改变后端查询语义。
   验收标准: 聚焦测试和 lint 通过；如存在环境性跳过或非本 Phase 旧失败，按项目既有格式记录。
 
 **Phase 29 Dependencies & Execution Notes**:
 - T319 先执行，用失败测试固定统一搜索输入框契约。
 - T320-T321 是公共基础，阻塞页面迁移。
 - T322 与 T323 可在 T321 后分组推进，但同一模板文件不可并行写入。
-- T324 是审计任务，不得把精确筛选误改为模糊搜索。
+- T324 是审计任务，仅允许本次批准的 `reports/sales` 员工号/批次号和 `system/logs` 操作员改为部分编号模糊匹配，不得把其他精确筛选误改为模糊搜索。
 - T325 为收口验证任务，不提前执行。
 
 **总任务数**: T319-T325，共 **7 个待执行任务**。
