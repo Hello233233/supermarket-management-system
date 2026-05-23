@@ -56,6 +56,7 @@
             未生效
           </button>
           <input type="hidden" name="page" value="1">
+          <input type="hidden" name="status" value="{{ filters.status if filters.status != 'all' else '' }}">
         </div>
       </div>
       <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2">

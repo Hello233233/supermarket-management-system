@@ -128,7 +128,12 @@
           <td>{{ order.orderId }}</td>
           <td>{{ order.transactionTime }}</td>
           <td>{{ order.staffName }}</td>
-          <td>{{ order.orderStatus.label }}</td>
+          <td>
+            {% set s = order.orderStatus %}
+            <span class="badge text-bg-{% if s == OrderStatus.COMPLETED %}success{% elif s == OrderStatus.PENDING_VOID %}warning{% elif s == OrderStatus.VOIDED %}secondary{% else %}danger{% endif %}">
+              {{ s.label }}
+            </span>
+          </td>
           <td>{{ order.totalAmount }}</td>
           <td>{{ order.actualAmount }}</td>
         </tr>

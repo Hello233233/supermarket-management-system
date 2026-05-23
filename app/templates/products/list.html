@@ -42,6 +42,7 @@
         </span>
       </div>
       <input type="hidden" id="product_page_input" name="page" value="1">
+      <input type="hidden" name="status" value="{{ filters.status_key if filters.status_key != 'all' else '' }}">
     </form>
   </div>
 </div>

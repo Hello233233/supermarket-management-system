@@ -38,9 +38,9 @@
         ) }}
       </div>
       <div class="ui-actions">
-        <button class="btn btn-sm {% if filters.status == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="all">全部</button>
-        <button class="btn btn-sm {% if filters.status == 'enabled' %}btn-success{% else %}btn-outline-success{% endif %}" type="submit" name="status" value="enabled">启用</button>
-        <button class="btn btn-sm {% if filters.status == 'disabled' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="disabled">停用</button>
+        <button class="btn {% if filters.status == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="all">全部</button>
+        <button class="btn {% if filters.status == 'enabled' %}btn-success{% else %}btn-outline-success{% endif %}" type="submit" name="status" value="enabled">启用</button>
+        <button class="btn {% if filters.status == 'disabled' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="disabled">停用</button>
       </div>
       <input type="hidden" name="page" value="1">
     </form>

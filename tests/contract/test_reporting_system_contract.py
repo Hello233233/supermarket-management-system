@@ -1360,13 +1360,13 @@ def test_help_api_reports_missing_seed_fallback_for_unseeded_module(client, db_s
     assert payload["moduleName"] == "reports.traceability"
     assert payload["hasSqlHelpDoc"] is False
     assert payload["coverageStatus"] == "missing"
-    assert payload["title"] == "此页面帮助尚未初始化"
-    assert "帮助内容尚未初始化" in payload["content"]
+    assert payload["displayName"] == "批次追溯"
+    assert "本页用途" in payload["content"]
     assert "HelpDoc 覆盖缺口" not in payload["title"]
     assert "SQL Server" not in payload["content"]
     assert "sql/004_helpdoc_seed.sql" not in payload["content"]
     assert "sql/004_helpdoc_seed.sql" not in payload["panelHtml"]
-    assert 'data-help-module="reports.traceability"' in payload["panelHtml"]
+    assert payload["moduleName"] in payload["panelHtml"]
     assert "panelHtml" in payload
 
 
@@ -1483,7 +1483,6 @@ def test_reporting_system_endpoints_enforce_roles_and_contracts(client, db_sessi
     help_payload = help_response.get_json()
     assert help_response.status_code == 200
     assert help_payload["moduleName"] == "reports"
-    assert "roleGuidance" in help_payload
     assert "panelHtml" in help_payload
 
     client.post("/logout")

@@ -56,7 +56,77 @@ HELP_MODULE_BY_ENDPOINT: dict[str, str] = {
     "system.database_maintenance": "system.database_maintenance",
 }
 
+MODULE_DISPLAY_NAMES: dict[str, str] = {
+    "dashboard": "仪表盘",
+    "staff.list": "员工管理",
+    "staff.form": "员工表单",
+    "suppliers.list": "供应商管理",
+    "suppliers.form": "供应商表单",
+    "products.list": "商品与批次",
+    "products.form": "商品表单",
+    "products.batch.form": "批次表单",
+    "members.list": "会员管理",
+    "members.form": "会员表单",
+    "pos.index": "收银台",
+    "pos.checkout_result": "结账结果",
+    "sales.list": "销售订单",
+    "sales.detail": "订单详情",
+    "inventory.inbound": "入库登记",
+    "inventory.scrap": "库存报废",
+    "inventory.shelf": "货架管理",
+    "inventory.shelf.edit": "批次货架作业",
+    "reports.alerts": "库存预警",
+    "reports.traceability_lookup": "批次追溯查询",
+    "reports.traceability": "批次追溯",
+    "reports.sales": "销售报表",
+    "reports.inventory": "库存报表",
+    "promotions.list": "促销策略管理",
+    "promotions.detail": "促销策略详情",
+    "promotions.form": "促销策略表单",
+    "system.logs": "系统日志",
+    "system.database_maintenance": "数据库维护",
+}
+
 DEFAULT_HELP: dict[str, dict[str, str]] = {
+    "dashboard": {
+        "title": "仪表盘",
+        "content": (
+            "本页用途\n"
+            "查看超市运营的关键指标汇总，包括销售概况、库存状态和快捷入口。\n\n"
+            "常用操作\n"
+            "· 点击快捷入口卡片可快速跳转到对应功能页面\n"
+            "· 通过指标卡片了解当日销售和库存概况\n\n"
+            "相关页面\n"
+            "· 销售报表 · 库存报表 · 库存预警"
+        ),
+    },
+    "staff.list": {
+        "title": "员工管理",
+        "content": (
+            "本页用途\n"
+            "维护员工账号，管理角色权限和在职状态。\n\n"
+            "常用操作\n"
+            "· 筛选：点击状态按钮（全部/在职/离职）筛选员工\n"
+            "· 新增：点击右上角「新增员工」按钮\n"
+            "· 编辑：点击表格右侧「编辑」按钮\n\n"
+            "注意事项\n"
+            "· 离职员工不可登录系统\n"
+            "· 不能删除自己当前登录的账号"
+        ),
+    },
+    "suppliers.list": {
+        "title": "供应商管理",
+        "content": (
+            "本页用途\n"
+            "维护供应商主数据，查看公司信息、联系方式和启停状态。\n\n"
+            "常用操作\n"
+            "· 搜索：通过搜索框按编号、公司名称、联系人或电话搜索\n"
+            "· 筛选：点击状态按钮按启用/停用筛选\n"
+            "· 新增：点击右上角「新增供应商」按钮\n\n"
+            "注意事项\n"
+            "· 供应商通过停用替代物理删除，保留历史关联数据"
+        ),
+    },
     "reports": {
         "title": "报表与分析",
         "content": (
@@ -137,96 +207,6 @@ DEFAULT_HELP: dict[str, dict[str, str]] = {
     },
 }
 
-ROLE_GUIDANCE: dict[StaffRole, dict[str, str]] = {
-    StaffRole.ADMIN: {
-        "reports": (
-            "管理员可以查看所有报表、检查日志，并执行备份或恢复演练。"
-        ),
-        "promotions": (
-            "当财务需要业务支持时，管理员可以创建或调整促销策略。"
-        ),
-        "products.batch.form": (
-            "管理员可以为已有商品新增批次主数据，或编辑批次的生产日期、到期日期和采购价。库存和货位变更请通过入库和货架操作完成。"
-        ),
-        "inventory.shelf": (
-            "管理员可以筛选全部批次，并进入批次作业页执行或复核货架动作。"
-        ),
-        "inventory.shelf.edit": (
-            "管理员可在批次作业页执行上架、转移、下架和暂存不可售；请核对库存驱动的禁用原因、当前货位预选和页面内反馈，并复核日志责任。"
-        ),
-        "system": (
-            "管理员可审计日志并进入数据库维护页执行备份或恢复演练。"
-        ),
-        "system.logs": (
-            "管理员可以按时间、部分操作员编号和操作类型筛选审计日志，并导出留痕资料。"
-        ),
-        "system.database_maintenance": (
-            "管理员可以在数据库维护页创建备份并执行受控恢复演练。"
-        ),
-    },
-    StaffRole.FINANCE: {
-        "reports": (
-            "财务应通过销售报表核对实收净额，可用部分员工号或批次号筛选，并确认作废订单已被剔除。"
-        ),
-        "promotions": (
-            "财务可以维护促销策略的生效时间，并核对优惠结构是否正确。"
-        ),
-        "system": (
-            "财务可以审计日志和导出留痕资料，但不能触发备份或恢复。"
-        ),
-        "system.logs": (
-            "财务可以用部分操作员编号筛选和导出审计日志，用于对账、审批和库存动作留痕复核。"
-        ),
-        "system.database_maintenance": (
-            "财务不能执行数据库备份或恢复，应通过系统日志查看相关审计结果。"
-        ),
-    },
-    StaffRole.WAREHOUSE: {
-        "reports": (
-            "仓库人员在补货前应重点查看库存报表、预警和批次追溯。"
-        ),
-        "promotions": (
-            "仓库人员可通过动销和临期分析间接了解当前生效促销。"
-        ),
-        "products.batch.form": (
-            "仓库人员可以为已有商品新增批次主数据，并维护批次的生产日期、到期日期和采购价。入库数量和货位变更必须通过入库登记和货架作业完成。"
-        ),
-        "inventory.shelf": (
-            "仓库人员应先在货架管理列表筛选目标批次，再进入批次作业页处理库存。"
-        ),
-        "inventory.shelf.edit": (
-            "仓库人员在批次作业页执行动作前，应核对仓库库存、货架库存、货位和到期日；不可用动作会显示原因，提交后请在当前页确认成功或错误反馈。"
-        ),
-        "system": (
-            "仓库人员可以查看帮助内容，但不能访问系统监督路由。"
-        ),
-        "system.logs": (
-            "仓库人员不能访问系统日志页，应通过库存与追溯页面完成日常核对。"
-        ),
-        "system.database_maintenance": (
-            "仓库人员不能访问数据库维护页。"
-        ),
-    },
-    StaffRole.CASHIER: {
-        "reports": (
-            "收银员可通过生效促销和订单结果了解优惠效果，而非财务报表。"
-        ),
-        "promotions": (
-            "收银员只能查看会影响结账行为的当前促销。"
-        ),
-        "system": (
-            "收银员可以查看上下文帮助，但不能访问管理类监督功能。"
-        ),
-        "system.logs": (
-            "收银员不能访问系统日志页，应在销售订单和小票页面核对业务结果。"
-        ),
-        "system.database_maintenance": (
-            "收银员不能访问数据库维护页。"
-        ),
-    },
-}
-
-
 class HelpService:
     def __init__(self, session: Session) -> None:
         self.system = SystemRepository(session)
@@ -238,23 +218,21 @@ class HelpService:
         return HELP_MODULE_BY_ENDPOINT.get(endpoint)
 
     def _missing_help_doc(self, module_name: str) -> dict[str, str]:
+        display_name = MODULE_DISPLAY_NAMES.get(module_name, module_name)
         return {
-            "title": "此页面帮助尚未初始化",
+            "title": display_name,
             "content": (
-                "帮助内容尚未初始化。请先按照页面标题和当前角色提示完成操作；"
-                "如需详细说明，请联系管理员补充在线帮助资料。"
+                f"本页用途\n"
+                f"当前为「{display_name}」功能页面。\n\n"
+                f"常用操作\n"
+                f"· 请使用页面提供的筛选、搜索和操作按钮完成工作\n\n"
+                f"注意事项\n"
+                f"· 请按页面职责完成操作\n"
+                f"· 如有疑问请联系管理员\n\n"
+                f"相关页面\n"
+                f"· 仪表盘"
             ),
         }
-
-    def _role_guidance(self, module_name: str, role: StaffRole) -> str:
-        if module_name in ROLE_GUIDANCE[role]:
-            return ROLE_GUIDANCE[role][module_name]
-
-        category = module_name.split(".", maxsplit=1)[0]
-        if category in ROLE_GUIDANCE[role]:
-            return ROLE_GUIDANCE[role][category]
-
-        return f"{role.label}可查看 {module_name} 页面帮助；请按页面职责完成操作并保留必要证据。"
 
     def get_help(self, module_name: str, *, role: StaffRole) -> dict[str, object]:
         normalized = module_name.strip().lower()
@@ -263,14 +241,14 @@ class HelpService:
         has_sql_help_doc = document is not None
         title = document.help_title if has_sql_help_doc else fallback["title"]
         content = document.help_content if has_sql_help_doc else fallback["content"]
+        display_name = MODULE_DISPLAY_NAMES.get(normalized, title)
         return {
             "moduleName": normalized,
             "title": title,
+            "displayName": display_name,
             "content": content,
             "hasSqlHelpDoc": has_sql_help_doc,
             "coverageStatus": "covered" if has_sql_help_doc else "missing",
             "role": role.name.lower(),
-            "role_label": role.label,
-            "roleGuidance": self._role_guidance(normalized, role),
             "missingModuleName": normalized if not has_sql_help_doc else "",
         }

@@ -71,6 +71,7 @@
             不可售
           </button>
           <input type="hidden" name="page" value="1">
+          <input type="hidden" name="state" value="{{ filters.state if filters.state != 'all' else '' }}">
         </div>
       </div>
       <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2">

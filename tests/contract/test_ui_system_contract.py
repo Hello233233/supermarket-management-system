@@ -128,7 +128,7 @@ def test_master_data_pages_use_common_layout_surfaces() -> None:
             "ui-actions",
             ("ui-pagination", "ui.pagination"),
             ("ui-empty-state", "ui.empty_state"),
-            "ui-filter-select",
+            ("search-input", "ui.search_input"),
         ),
         "app/templates/suppliers/list.html": (
             ("ui-page-header", "ui.page_header"),
@@ -618,8 +618,8 @@ def test_phase_28_help_and_manual_acceptance_copy_is_current() -> None:
     checklist = _read("docs/verification-checklist.md")
     quickstart = _read("specs/001-supermarket-system/quickstart.md")
 
-    assert "帮助已更新" in help_panel
-    assert "帮助待补充" in help_panel
+    assert "help_data.displayName" in help_panel
+    assert "help_data.moduleName" in help_panel
     assert "SQL 已覆盖" not in help_panel
     assert "SQL 缺失" not in help_panel
 

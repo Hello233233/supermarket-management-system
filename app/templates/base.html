@@ -142,10 +142,7 @@
     <div class="modal-dialog modal-dialog-scrollable">
       <div class="modal-content">
         <div class="modal-header">
-          <div>
-            <div class="text-muted global-help-module" data-global-help-module>{{ current_help_module }}</div>
-            <h2 class="modal-title h5" id="global-help-title">在线帮助</h2>
-          </div>
+          <h2 class="modal-title h5" id="global-help-title">在线帮助</h2>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
         </div>
         <div class="modal-body" data-global-help-body>
@@ -168,13 +165,11 @@
       }
 
       const body = modalElement.querySelector("[data-global-help-body]");
-      const moduleLabel = modalElement.querySelector("[data-global-help-module]");
       const helpModal = new bootstrap.Modal(modalElement);
       const urlTemplate = modalElement.dataset.helpUrlTemplate;
 
       trigger.addEventListener("click", async () => {
         const moduleName = trigger.dataset.helpModule;
-        moduleLabel.textContent = moduleName;
         body.innerHTML = '<div class="text-muted">正在加载在线帮助...</div>';
         helpModal.show();
 

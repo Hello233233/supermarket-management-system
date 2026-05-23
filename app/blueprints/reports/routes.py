@@ -124,6 +124,7 @@ def sales_report():
     payload.update(
         {
             "order_statuses": OrderStatus,
+            "OrderStatus": OrderStatus,
             "products": ProductRepository(session).list_all(),
             "suppliers": suppliers,
             "previous_url": url_for("reports.sales_report", **previous_query),

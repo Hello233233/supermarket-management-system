@@ -545,7 +545,6 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
     warehouse_payload = help_as_warehouse.get_json()
     assert help_as_warehouse.status_code == 200
     assert warehouse_payload["role"] == "warehouse"
-    assert warehouse_payload["roleGuidance"] != finance_payload["roleGuidance"]
 
     client.post("/logout")
     _login(client, "admin")

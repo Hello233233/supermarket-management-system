@@ -31,13 +31,20 @@
         </div>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
-        <select class="form-select ui-filter-select" name="level" onchange="this.form.requestSubmit()">
-          <option value="">全部等级</option>
+        <label class="form-label mb-0">会员等级</label>
+        {% set level_colors = {'standard': 'secondary', 'bronze': 'warning', 'silver': 'secondary', 'gold': 'warning', 'platinum': 'info', 'diamond': 'primary'} %}
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn {% if not filters.level %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="level" value="">
+            全部
+          </button>
           {% for rule in member_level_rules %}
-          <option value="{{ rule.level }}" {% if filters.level == rule.level %}selected{% endif %}>{{ rule.display_name }}</option>
+          <button class="btn {% if filters.level == rule.level %}btn-{{ level_colors[rule.level] }}{% else %}btn-outline-{{ level_colors[rule.level] }}{% endif %}" type="submit" name="level" value="{{ rule.level }}">
+            {{ rule.display_name }}
+          </button>
           {% endfor %}
-        </select>
-        <input type="hidden" name="page" value="1">
+          <input type="hidden" name="page" value="1">
+          <input type="hidden" name="level" value="{{ filters.level if filters.level else '' }}">
+        </div>
       </div>
     </form>
   </div>
