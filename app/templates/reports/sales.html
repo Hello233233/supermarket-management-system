@@ -77,6 +77,7 @@
           <option value="day" {% if granularity == "day" %}selected{% endif %}>按天</option>
           <option value="week" {% if granularity == "week" %}selected{% endif %}>按周</option>
           <option value="month" {% if granularity == "month" %}selected{% endif %}>按月</option>
+          <option value="year" {% if granularity == "year" %}selected{% endif %}>按年</option>
         </select>
       </div>
       <div class="col-md-3 col-8">
@@ -110,11 +111,40 @@
   </div>
 </div>
 
+{# ── Chart Settings Bar ── #}
+<div class="card ui-filter-card mb-3">
+  <div class="card-body py-2">
+    <div class="d-flex flex-wrap align-items-center gap-3">
+      <span class="text-muted small fw-semibold">图表设置:</span>
+      <label class="form-check form-check-inline mb-0 small">
+        <input class="form-check-input chart-toggle" type="checkbox" data-chart="trend-chart-card" checked>
+        销售额趋势
+      </label>
+      <label class="form-check form-check-inline mb-0 small">
+        <input class="form-check-input chart-toggle" type="checkbox" data-chart="category-pie-chart-card" checked>
+        品类销售占比
+      </label>
+      <label class="form-check form-check-inline mb-0 small">
+        <input class="form-check-input chart-toggle" type="checkbox" data-chart="category-bar-chart-card" checked>
+        品类销售额排行
+      </label>
+      <label class="form-check form-check-inline mb-0 small">
+        <input class="form-check-input chart-toggle" type="checkbox" data-chart="member-level-chart-card" checked>
+        会员等级分布
+      </label>
+      <label class="d-flex align-items-center gap-1 ms-2 small">
+        <span class="text-muted">品类排行 Top</span>
+        <input type="number" id="top-n-value" class="form-control form-control-sm" value="10" min="1" max="50" style="width:4.5rem;">
+      </label>
+    </div>
+  </div>
+</div>
+
 {# ── Charts ── #}
 <div class="charts-section mb-4">
 
   {# Trend Chart — full width #}
-  <div class="card chart-card">
+  <div class="card chart-card" id="trend-chart-card">
     <div class="card-header">
       <span class="chart-title">销售额趋势</span>
       <button class="btn btn-sm btn-outline-secondary chart-download-btn"
@@ -129,7 +159,7 @@
 
   {# Category Pie + Bar — two column #}
   <div class="charts-row">
-    <div class="card chart-card">
+    <div class="card chart-card" id="category-pie-chart-card">
       <div class="card-header">
         <span class="chart-title">品类销售占比</span>
         <button class="btn btn-sm btn-outline-secondary chart-download-btn"
@@ -141,7 +171,7 @@
         </div>
       </div>
     </div>
-    <div class="card chart-card">
+    <div class="card chart-card" id="category-bar-chart-card">
       <div class="card-header">
         <span class="chart-title">品类销售额排行</span>
         <button class="btn btn-sm btn-outline-secondary chart-download-btn"
@@ -155,21 +185,21 @@
     </div>
   </div>
 
-  {# Member Ratio + Reserved — two column #}
+  {# Member Level + Reserved — two column #}
   <div class="charts-row">
-    <div class="card chart-card">
+    <div class="card chart-card" id="member-level-chart-card">
       <div class="card-header">
-        <span class="chart-title">会员/散客比率</span>
+        <span class="chart-title">会员等级分布</span>
         <button class="btn btn-sm btn-outline-secondary chart-download-btn"
-                onclick="downloadChart('member-ratio-chart', '会员散客比率')">↓PNG</button>
+                onclick="downloadChart('member-level-chart', '会员等级分布')">↓PNG</button>
       </div>
       <div class="card-body">
         <div class="chart-container">
-          <canvas id="member-ratio-chart"></canvas>
+          <canvas id="member-level-chart"></canvas>
         </div>
       </div>
     </div>
-    <div class="card chart-card">
+    <div class="card chart-card" id="reserved-chart-card">
       <div class="card-header">
         <span class="chart-title">预留扩展</span>
       </div>

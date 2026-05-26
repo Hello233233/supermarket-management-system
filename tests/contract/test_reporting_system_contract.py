@@ -661,7 +661,7 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
     assert 'id="trend-chart"' in html
     assert 'id="category-pie-chart"' in html
     assert 'id="category-bar-chart"' in html
-    assert 'id="member-ratio-chart"' in html
+    assert 'id="member-level-chart"' in html
     # Chart.js script is loaded
     assert 'chart.umd.min.js' in html
     assert 'sales-report-charts.js' in html
