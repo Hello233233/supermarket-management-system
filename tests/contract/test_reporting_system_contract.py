@@ -665,6 +665,16 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
     # Chart.js script is loaded
     assert 'chart.umd.min.js' in html
     assert 'sales-report-charts.js' in html
+    # Chart visibility toggles are present
+    assert 'chart-toggle' in html
+    assert 'data-chart="trend-chart-card"' in html
+    assert 'data-chart="category-pie-chart-card"' in html
+    assert 'data-chart="category-bar-chart-card"' in html
+    assert 'data-chart="member-level-chart-card"' in html
+    # Top-N input
+    assert 'id="top-n-value"' in html
+    # Year granularity option
+    assert "按年" in html
 
     # JSON parse the chart data and verify structure
     import re
@@ -686,6 +696,14 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
     # Verify member ratio has both keys
     assert "member" in parsed["memberRatio"]
     assert "nonMember" in parsed["memberRatio"]
+    # Verify member level data exists and has correct structure
+    assert "memberLevel" in parsed
+    assert isinstance(parsed["memberLevel"], list)
+    if parsed["memberLevel"]:
+        ml_item = parsed["memberLevel"][0]
+        assert "level" in ml_item
+        assert "amount" in ml_item
+        assert "ratio" in ml_item
 
     export_response = client.get("/reports/export", query_string={"report": "sales", **query})
     assert export_response.status_code == 200
