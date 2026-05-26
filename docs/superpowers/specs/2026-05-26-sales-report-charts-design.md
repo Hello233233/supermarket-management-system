@@ -10,7 +10,9 @@ The `/reports/sales` page currently displays a filterable order list with 4 summ
 
 This change upgrades the sales report from a filtered table into an analytical dashboard with interactive charts, while keeping the existing detail table and Excel export. Chart data is computed via SQL aggregation (GROUP BY) rather than the current `_list_orders()` in-memory approach, improving both analytical capability and concurrent performance.
 
-**Constraint**: No SQL schema changes. All aggregation is read-model over existing tables.
+**Constraints**:
+- No SQL schema changes. All aggregation is read-model over existing tables.
+- Chinese (zh-CN) only. No i18n, no locale negotiation, no translation infrastructure.
 
 **Environment**: The app runs on a LAN (local network, not public internet). All static assets (Chart.js, CSS, JS) must be served locally — no CDN dependencies. The database is SQL Server; all date truncation and aggregation must use T-SQL functions via SQLAlchemy's `func`.
 
@@ -44,6 +46,12 @@ This change upgrades the sales report from a filtered table into an analytical d
 
 ## Charts
 
+### Data Scope
+
+All four charts aggregate **counted orders only** — orders where `order_status != VOIDED` (i.e., `SalesQueryService.counts_toward_sales() == True`). Voided orders represent business-reversed transactions and would distort analytical trends. The four summary cards above the charts continue to show both "all orders" (`orderCount`, `grossSales`) and "counted orders" (`countedOrders`, `netSales`) so users can contrast the two perspectives; the charts always reflect the counted subset.
+
+### Chart Specs
+
 | # | Chart | Type | Data | X/Y |
 |---|-------|------|------|-----|
 | 1 | 销售额趋势 | Line | SUM(total_amount), SUM(actual_amount) grouped by date | X=date, Y=amount (¥), dual series |
@@ -61,6 +69,7 @@ Each chart has a `↓PNG` button using `canvas.toDataURL('image/png')` for clien
 - New JS: `app/static/js/sales-report-charts.js` — init, responsive resize, PNG export
 - New CSS: `app/static/css/sales-report.css` — chart container sizing, mobile breakpoints
 - Chart data embedded as `<script type="application/json">` block in the template (no separate AJAX requests)
+- **XSS prevention**: Template uses `{{ chart_data | tojson }}` (Flask's `tojson` filter escapes `<`, `>`, `&` as Unicode escapes — `<`, `>`, `&` — preventing `</script>` injection). JS reads via `JSON.parse(element.textContent)`. Product names, categories, and staff names in chart labels are rendered by Chart.js onto `<canvas>`, not injected as HTML. The detail table below charts uses Jinja2 auto-escaping (Bootstrap 5 template), no `| safe` on user data.
 - `responsive: true`, `maintainAspectRatio: false`, container heights: 350px desktop / 280px mobile
 
 ## Backend
