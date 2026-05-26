@@ -185,28 +185,16 @@
     </div>
   </div>
 
-  {# Member Level + Reserved — two column #}
-  <div class="charts-row">
-    <div class="card chart-card" id="member-level-chart-card">
-      <div class="card-header">
-        <span class="chart-title">会员等级分布</span>
-        <button class="btn btn-sm btn-outline-secondary chart-download-btn"
-                onclick="downloadChart('member-level-chart', '会员等级分布')">↓PNG</button>
-      </div>
-      <div class="card-body">
-        <div class="chart-container">
-          <canvas id="member-level-chart"></canvas>
-        </div>
-      </div>
+  {# Member Level — full width #}
+  <div class="card chart-card" id="member-level-chart-card">
+    <div class="card-header">
+      <span class="chart-title">会员等级分布</span>
+      <button class="btn btn-sm btn-outline-secondary chart-download-btn"
+              onclick="downloadChart('member-level-chart', '会员等级分布')">↓PNG</button>
     </div>
-    <div class="card chart-card" id="reserved-chart-card">
-      <div class="card-header">
-        <span class="chart-title">预留扩展</span>
-      </div>
-      <div class="card-body">
-        <div class="chart-container d-flex align-items-center justify-content-center text-muted">
-          <span class="small">更多图表即将推出</span>
-        </div>
+    <div class="card-body">
+      <div class="chart-container">
+        <canvas id="member-level-chart"></canvas>
       </div>
     </div>
   </div>
