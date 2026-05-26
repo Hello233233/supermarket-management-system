@@ -173,20 +173,20 @@
     });
   })();
 
-  // ---- 4. Member / Non-Member Doughnut ------------------------------------------
+  // ---- 4. Member Level Doughnut -----------------------------------------------
   (function () {
-    var ctx = document.getElementById('member-ratio-chart');
+    var ctx = document.getElementById('member-level-chart');
     if (!ctx) return;
-    var ratio = chartData.memberRatio || {};
-    var memberVal = Number(ratio.member) || 0;
-    var nonMemberVal = Number(ratio.nonMember) || 0;
+    var levels = chartData.memberLevel || [];
+    var colors = ['#198754', '#0d6efd', '#ffc107', '#6f42c1', '#dc3545',
+                   '#20c997', '#fd7e14', '#0dcaf0', '#d63384', '#adb5bd'];
     new Chart(ctx, {
       type: 'doughnut',
       data: {
-        labels: ['会员', '散客'],
+        labels: levels.map(function (d) { return d.level; }),
         datasets: [{
-          data: [memberVal, nonMemberVal],
-          backgroundColor: ['#198754', '#adb5bd'],
+          data: levels.map(function (d) { return Number(d.amount); }),
+          backgroundColor: colors.slice(0, levels.length),
           borderWidth: 1,
         }],
       },
@@ -201,9 +201,8 @@
           tooltip: {
             callbacks: {
               label: function (ctx) {
-                var total = memberVal + nonMemberVal;
-                var pct = total ? ((Number(ctx.raw) / total) * 100).toFixed(1) : '0.0';
-                return ctx.label + ': ' + money(ctx.raw) + ' (' + pct + '%)';
+                var item = levels[ctx.dataIndex];
+                return item.level + ': ' + money(ctx.raw) + ' (' + item.ratio + '%)';
               },
             },
           },
