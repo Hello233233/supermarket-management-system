@@ -1,0 +1,217 @@
+(function () {
+  'use strict';
+
+  // ---- Read chart data from SSR-embedded JSON ---------------------------------
+  var dataEl = document.getElementById('chart-data');
+  if (!dataEl) return;
+  var chartData;
+  try {
+    chartData = JSON.parse(dataEl.textContent);
+  } catch (_) {
+    return;
+  }
+
+  var isMobile = window.matchMedia('(max-width: 767.98px)').matches;
+
+  // ---- Shared Chart.js defaults -------------------------------------------------
+  Chart.defaults.font.family = 'inherit';
+  Chart.defaults.font.size = isMobile ? 11 : 12;
+  Chart.defaults.color = '#6c757d';
+
+  function money(v) {
+    return '¥' + Number(v).toLocaleString('zh-CN', { minimumFractionDigits: 2 });
+  }
+
+  function shortMoney(v) {
+    var n = Number(v);
+    if (Math.abs(n) >= 10000) return '¥' + (n / 10000).toFixed(1) + '万';
+    return '¥' + n.toLocaleString('zh-CN', { minimumFractionDigits: 0 });
+  }
+
+  // ---- 1. Trend Line Chart ------------------------------------------------------
+  (function () {
+    var ctx = document.getElementById('trend-chart');
+    if (!ctx) return;
+    var trend = chartData.trend || [];
+    new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: trend.map(function (d) { return d.date; }),
+        datasets: [
+          {
+            label: '销售总额',
+            data: trend.map(function (d) { return Number(d.grossSales); }),
+            borderColor: '#0d6efd',
+            backgroundColor: 'rgba(13, 110, 253, 0.08)',
+            fill: true,
+            tension: 0.3,
+            pointRadius: isMobile ? 1 : 3,
+            pointHoverRadius: 5,
+          },
+          {
+            label: '实收净额',
+            data: trend.map(function (d) { return Number(d.netSales); }),
+            borderColor: '#198754',
+            backgroundColor: 'rgba(25, 135, 84, 0.06)',
+            fill: true,
+            tension: 0.3,
+            pointRadius: isMobile ? 1 : 3,
+            pointHoverRadius: 5,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { intersect: false, mode: 'index' },
+        plugins: {
+          legend: {
+            display: !isMobile,
+            position: 'top',
+          },
+          tooltip: {
+            callbacks: {
+              label: function (ctx) { return ctx.dataset.label + ': ' + money(ctx.raw); },
+            },
+          },
+        },
+        scales: {
+          x: { grid: { display: false } },
+          y: {
+            ticks: { callback: shortMoney },
+            beginAtZero: true,
+          },
+        },
+      },
+    });
+  })();
+
+  // ---- 2. Category Doughnut Chart -----------------------------------------------
+  (function () {
+    var ctx = document.getElementById('category-pie-chart');
+    if (!ctx) return;
+    var category = chartData.category || [];
+    var colors = ['#0d6efd', '#198754', '#ffc107', '#dc3545', '#6f42c1',
+                   '#20c997', '#fd7e14', '#0dcaf0', '#d63384', '#adb5bd'];
+    new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: category.map(function (d) { return d.category; }),
+        datasets: [{
+          data: category.map(function (d) { return Number(d.actualAmount); }),
+          backgroundColor: colors.slice(0, category.length),
+          borderWidth: 1,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            display: !isMobile,
+            position: isMobile ? 'bottom' : 'right',
+          },
+          tooltip: {
+            callbacks: {
+              label: function (ctx) {
+                var item = category[ctx.dataIndex];
+                return item.category + ': ' + money(ctx.raw) + ' (' + item.ratio + '%)';
+              },
+            },
+          },
+        },
+      },
+    });
+  })();
+
+  // ---- 3. Category Horizontal Bar Chart -----------------------------------------
+  (function () {
+    var ctx = document.getElementById('category-bar-chart');
+    if (!ctx) return;
+    var category = chartData.category || [];
+    new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: category.map(function (d) { return d.category; }),
+        datasets: [{
+          label: '实收金额',
+          data: category.map(function (d) { return Number(d.actualAmount); }),
+          backgroundColor: 'rgba(13, 110, 253, 0.75)',
+          borderColor: '#0d6efd',
+          borderWidth: 1,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        indexAxis: 'y',
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: { label: function (ctx) { return money(ctx.raw); } },
+          },
+        },
+        scales: {
+          x: {
+            ticks: { callback: shortMoney },
+            beginAtZero: true,
+          },
+          y: {
+            grid: { display: false },
+          },
+        },
+      },
+    });
+  })();
+
+  // ---- 4. Member / Non-Member Doughnut ------------------------------------------
+  (function () {
+    var ctx = document.getElementById('member-ratio-chart');
+    if (!ctx) return;
+    var ratio = chartData.memberRatio || {};
+    var memberVal = Number(ratio.member) || 0;
+    var nonMemberVal = Number(ratio.nonMember) || 0;
+    new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: ['会员', '散客'],
+        datasets: [{
+          data: [memberVal, nonMemberVal],
+          backgroundColor: ['#198754', '#adb5bd'],
+          borderWidth: 1,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            display: !isMobile,
+            position: isMobile ? 'bottom' : 'right',
+          },
+          tooltip: {
+            callbacks: {
+              label: function (ctx) {
+                var total = memberVal + nonMemberVal;
+                var pct = total ? ((Number(ctx.raw) / total) * 100).toFixed(1) : '0.0';
+                return ctx.label + ': ' + money(ctx.raw) + ' (' + pct + '%)';
+              },
+            },
+          },
+        },
+      },
+    });
+  })();
+
+  // ---- PNG Download Helper -------------------------------------------------------
+  window.downloadChart = function (canvasId, filename) {
+    var canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    var link = document.createElement('a');
+    link.download = filename + '.png';
+    link.href = canvas.toDataURL('image/png');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+})();
