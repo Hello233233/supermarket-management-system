@@ -98,6 +98,46 @@ class ReportChartService:
             "nonMember": f"{non_member_val:.2f}",
         }
 
+    def member_level_data(self, filters: ChartFilters) -> list[dict[str, object]]:
+        """Return [{level, amount, ratio}, ...] for each member level + non-member."""
+        from app.models.member import Member
+
+        member_totals = self.session.execute(
+            self._apply_filters(
+                select(
+                    Member.member_level.label("level"),
+                    func.sum(Order.actual_amount).label("amount"),
+                )
+                .join(Member, Member.member_id == Order.member_id),
+                filters,
+            ).group_by(Member.member_level)
+        ).all()
+
+        non_member_val = self.session.execute(
+            self._apply_filters(
+                select(func.sum(Order.actual_amount)),
+                filters,
+            ).where(Order.member_id.is_(None))
+        ).scalar() or Decimal("0.00")
+
+        total = sum((row.amount for row in member_totals), start=Decimal("0.00"))
+        total += non_member_val
+
+        result = []
+        for row in member_totals:
+            result.append({
+                "level": row.level if row.level else "未分级",
+                "amount": f"{row.amount:.2f}",
+                "ratio": f"{(row.amount / total * 100):.1f}" if total else "0.0",
+            })
+        if non_member_val > 0:
+            result.append({
+                "level": "散客",
+                "amount": f"{non_member_val:.2f}",
+                "ratio": f"{(non_member_val / total * 100):.1f}" if total else "0.0",
+            })
+        return result
+
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
@@ -153,6 +193,8 @@ class ReportChartService:
             return func.datefromparts(
                 func.year(col), func.month(col), 1
             )
+        if granularity == "year":
+            return func.datefromparts(func.year(col), 1, 1)
         # default: day
         return cast(col, Date)
 
@@ -163,12 +205,16 @@ class ReportChartService:
             return ""
         if isinstance(period_value, datetime):
             dt = period_value
+            if granularity == "year":
+                return str(dt.year)
             if granularity == "week":
                 return dt.strftime("%m/%d")
             if granularity == "month":
                 return dt.strftime("%Y/%m")
             return dt.strftime("%m/%d")
         # DATE type returns a date object
+        if granularity == "year":
+            return str(period_value.year)
         if granularity == "week":
             return period_value.strftime("%m/%d")
         if granularity == "month":

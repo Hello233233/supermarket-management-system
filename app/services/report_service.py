@@ -87,7 +87,7 @@ class ReportService:
             visible_orders = orders
 
         granularity = str(payload.get("granularity") or "day").strip().lower()
-        if granularity not in {"day", "week", "month"}:
+        if granularity not in {"day", "week", "month", "year"}:
             granularity = "day"
 
         try:
@@ -105,6 +105,7 @@ class ReportService:
                 "trend": chart.trend_data(chart_filters, granularity),
                 "category": chart.category_data(chart_filters),
                 "memberRatio": chart.member_ratio(chart_filters),
+                "memberLevel": chart.member_level_data(chart_filters),
                 "granularity": granularity,
             }
         except Exception:
@@ -112,6 +113,7 @@ class ReportService:
                 "trend": [],
                 "category": [],
                 "memberRatio": {"member": "0.00", "nonMember": "0.00"},
+                "memberLevel": [],
                 "granularity": granularity,
             }
 
