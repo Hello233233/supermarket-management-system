@@ -46,6 +46,21 @@ This keeps LAN demo behavior explicit without changing the safer local-only defa
 
 The current SQL Server configuration remains unchanged. For this design, Flask and SQL Server run on the same computer, so the application continues to connect to the local SQL Server through the existing environment variables.
 
+## Database Thread Boundary
+
+The LAN demo uses Waitress threads, so the implementation must keep SQLAlchemy sessions request-scoped.
+
+The existing database helper already follows this shape:
+
+- the SQLAlchemy `Engine` and `sessionmaker` are application-level objects stored in `app.extensions`;
+- `get_session()` creates a `Session` inside Flask's request context `g`;
+- `close_session()` removes and closes that request's `Session` during teardown;
+- services and repositories receive the request's `Session` instead of caching one globally.
+
+The implementation must preserve that boundary. A SQLAlchemy `Session` or raw pyodbc connection must not be shared between Waitress worker threads. If any future background thread or out-of-request task is added, it must create and close its own `Session` from the session factory.
+
+For the 2-5 device course demo target, the current SQLAlchemy engine pool behavior is sufficient as long as sessions are closed at request teardown. `LAN_THREADS=8` is intentionally modest and stays below the default SQLAlchemy QueuePool capacity for short web requests. This feature will not add new database pool tuning unless verification shows a concrete failure.
+
 ## Access Flow
 
 1. The host computer starts SQL Server and the Flask app with the LAN entry point.
@@ -73,6 +88,7 @@ These checks stay in documentation rather than adding runtime logic.
 Automated verification will stay narrow:
 
 - a focused test should verify the LAN startup option defaults and environment overrides;
+- a focused test should verify that separate Flask request contexts receive separate SQLAlchemy `Session` objects while sharing the same engine/session factory;
 - full regression should still pass through the project virtual environment;
 - lint should pass.
 
@@ -93,9 +109,12 @@ Expected implementation files:
 - Modify: `.env.example`
 - Modify: `docs/operations.md`
 - Test: `tests/unit/test_lan_startup.py`
+- Test: `tests/unit/test_db_session_threading.py`
 
 ## Risks
 
 The main risk is environmental rather than application-level: Windows firewall, incorrect LAN IP selection, or SQL Server not running. The implementation will avoid hiding those failures. Documentation will state the checks plainly.
 
 The second risk is confusing development and demo startup modes. Keeping `run.py` and `run_lan.py` separate avoids changing current developer behavior.
+
+The third risk is accidental database session sharing under Waitress threads. The design relies on request-scoped sessions through Flask `g`; the implementation plan must include a focused regression test for that behavior before adding the LAN startup entry point.
