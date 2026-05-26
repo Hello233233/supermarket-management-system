@@ -101,6 +101,9 @@ class ReportChartService:
     def member_level_data(self, filters: ChartFilters) -> list[dict[str, object]]:
         """Return [{level, amount, ratio}, ...] for each member level + non-member."""
         from app.models.member import Member
+        from app.services.member_level_service import iter_member_level_rules
+
+        level_display = {rule.level: rule.display_name for rule in iter_member_level_rules()}
 
         member_totals = self.session.execute(
             self._apply_filters(
@@ -126,7 +129,7 @@ class ReportChartService:
         result = []
         for row in member_totals:
             result.append({
-                "level": row.level if row.level else "未分级",
+                "level": level_display.get(row.level, row.level) if row.level else "未分级",
                 "amount": f"{row.amount:.2f}",
                 "ratio": f"{(row.amount / total * 100):.1f}" if total else "0.0",
             })
