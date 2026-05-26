@@ -12,6 +12,8 @@ This change upgrades the sales report from a filtered table into an analytical d
 
 **Constraint**: No SQL schema changes. All aggregation is read-model over existing tables.
 
+**Environment**: The app runs on a LAN (local network, not public internet). All static assets (Chart.js, CSS, JS) must be served locally — no CDN dependencies. The database is SQL Server; all date truncation and aggregation must use T-SQL functions via SQLAlchemy's `func`.
+
 ## Page Layout
 
 ```
@@ -55,7 +57,7 @@ Each chart has a `↓PNG` button using `canvas.toDataURL('image/png')` for clien
 
 ## Frontend
 
-- **Chart.js 4.x** via CDN: `https://cdn.jsdelivr.net/npm/chart.js@4.4/dist/chart.umd.min.js`
+- **Chart.js 4.x** served as local static file: `app/static/vendor/chart.umd.min.js` (~200KB). Template references via `url_for('static', filename='vendor/chart.umd.min.js')`. No CDN dependency — the app runs on LAN and may not have internet access.
 - New JS: `app/static/js/sales-report-charts.js` — init, responsive resize, PNG export
 - New CSS: `app/static/css/sales-report.css` — chart container sizing, mobile breakpoints
 - Chart data embedded as `<script type="application/json">` block in the template (no separate AJAX requests)
@@ -74,6 +76,20 @@ class ReportChartService:
 ```
 
 All methods apply filters as SQL WHERE clauses and use GROUP BY aggregation. No in-memory filtering.
+
+#### SQL Server Date Truncation
+
+The trend chart requires truncating `TransactionTime` (DATETIME2) to daily/weekly/monthly boundaries. These are T-SQL-specific and constructed via SQLAlchemy `func` + `literal_column`:
+
+| Granularity | T-SQL Expression | SQLAlchemy Pattern |
+|---|---|---|
+| `day` | `CAST(TransactionTime AS DATE)` | `cast(Order.transaction_time, Date)` |
+| `week` | `DATEADD(DAY, 1 - DATEPART(WEEKDAY, TransactionTime), CAST(TransactionTime AS DATE))` | `func.dateadd(literal_column("DAY"), 1 - func.datepart(literal_column("WEEKDAY"), Order.transaction_time), cast(Order.transaction_time, Date))` |
+| `month` | `DATEFROMPARTS(YEAR(TransactionTime), MONTH(TransactionTime), 1)` | `func.datefromparts(extract("year", Order.transaction_time), extract("month", Order.transaction_time), 1)` |
+
+The truncated value is used as the GROUP BY key and returned as the chart's X-axis label. Week start day follows SQL Server's `@@DATEFIRST` setting (default Sunday).
+
+No raw SQL strings — all expressions built with SQLAlchemy's `func` and `cast` for type safety and dialect portability.
 
 ### Refactor: `app/services/report_service.py`
 
@@ -141,7 +157,8 @@ Browser                    Flask                          SQL Server
 
 | File | Action |
 |------|--------|
-| `app/services/report_chart_service.py` | **New** — chart aggregation queries |
+| `app/static/vendor/chart.umd.min.js` | **New** — Chart.js 4.x static asset (no CDN) |
+| `app/services/report_chart_service.py` | **New** — chart aggregation queries with T-SQL date truncation |
 | `app/services/report_service.py` | **Refactor** — push WHERE to SQL, integrate chart service |
 | `app/blueprints/reports/routes.py` | **Modify** — pass chart_data to template |
 | `app/templates/reports/sales.html` | **Rewrite** — chart sections + Chart.js + responsive grid |
