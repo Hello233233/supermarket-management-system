@@ -644,6 +644,49 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
     assert "supplier_id=SUP1" in html
     assert "batch_id=B-SALES" in html
 
+    # Chart data is embedded as JSON in the page
+    assert 'id="chart-data"' in html
+    assert 'type="application/json"' in html
+    assert '"trend"' in html
+    assert '"category"' in html
+    assert '"memberRatio"' in html
+    assert '"granularity"' in html
+    # Granularity selector is present
+    assert 'id="granularity"' in html
+    assert 'name="granularity"' in html
+    assert "按天" in html
+    assert "按周" in html
+    assert "按月" in html
+    # Chart canvases are present
+    assert 'id="trend-chart"' in html
+    assert 'id="category-pie-chart"' in html
+    assert 'id="category-bar-chart"' in html
+    assert 'id="member-ratio-chart"' in html
+    # Chart.js script is loaded
+    assert 'chart.umd.min.js' in html
+    assert 'sales-report-charts.js' in html
+
+    # JSON parse the chart data and verify structure
+    import re
+    match = re.search(
+        r'<script type="application/json" id="chart-data">(.+?)</script>',
+        html,
+        re.DOTALL,
+    )
+    assert match is not None, "chart-data JSON block missing"
+    import json
+    parsed = json.loads(match.group(1))
+    assert "trend" in parsed
+    assert "category" in parsed
+    assert "memberRatio" in parsed
+    assert "granularity" in parsed
+    assert isinstance(parsed["trend"], list)
+    assert isinstance(parsed["category"], list)
+    assert isinstance(parsed["memberRatio"], dict)
+    # Verify member ratio has both keys
+    assert "member" in parsed["memberRatio"]
+    assert "nonMember" in parsed["memberRatio"]
+
     export_response = client.get("/reports/export", query_string={"report": "sales", **query})
     assert export_response.status_code == 200
     assert (
