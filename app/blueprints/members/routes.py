@@ -32,6 +32,15 @@ def _payload() -> dict[str, object]:
     return payload
 
 
+_MEMBER_LEVEL_DISPLAY: dict[str, str] = {
+    rule.level: rule.display_name for rule in MemberLevelService.rules()
+}
+
+
+def _level_display(level_key: str) -> str:
+    return _MEMBER_LEVEL_DISPLAY.get(level_key, level_key)
+
+
 def _member_to_dict(member) -> dict[str, object]:
     return {
         "memberId": member.member_id,
@@ -40,6 +49,7 @@ def _member_to_dict(member) -> dict[str, object]:
         "memberPhone": member.member_phone,
         "points": f"{member.points:.2f}",
         "memberLevel": member.member_level,
+        "memberLevelDisplay": _level_display(member.member_level),
     }
 
 

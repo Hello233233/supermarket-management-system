@@ -5,7 +5,8 @@
   }
 
   const config = JSON.parse(configElement.textContent);
-  const DRAFT_STORAGE_KEY = "supermarket.pos.draftCart.v1";
+  const DRAFT_CART_KEY = "supermarket.pos.draftCart.v1";
+  const DRAFT_STATE_KEY = "supermarket.pos.draftState.v1";
   const state = {
     cart: new Map(),
     member: null,
@@ -25,6 +26,8 @@
     cartBody: document.querySelector("[data-cart-body]"),
     cartStatus: document.querySelector("[data-cart-status]"),
     memberChip: document.querySelector("[data-member-chip]"),
+    memberContent: document.querySelector("[data-member-content]"),
+    clearMember: document.querySelector("[data-clear-member]"),
     cartLines: document.querySelector("[data-cart-lines]"),
     cartQuantity: document.querySelector("[data-cart-quantity]"),
     cartTotal: document.querySelector("[data-cart-total]"),
@@ -56,18 +59,61 @@
     }
   }
 
+  function flashCartRow(batchId) {
+    var row = document.querySelector(
+      '.pos-cart-table tbody tr[data-batch-row="' + CSS.escape(batchId) + '"]'
+    );
+    if (!row) {
+      return;
+    }
+    row.classList.remove("cart-item--new");
+    void row.offsetWidth;
+    row.classList.add("cart-item--new");
+  }
+
+  function setMemberBound(bound) {
+    if (!elements.memberChip) {
+      return;
+    }
+    if (bound) {
+      elements.memberChip.classList.add("is-bound");
+      if (elements.clearMember) {
+        elements.clearMember.hidden = false;
+        elements.clearMember.disabled = false;
+      }
+    } else {
+      elements.memberChip.classList.remove("is-bound");
+      if (elements.clearMember) {
+        elements.clearMember.hidden = true;
+        elements.clearMember.disabled = true;
+      }
+    }
+  }
+
   function setScanFeedback(message, variant = "muted") {
     if (!elements.scanFeedback) {
       return;
     }
     const classByVariant = {
-      muted: "small text-muted mt-2",
-      working: "small text-primary mt-2",
-      success: "small text-success mt-2",
-      danger: "small text-danger mt-2",
+      muted: "pos-scan-feedback",
+      working: "pos-scan-feedback is-working",
+      success: "pos-scan-feedback is-success",
+      danger: "pos-scan-feedback is-danger",
     };
     elements.scanFeedback.className = classByVariant[variant] || classByVariant.muted;
-    elements.scanFeedback.textContent = message;
+    elements.scanFeedback.innerHTML =
+      '<span class="feedback-dot"></span>' + escapeHtml(message);
+  }
+
+  function setScanGroupVariant(variant) {
+    const group = document.querySelector("[data-scan-group]");
+    if (!group) {
+      return;
+    }
+    group.classList.remove("is-scanning", "is-success", "is-danger");
+    if (variant && variant !== "muted") {
+      group.classList.add("is-" + variant);
+    }
   }
 
   function focusBatchInput() {
@@ -118,7 +164,7 @@
 
   function readDraftCart() {
     try {
-      const rawRows = window.sessionStorage.getItem(DRAFT_STORAGE_KEY);
+      const rawRows = window.sessionStorage.getItem(DRAFT_CART_KEY);
       if (!rawRows) {
         return [];
       }
@@ -136,10 +182,10 @@
     }));
     try {
       if (!rows.length) {
-        window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+        window.sessionStorage.removeItem(DRAFT_CART_KEY);
         return;
       }
-      window.sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(rows));
+      window.sessionStorage.setItem(DRAFT_CART_KEY, JSON.stringify(rows));
     } catch (error) {
       // Storage can be blocked; checkout should remain usable without drafts.
     }
@@ -147,7 +193,63 @@
 
   function clearDraftCart() {
     try {
-      window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+      window.sessionStorage.removeItem(DRAFT_CART_KEY);
+    } catch (error) {
+      // Ignore storage failures.
+    }
+  }
+
+  function saveDraftState() {
+    try {
+      var draft = {};
+      if (state.member) {
+        draft.member = {
+          memberId: state.member.memberId,
+          memberName: state.member.memberName,
+          memberPhone: state.member.memberPhone,
+          memberLevel: state.member.memberLevel,
+          memberLevelDisplay: state.member.memberLevelDisplay,
+        };
+      }
+      if (elements.productId) {
+        draft.productIdInput = elements.productId.value;
+      }
+      if (elements.memberPhone) {
+        draft.memberPhoneInput = elements.memberPhone.value;
+      }
+      window.sessionStorage.setItem(DRAFT_STATE_KEY, JSON.stringify(draft));
+    } catch (error) {
+      // Ignore storage failures.
+    }
+  }
+
+  function clearDraftState() {
+    try {
+      window.sessionStorage.removeItem(DRAFT_STATE_KEY);
+    } catch (error) {
+      // Ignore storage failures.
+    }
+  }
+
+  function restoreDraftState() {
+    try {
+      var raw = window.sessionStorage.getItem(DRAFT_STATE_KEY);
+      if (!raw) {
+        return;
+      }
+      var draft = JSON.parse(raw);
+      if (!draft || typeof draft !== "object") {
+        return;
+      }
+      if (draft.productIdInput && elements.productId) {
+        elements.productId.value = draft.productIdInput;
+      }
+      if (draft.memberPhoneInput && elements.memberPhone) {
+        elements.memberPhone.value = draft.memberPhoneInput;
+      }
+      if (draft.member) {
+        bindMember(draft.member);
+      }
     } catch (error) {
       // Ignore storage failures.
     }
@@ -288,47 +390,56 @@
   }
 
   function renderCart() {
-    const rows = Array.from(state.cart.values());
+    var rows = Array.from(state.cart.values());
     if (!rows.length) {
       elements.cartBody.innerHTML =
-        '<tr><td class="text-muted py-4" colspan="6">购物车为空。</td></tr>';
+        '<tr><td colspan="6">' +
+          '<div class="pos-empty-state ui-empty-state">' +
+            '<svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+              '<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/>' +
+              '<path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>' +
+            '</svg>' +
+            '<span>购物车为空</span>' +
+            '<span class="empty-hint">扫描批次号或输入商品编号开始收银</span>' +
+          '</div>' +
+        '</td></tr>';
       updateSummary();
       return;
     }
 
     elements.cartBody.innerHTML = rows
-      .map((item) => {
-        const quantity = toDraftQuantity(item.quantity) || 1;
-        const shelfStock = toWholeStock(item.shelfStock);
-        const lineTotal = (quantity * Number(item.unitPrice)).toFixed(2);
-        const decrementDisabled = quantity <= 1 ? "disabled" : "";
-        const incrementDisabled = shelfStock > 0 && quantity >= shelfStock ? "disabled" : "";
-        const productName = escapeHtml(item.productName);
-        const productId = escapeHtml(item.productId);
-        const batchId = escapeHtml(item.batchId);
-        const escapedShelfStock = escapeHtml(item.shelfStock);
-        return `
-          <tr>
-            <td>
-              <div class="fw-semibold">${productName}</div>
-              <div class="text-muted small">${productId}</div>
-            </td>
-            <td>${batchId}</td>
-            <td>
-              <div class="input-group input-group-sm quantity-stepper">
-                <button class="btn btn-outline-secondary" type="button" data-batch="${batchId}" data-role="quantity-decrement" aria-label="减少 ${productName} 数量" ${decrementDisabled}>-</button>
-                <input class="form-control text-center" type="number" min="1" max="${shelfStock}" step="1" value="${quantity}" data-batch="${batchId}" data-role="quantity">
-                <button class="btn btn-outline-secondary" type="button" data-batch="${batchId}" data-role="quantity-increment" aria-label="增加 ${productName} 数量" ${incrementDisabled}>+</button>
-              </div>
-              <div class="text-muted small mt-1">可售 ${escapedShelfStock}</div>
-            </td>
-            <td>${Number(item.unitPrice).toFixed(2)}</td>
-            <td>${lineTotal}</td>
-            <td class="text-end">
-              <button class="btn btn-sm btn-outline-danger" type="button" data-batch="${batchId}" data-role="remove">移除</button>
-            </td>
-          </tr>
-        `;
+      .map(function (item) {
+        var quantity = toDraftQuantity(item.quantity) || 1;
+        var shelfStock = toWholeStock(item.shelfStock);
+        var lineTotal = (quantity * Number(item.unitPrice)).toFixed(2);
+        var decrementDisabled = quantity <= 1 ? "disabled" : "";
+        var incrementDisabled = shelfStock > 0 && quantity >= shelfStock ? "disabled" : "";
+        var productName = escapeHtml(item.productName);
+        var productId = escapeHtml(item.productId);
+        var batchId = escapeHtml(item.batchId);
+        var escapedShelfStock = escapeHtml(item.shelfStock);
+        return (
+          '<tr data-batch-row="' + batchId + '">' +
+            '<td>' +
+              '<div class="fw-semibold">' + productName + '</div>' +
+              '<div class="text-muted small">' + productId + '</div>' +
+            '</td>' +
+            '<td><span class="text-nowrap">' + batchId + '</span></td>' +
+            '<td>' +
+              '<div class="quantity-stepper">' +
+                '<button class="btn" type="button" data-batch="' + batchId + '" data-role="quantity-decrement" aria-label="减少 ' + productName + ' 数量" ' + decrementDisabled + '>&minus;</button>' +
+                '<input class="form-control" type="number" min="1" max="' + shelfStock + '" step="1" value="' + quantity + '" data-batch="' + batchId + '" data-role="quantity">' +
+                '<button class="btn" type="button" data-batch="' + batchId + '" data-role="quantity-increment" aria-label="增加 ' + productName + ' 数量" ' + incrementDisabled + '>+</button>' +
+              '</div>' +
+              '<div class="shelf-stock-hint">可售 ' + escapedShelfStock + '</div>' +
+            '</td>' +
+            '<td>' + Number(item.unitPrice).toFixed(2) + '</td>' +
+            '<td>' + lineTotal + '</td>' +
+            '<td class="text-end">' +
+              '<button class="btn btn-sm btn-outline-danger" type="button" data-batch="' + batchId + '" data-role="remove">移除</button>' +
+            '</td>' +
+          '</tr>'
+        );
       })
       .join("");
 
@@ -337,49 +448,83 @@
 
   function renderCandidates(payload) {
     const batches = payload.batches || [payload];
+    if (!batches.length) {
+      elements.candidateList.innerHTML =
+        '<div class="pos-empty-state ui-empty-state">' +
+          '<svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+            '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/>' +
+          '</svg>' +
+          '<span>无可售批次</span>' +
+          '<span class="empty-hint">该商品当前没有可售库存</span>' +
+        '</div>';
+      return;
+    }
     elements.candidateList.innerHTML = batches
-      .map((item) => {
-        const resolved = normalizeBatchRecord(item, payload);
-        const productName = escapeHtml(resolved.productName);
-        const productId = escapeHtml(resolved.productId);
-        const batchId = escapeHtml(resolved.batchId);
-        const unitPrice = escapeHtml(resolved.unitPrice);
-        const shelfStock = escapeHtml(resolved.shelfStock);
-        const expiryDate = escapeHtml(resolved.expiryDate);
-        const shelfLocation = escapeHtml(resolved.shelfLocation || "未设置货架位置");
-        return `
-          <article class="candidate-card">
-            <header>
-              <div>
-                <div class="fw-semibold">${productName}</div>
-                <div class="text-muted small">${productId}</div>
-              </div>
-              <button class="btn btn-sm btn-primary" type="button"
-                data-action="add-batch"
-                data-batch-id="${batchId}"
-                data-product-id="${productId}"
-                data-product-name="${productName}"
-                data-unit-price="${unitPrice}"
-                data-shelf-stock="${shelfStock}">
-                加入购物车
-              </button>
-            </header>
-            <div class="candidate-meta">
-              <span>批次 ${batchId}</span>
-              <span>库存 ${shelfStock}</span>
-              <span>到期 ${expiryDate}</span>
-              <span>${shelfLocation}</span>
-            </div>
-          </article>
-        `;
+      .map(function (item) {
+        var resolved = normalizeBatchRecord(item, payload);
+        var productName = escapeHtml(resolved.productName);
+        var productId = escapeHtml(resolved.productId);
+        var batchId = escapeHtml(resolved.batchId);
+        var unitPrice = escapeHtml(resolved.unitPrice);
+        var shelfStock = escapeHtml(resolved.shelfStock);
+        var expiryDate = escapeHtml(resolved.expiryDate);
+        var shelfLocation = escapeHtml(resolved.shelfLocation || "未设置货架位置");
+        return (
+          '<article class="candidate-card">' +
+            '<div class="candidate-card__body">' +
+              '<div class="candidate-card__header">' +
+                '<div>' +
+                  '<div class="candidate-card__name">' + productName + '</div>' +
+                  '<div class="candidate-card__product-id">' + productId + '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="candidate-card__meta">' +
+                '<span class="pill">批次 ' + batchId + '</span>' +
+                '<span class="pill pill--stock">库存 ' + shelfStock + '</span>' +
+                '<span class="pill pill--expiry">到期 ' + expiryDate + '</span>' +
+                '<span>' + escapeHtml(shelfLocation) + '</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="candidate-card__action">' +
+              '<button class="btn" type="button"' +
+                ' data-action="add-batch"' +
+                ' data-batch-id="' + batchId + '"' +
+                ' data-product-id="' + productId + '"' +
+                ' data-product-name="' + productName + '"' +
+                ' data-unit-price="' + unitPrice + '"' +
+                ' data-shelf-stock="' + shelfStock + '">' +
+                '加入购物车' +
+              '</button>' +
+            '</div>' +
+          '</article>'
+        );
       })
       .join("");
   }
 
   function bindMember(member) {
     state.member = member;
-    elements.memberChip.textContent = `${member.memberName} / ${member.memberPhone} / ${member.memberLevel}`;
+    var levelDisplay = escapeHtml(member.memberLevelDisplay || member.memberLevel);
+    elements.memberContent.innerHTML =
+      '<span class="member-chip__name">' + escapeHtml(member.memberName) + '</span>' +
+      '<span class="member-chip__meta">' +
+        '手机：' + escapeHtml(member.memberPhone) + ' &middot; 等级：' + levelDisplay +
+      '</span>';
+    setMemberBound(true);
+    saveDraftState();
     refreshPreview();
+  }
+
+  function clearMember() {
+    state.member = null;
+    if (elements.memberPhone) {
+      elements.memberPhone.value = "";
+    }
+    elements.memberContent.textContent = "当前未绑定会员。";
+    setMemberBound(false);
+    saveDraftState();
+    refreshPreview();
+    focusBatchInput();
   }
 
   function addBatchToCart(batch) {
@@ -400,6 +545,8 @@
       return false;
     }
 
+    var isNew = !state.cart.has(batch.batchId);
+
     state.cart.set(batch.batchId, {
       batchId: batch.batchId,
       productId: batch.productId,
@@ -408,8 +555,11 @@
       unitPrice: batch.unitPrice,
       shelfStock: String(shelfStock),
     });
-    setStatus(`已将批次 ${batch.batchId} 加入购物车。`);
+    setStatus("已将批次 " + batch.batchId + " 加入购物车。");
     renderCart();
+    if (isNew) {
+      flashCartRow(batch.batchId);
+    }
     saveDraftCart();
     refreshPreview();
     return true;
@@ -472,6 +622,7 @@
       }
     }
     setStatus(`已加载商品 ${payload.productName} 的 ${payload.batches.length} 个可售批次。`);
+    saveDraftState();
   }
 
   async function fetchBatch(batchId) {
@@ -483,25 +634,29 @@
     if (state.scan.busy) {
       state.scan.queue.push(batchId);
       elements.batchId.value = "";
-      setScanFeedback(`上一件处理中，已排队批次 ${batchId}。`, "working");
+      setScanFeedback("上一件处理中，已排队批次 " + batchId + "。", "working");
+      setScanGroupVariant("scanning");
       return;
     }
 
     state.scan.busy = true;
-    setStatus(`正在查询批次 ${batchId}。`);
-    setScanFeedback(`正在查询批次 ${batchId}。`, "working");
+    setStatus("正在查询批次 " + batchId + "。");
+    setScanFeedback("正在查询批次 " + batchId + "。", "working");
+    setScanGroupVariant("scanning");
 
     try {
       const payload = await fetchBatch(batchId);
       renderCandidates(payload);
       const added = addBatchToCart(normalizeBatchRecord(payload));
       if (added) {
-        setScanFeedback(`已加入批次 ${payload.batchId}，可继续扫码。`, "success");
+        setScanFeedback("已加入批次 " + payload.batchId + "，可继续扫码。", "success");
+        setScanGroupVariant("success");
       }
     } catch (error) {
       const message = error.message || "扫码失败。";
       setStatus(message);
       setScanFeedback(message, "danger");
+      setScanGroupVariant("danger");
     } finally {
       state.scan.busy = false;
       elements.batchId.value = "";
@@ -509,7 +664,7 @@
 
       const queuedBatchId = state.scan.queue.shift();
       if (queuedBatchId) {
-        window.setTimeout(() => processBatchScan(queuedBatchId), 0);
+        window.setTimeout(function () { processBatchScan(queuedBatchId); }, 0);
       }
     }
   }
@@ -519,6 +674,7 @@
     if (!batchId) {
       setStatus("请先输入批次号。");
       setScanFeedback("请先输入批次号。", "danger");
+      setScanGroupVariant("danger");
       focusBatchInput();
       return;
     }
@@ -534,6 +690,7 @@
     const payload = await requestJson(`${config.searchMemberUrl}?phone=${encodeURIComponent(phone)}`);
     bindMember(payload);
     setStatus(`已绑定会员 ${payload.memberId}。`);
+    saveDraftState();
   }
 
   async function submitCheckout() {
@@ -575,7 +732,9 @@
     state.cart.clear();
     state.member = null;
     clearDraftCart();
-    elements.memberChip.textContent = "当前未绑定会员。";
+    clearDraftState();
+    elements.memberContent.textContent = "当前未绑定会员。";
+    setMemberBound(false);
     renderCart();
     refreshPreview();
     setStatus(`订单 ${payload.orderId} 已结账完成，实收金额 ${payload.totals.actualAmount}。`);
@@ -595,6 +754,9 @@
         await scanBatchInput();
       } else if (trigger.dataset.action === "search-member") {
         await searchMember();
+      } else if (trigger.dataset.action === "clear-member") {
+        clearMember();
+        setStatus("已取消会员选择。");
       } else if (trigger.dataset.action === "checkout") {
         await submitCheckout();
       } else if (trigger.dataset.action === "clear-cart") {
@@ -627,6 +789,14 @@
     }
     event.preventDefault();
     scanBatchInput();
+  });
+
+  elements.productId.addEventListener("blur", function () {
+    saveDraftState();
+  });
+
+  elements.memberPhone.addEventListener("blur", function () {
+    saveDraftState();
   });
 
   document.addEventListener("change", async (event) => {
@@ -667,6 +837,7 @@
   });
 
   renderCart();
+  restoreDraftState();
   restoreDraftCart().finally(function () {
     refreshPreview();
     focusBatchInput();

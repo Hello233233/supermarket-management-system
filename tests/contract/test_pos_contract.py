@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import re
+from datetime import date, timedelta
+from decimal import Decimal
 from pathlib import Path
 
-from app.models.enums import PromotionType, StaffRole
+from app.models.enums import BusinessStatus, ProductStatus, PromotionType, StaffRole
 from app.models.member import Member
 from app.models.order import Order
+from app.models.product import Product
 from app.models.product_batch import ProductBatch
 from app.models.promotion import PromotionRelation
+from app.models.supplier import Supplier
 from tests.conftest import seed_batch, seed_member, seed_product_graph, seed_promotion, seed_staff
 
 POS_SCRIPT = Path("app/static/js/pos.js")
@@ -155,6 +159,56 @@ def test_pos_endpoints_enforce_roles_and_return_contract_shapes(client, db_sessi
     assert forbidden.status_code == 403
 
 
+def test_pos_generated_lookup_ids_accept_values_without_manual_prefix(client, db_session) -> None:
+    seed_staff(db_session, staff_id="C001", account="cashier", role=StaffRole.CASHIER.value)
+    supplier = Supplier(
+        supplier_id="SUP-PREFIX",
+        company_name="Prefix Supplier",
+        contact_person="Li",
+        contact_phone="021-10000000",
+        business_status=BusinessStatus.ACTIVE.value,
+        address="Shanghai",
+    )
+    product = Product(
+        product_id="PRD202605260001",
+        supplier_id=supplier.supplier_id,
+        product_name="Generated Product",
+        unit="盒",
+        retail_price=Decimal("12.50"),
+        product_status=ProductStatus.ACTIVE.value,
+        category="Dairy",
+    )
+    batch = ProductBatch(
+        batch_id="BAT202605260001",
+        product_id=product.product_id,
+        manufacture_date=date.today() - timedelta(days=1),
+        expiry_date=date.today() + timedelta(days=30),
+        purchase_price=Decimal("8.00"),
+        warehouse_stock=0,
+        shelf_stock=5,
+        shelf_location="A-01-01",
+    )
+    db_session.add_all([supplier, product, batch])
+    db_session.commit()
+
+    _login(client, account="cashier")
+
+    product_response = client.get(
+        "/api/pos/products",
+        query_string={"product_id": "202605260001"},
+    )
+    assert product_response.status_code == 200
+    product_payload = product_response.get_json()
+    assert product_payload["productId"] == "PRD202605260001"
+    assert product_payload["defaultBatchId"] == "BAT202605260001"
+
+    batch_response = client.get("/api/pos/batches/202605260001")
+    assert batch_response.status_code == 200
+    batch_payload = batch_response.get_json()
+    assert batch_payload["batchId"] == "BAT202605260001"
+    assert batch_payload["productId"] == "PRD202605260001"
+
+
 def test_pos_product_lookup_keeps_candidates_and_direct_adds_default_batch(
     client,
     db_session,
@@ -228,6 +282,77 @@ def test_pos_page_exposes_clear_cart_action_and_script_clears_visible_cart(
     assert "clearDraftCart()" in clear_branch
     assert "renderCart()" in clear_branch
     assert "refreshPreview()" in clear_branch
+
+
+def test_pos_page_exposes_clear_member_action_without_clearing_cart(client, db_session) -> None:
+    seed_staff(db_session, staff_id="C248", account="cashier248", role=StaffRole.CASHIER.value)
+
+    _login(client, account="cashier248")
+    page = client.get("/pos")
+    html = page.get_data(as_text=True)
+    script = POS_SCRIPT.read_text(encoding="utf-8")
+
+    assert page.status_code == 200
+    assert 'data-action="clear-member"' in html
+    assert re.search(
+        r'<div class="member-chip" data-member-chip>[\s\S]*'
+        r'<div class="member-chip__content" data-member-content>[\s\S]*'
+        r'data-action="clear-member"[\s\S]*data-clear-member',
+        html,
+    )
+    assert "function clearMember()" in script
+
+    clear_member_function_start = script.index("function clearMember()")
+    clear_member_function_end = script.index("function addBatchToCart", clear_member_function_start)
+    clear_member_function = script[clear_member_function_start:clear_member_function_end]
+    assert "state.member = null" in clear_member_function
+    assert "state.cart.clear()" not in clear_member_function
+    assert "refreshPreview()" in clear_member_function
+    assert "focusBatchInput()" in clear_member_function
+
+    clear_member_start = script.index('trigger.dataset.action === "clear-member"')
+    clear_member_end = script.index(
+        '} else if (trigger.dataset.action ===',
+        clear_member_start + 1,
+    )
+    clear_member_branch = script[clear_member_start:clear_member_end]
+    assert "clearMember()" in clear_member_branch
+
+
+def test_pos_hid_scan_contract_uses_batch_id_enter_and_qr_payload(client, db_session) -> None:
+    seed_staff(db_session, staff_id="A001", account="admin", role=StaffRole.ADMIN.value)
+    _supplier, product = seed_product_graph(db_session)
+    batch = seed_batch(
+        db_session,
+        batch_id="BAT202605260123",
+        shelf_stock="2",
+        expiry_offset_days=30,
+        shelf_location="A-01-01",
+    )
+
+    _login(client, account="admin")
+
+    page = client.get("/pos")
+    html = page.get_data(as_text=True)
+    assert page.status_code == 200
+    assert 'data-scan-input' in html
+    assert 'id="batch-id"' in html
+
+    qr_response = client.get(f"/products/{product.product_id}/batches/{batch.batch_id}/qr")
+    qr_payload = qr_response.get_json()
+    assert qr_response.status_code == 200
+    assert qr_payload["batchId"] == batch.batch_id
+    assert qr_payload["qrLabel"].startswith("data:image/png;base64,")
+
+    batch_lookup = client.get(f"/api/pos/batches/{batch.batch_id}")
+    assert batch_lookup.status_code == 200
+    assert batch_lookup.get_json()["batchId"] == batch.batch_id
+
+    script = POS_SCRIPT.read_text(encoding="utf-8")
+    assert 'elements.batchId.addEventListener("keydown"' in script
+    assert 'event.key !== "Enter"' in script
+    assert "scanBatchInput()" in script
+    assert "focusBatchInput()" in script
 
 
 def test_checkout_result_displays_row_subtotals_points_and_shared_time_format(

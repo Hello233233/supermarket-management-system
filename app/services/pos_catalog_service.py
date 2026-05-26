@@ -19,7 +19,11 @@ class PosCatalogService:
         product_key = product_id.strip()
         if not product_key:
             raise ValidationError("商品编号不能为空。")
-        product = self.products.get_by_id(product_key)
+        product = None
+        for candidate in _lookup_id_candidates(product_key, prefix="PRD"):
+            product = self.products.get_by_id(candidate)
+            if product is not None:
+                break
         if product is None:
             raise NotFoundError(f"未找到商品 {product_key}。")
         if not product.is_active:
@@ -50,7 +54,11 @@ class PosCatalogService:
         batch_key = batch_id.strip()
         if not batch_key:
             raise ValidationError("批次号不能为空。")
-        batch = self.batches.get_by_id(batch_key)
+        batch = None
+        for candidate in _lookup_id_candidates(batch_key, prefix="BAT"):
+            batch = self.batches.get_by_id(candidate)
+            if batch is not None:
+                break
         if batch is None:
             raise NotFoundError(f"未找到批次 {batch_key}。")
         if batch.product is None or not batch.product.is_active or not batch.is_sellable():
@@ -67,3 +75,21 @@ class PosCatalogService:
             "shelfLocation": batch.shelf_location,
             "sellable": True,
         }
+
+
+def _lookup_id_candidates(raw_key: str, *, prefix: str) -> list[str]:
+    key = raw_key.strip()
+    if not key:
+        return []
+
+    candidates = [key]
+    upper_key = key.upper()
+    if upper_key not in candidates:
+        candidates.append(upper_key)
+
+    if key.isdigit():
+        prefixed = f"{prefix}{key}"
+        if prefixed not in candidates:
+            candidates.append(prefixed)
+
+    return candidates

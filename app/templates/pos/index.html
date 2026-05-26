@@ -9,53 +9,44 @@
 <div class="pos-workbench">
 {{ ui.page_header(
   "收银工作区",
-  "按批次精准结账，适合快速扫描，也方便核对金额。",
+  "扫码或输入商品编号快速结账，支持批次追踪与实时优惠预览。",
   icon_name="sales"
 ) }}
 
-<div class="pos-hero p-4 p-lg-5 mb-4">
-  <div class="row g-4 align-items-start">
-    <div class="col-lg-6">
-      <span class="eyebrow">收银工作区</span>
-      <h1 class="display-6 fw-semibold mt-2">按批次精准结账，适合快速扫描，也方便核对金额。</h1>
-      <p class="lead text-secondary mb-0">
-        可按商品编号查找 FEFO 候选批次，也可直接扫码指定批次，并在提交订单前清楚看到优惠结果。
-      </p>
+<div class="pos-hero">
+  <div class="pos-summary-card">
+    <div class="summary-row">
+      <span>购物车行数</span>
+      <strong data-cart-lines>0</strong>
     </div>
-    <div class="col-lg-6">
-      <div class="pos-summary-card">
-        <div class="summary-row">
-          <span>购物车行数</span>
-          <strong data-cart-lines>0</strong>
-        </div>
-        <div class="summary-row">
-          <span>总数量</span>
-          <strong data-cart-quantity>0</strong>
-        </div>
-        <div class="summary-row">
-          <span>预计金额</span>
-          <strong data-cart-total>0.00</strong>
-        </div>
-      </div>
+    <div class="summary-row">
+      <span>总数量</span>
+      <strong data-cart-quantity>0</strong>
+    </div>
+    <div class="summary-row">
+      <span>预计金额</span>
+      <strong data-cart-total>0.00</strong>
     </div>
   </div>
 </div>
 
 <div class="row g-4">
-  <div class="col-xl-4">
+  <div class="col-xl-5">
     <div class="card shadow-sm ui-data-card h-100">
       <div class="card-body">
         <h2 class="h5 mb-3">商品查询</h2>
+
         <div class="mb-3">
-          <label class="form-label" for="product-id">商品编号</label>
+          <label class="form-label fw-semibold small text-uppercase text-muted" for="product-id">商品编号</label>
           <div class="input-group">
-            <input class="form-control" id="product-id" placeholder="S00001">
-            <button class="btn btn-outline-primary" type="button" data-action="lookup-product">查询商品</button>
+            <input class="form-control" id="product-id" placeholder="PRD202605150001">
+            <button class="btn btn-outline-secondary" type="button" data-action="lookup-product">查询商品</button>
           </div>
         </div>
+
         <div class="mb-4">
-          <label class="form-label" for="batch-id">批次号</label>
-          <div class="input-group">
+          <label class="form-label fw-semibold small text-uppercase text-muted" for="batch-id">批次号</label>
+          <div class="pos-scan-group" data-scan-group>
             <input
               class="form-control"
               id="batch-id"
@@ -66,26 +57,33 @@
               aria-describedby="batch-scan-feedback"
               data-scan-input
             >
-            <button class="btn btn-outline-primary" type="button" data-action="lookup-batch">扫描批次</button>
           </div>
           <div
-            class="small text-muted mt-2"
+            class="pos-scan-feedback"
             id="batch-scan-feedback"
             role="status"
             aria-live="polite"
             data-scan-feedback
-          >扫码待命。</div>
+          >
+            <span class="feedback-dot"></span>扫码待命
+          </div>
         </div>
 
-        <h3 class="h6 text-uppercase text-muted mb-2">候选批次</h3>
+        <h3 class="h6 text-uppercase text-muted fw-semibold mb-2">候选批次</h3>
         <div class="candidate-list" data-candidate-list>
-          <div class="ui-empty-state">查询结果会显示在这里。</div>
+          <div class="pos-empty-state ui-empty-state">
+            <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/>
+            </svg>
+            <span>查询结果会显示在这里</span>
+            <span class="empty-hint">输入商品编号或批次号查找可售商品</span>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <div class="col-xl-8">
+  <div class="col-xl-7">
     <div class="card shadow-sm ui-data-card">
       <div class="card-body">
         <div class="d-flex justify-content-between align-items-center mb-3">
@@ -95,19 +93,30 @@
 
         <div class="row g-3 align-items-end mb-4">
           <div class="col-md-6">
-            <label class="form-label" for="member-phone">会员手机号</label>
+            <label class="form-label fw-semibold small text-uppercase text-muted" for="member-phone">会员手机号</label>
             <div class="input-group">
               <input class="form-control" id="member-phone" placeholder="13900000001">
               <button class="btn btn-outline-secondary" type="button" data-action="search-member">绑定会员</button>
             </div>
           </div>
           <div class="col-md-6">
-            <div class="member-chip" data-member-chip>当前未绑定会员。</div>
+            <div class="member-selection">
+              <div class="member-chip" data-member-chip>
+                <div class="member-chip__content" data-member-content>当前未绑定会员。</div>
+                <button
+                  class="btn btn-outline-secondary member-chip__clear"
+                  type="button"
+                  data-action="clear-member"
+                  data-clear-member
+                  hidden
+                >取消选择</button>
+              </div>
+            </div>
           </div>
         </div>
 
         <div class="table-responsive">
-          <table class="table ui-table align-middle">
+          <table class="table ui-table pos-cart-table align-middle">
             <thead>
               <tr>
                 <th>商品</th>
@@ -119,8 +128,16 @@
               </tr>
             </thead>
             <tbody data-cart-body>
-              <tr class="ui-empty-state-row">
-                <td class="ui-empty-state" colspan="6">购物车为空。</td>
+              <tr>
+                <td colspan="6">
+                  <div class="pos-empty-state ui-empty-state">
+                    <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+                    </svg>
+                    <span>购物车为空</span>
+                    <span class="empty-hint">扫描批次号或输入商品编号开始收银</span>
+                  </div>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -141,7 +158,7 @@
           </div>
           <div class="preview-row preview-row--actual">
             <span>应付金额</span>
-            <strong class="fs-5" data-preview-actual>0.00</strong>
+            <strong data-preview-actual>0.00</strong>
           </div>
         </div>
 
@@ -149,12 +166,12 @@
 
         <div class="pos-totals mt-4">
           <div>
-            <span class="text-muted d-block">预计金额</span>
-            <strong class="fs-4" data-cart-total-large>0.00</strong>
+            <span class="pos-totals__label">预计金额</span>
+            <strong class="pos-totals__amount" data-cart-total-large>0.00</strong>
           </div>
           <div class="d-flex gap-2">
-            <button class="btn btn-outline-secondary btn-lg" type="button" data-action="clear-cart">清空购物车</button>
-            <button class="btn btn-primary btn-lg" type="button" data-action="checkout">提交结账</button>
+            <button class="btn btn-outline-light" type="button" data-action="clear-cart">清空购物车</button>
+            <button class="btn btn-light" type="button" data-action="checkout">提交结账</button>
           </div>
         </div>
       </div>
