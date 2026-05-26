@@ -27,19 +27,21 @@ Remove the shared "图表设置" bar. Each chart card gets a ⚙️ gear button 
 ├──────────────────────────────────────────────────┤
 │  4 summary cards (unchanged)                      │
 ├──────────────────────────────────────────────────┤
-│  📈 销售额趋势           [⚙️] [↓PNG]              │
+│  📈 销售额趋势      [👁️] [⚙️] [↓PNG]               │
 │  ⚙️: granularity (day/week/month/year)            │
 │      metrics: ☑gross ☑net                        │
+│  👁️: toggle chart visibility                      │
 ├──────────────────────────────────────────────────┤
-│  📊 对比分析              [⚙️] [↓PNG]              │  ← NEW
+│  📊 对比分析         [👁️] [⚙️] [↓PNG]               │  ← NEW
 │  ⚙️: search input + tag selector                  │
 │      metrics: ☑net ☑gross ☑count                 │
 │      granularity                                  │
 ├──────────────────────┬───────────────────────────┤
-│  🍩 品类占比  [⚙️][↓]  │  📊 品类排行  [⚙️][↓]     │
+│  🍩 品类占比  [👁️][⚙️][↓]│  📊 品类排行  [👁️][⚙️][↓]  │
 │  ⚙️: ratio/amount    │  ⚙️: top-N, sort-by       │
+│  + top-N             │                            │
 ├──────────────────────┴───────────────────────────┤
-│  👤 会员等级分布         [⚙️][↓PNG]                │
+│  👤 会员等级分布    [👁️] [⚙️] [↓PNG]               │
 │  ⚙️: all-members / by-level                      │
 ├──────────────────────────────────────────────────┤
 │  Detail table (unchanged)                         │
@@ -52,11 +54,33 @@ Each chart card has a `<button class="chart-settings-btn" data-bs-toggle="collap
 
 | Chart | ⚙️ Controls | Behavior |
 |-------|-------------|----------|
-| 销售额趋势 | Granularity dropdown (day/week/month/year), ☑gross ☑net checkboxes | Client-side re-render (no API call needed; all data already embedded) |
-| 对比分析 | Search input (`/api/products/search`, `/api/batches/search`), tag list, ☑net ☑gross ☑count, granularity dropdown | Tag add/remove → AJAX `GET /reports/sales/compare`; metric/granularity toggle → client-side re-render from cached data |
-| 品类销售占比 | Toggle: 看比率 / 看金额. Top-N input (group rest as "其他") | Client-side re-render |
+| 销售额趋势 | Granularity dropdown (day/week/month/year), ☑gross ☑net checkboxes | Initial render from SSR-embedded data. Granularity change → AJAX `GET /reports/sales/trend`. Metric toggle → client-side series show/hide. |
+| 对比分析 | Search input (`/api/products/search`, `/api/batches/search`), tag list, ☑net ☑gross ☑count, granularity dropdown | Tag add/remove or granularity change → AJAX `GET /reports/sales/compare`. Metric toggle → client-side show/hide series from cached data. |
+| 品类销售占比 | Toggle: 看比率 / 看金额. Top-N input (group rest as "其他") | Client-side re-render (all category data already embedded) |
 | 品类销售额排行 | Top-N input, sort-by: 实收金额 / 订单数 | Client-side re-render (data already has both fields) |
 | 会员等级分布 | Toggle: 仅看全部会员 / 看每个等级 | Client-side aggregate or expand |
+
+### Visibility Toggle
+
+Each chart header has a 👁️ button left of ⚙️. Click toggles the chart canvas visibility (collapse/expand the card body). State persisted in sessionStorage keyed by chart ID. Default: all visible.
+
+## Trend Chart Data Layer
+
+### New Endpoint
+
+```
+GET /reports/sales/trend
+```
+
+Returns the same `[{date, grossSales, netSales}, ...]` as the SSR-embedded `chartData.trend`, but at a user-requested granularity. Used when the user changes granularity in the trend chart's ⚙️ panel.
+
+**Query params:** `granularity` (day/week/month/year) + existing filter params (`start`, `end`, `status`, etc.).
+
+**Implementation:** Reuses `ReportChartService.trend_data()` exactly — the same method that produces SSR-embedded trend data on initial page load.
+
+### SSR Embedding
+
+Initial page load still embeds trend data at the default granularity (from URL param) for fast first render. The endpoint above is only called on granularity changes.
 
 ## Comparison Chart Data Layer
 
@@ -172,16 +196,17 @@ Add `func.count(Order.order_id).label("orderCount")` to the existing `category_d
 
 ### ⚙️ Panel
 9. Each chart's ⚙️ button toggles independent collapse panel
-10. Trend: granularity → line re-render; uncheck ☑gross → only net line
+10. Trend: granularity → AJAX fetch → line re-render with new data. Uncheck ☑gross → only net line.
 11. Category pie: toggle "看金额" → values change from % to ¥
 12. Category bar: adjust top-N → bar count changes; sort-by → reorder
 13. Member level: toggle "仅看全部会员" → pie merges to member/non-member
+14. 👁️ visibility: click → chart body collapses; click again → expands. State persists after page reload.
 
 ### Regression
 14. Filter bar + summary cards + detail table unchanged
 15. Excel export unchanged
 16. Existing contract tests pass
-17. New contract test: `GET /reports/sales/compare` returns correct JSON structure
+17. New contract tests: `GET /reports/sales/trend` and `GET /reports/sales/compare` return correct JSON structure
 
 ### Responsive
 18. Mobile: ⚙️ panels expand correctly, comparison search input doesn't overflow
@@ -191,7 +216,7 @@ Add `func.count(Order.order_id).label("orderCount")` to the existing `category_d
 | File | Action |
 |------|--------|
 | `app/services/report_chart_service.py` | Add `compare_trend_data()`, add `orderCount` to `category_data()` |
-| `app/blueprints/reports/routes.py` | Add `GET /reports/sales/compare` endpoint |
+| `app/blueprints/reports/routes.py` | Add `GET /reports/sales/trend` and `GET /reports/sales/compare` endpoints |
 | `app/templates/reports/sales.html` | Restructure: remove settings bar, add ⚙️ panels per chart, add comparison chart card |
 | `app/static/js/sales-report-charts.js` | Refactor to exposed render functions, add compare chart rendering, ⚙️ panel handlers, sessionStorage |
 | `app/static/css/sales-report.css` | Add ⚙️ button, settings panel, tag selector, compare search styles |
