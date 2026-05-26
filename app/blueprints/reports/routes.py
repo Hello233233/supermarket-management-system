@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from flask import Blueprint, jsonify, redirect, render_template, request, send_file, url_for
+from sqlalchemy import select
+from sqlalchemy.orm import joinedload
 
 from app.models.enums import OrderStatus, StaffRole
+from app.models.product_batch import ProductBatch
 from app.policies.rbac import roles_required
 from app.repositories.product_repository import ProductRepository
 from app.repositories.supplier_repository import SupplierRepository
@@ -116,18 +119,39 @@ def sales_report():
     previous_query = {**filter_query, "page": page - 1}
     next_query = {**filter_query, "page": page + 1}
     export_query = {"report": "sales", **filter_query}
+    products = ProductRepository(session).list_all()
     suppliers, _supplier_total = SupplierRepository(session).list_filtered(
         keywords=(),
         status="all",
         page=1,
         page_size=1000,
     )
+    batches_query = (
+        select(ProductBatch)
+        .options(joinedload(ProductBatch.product))
+        .where(ProductBatch.batch_status == 1)
+        .order_by(ProductBatch.batch_id)
+    )
+    batches = list(session.scalars(batches_query))
+    lookup_data = {
+        "products": [{"id": p.product_id, "name": p.product_name} for p in products],
+        "batches": [
+            {
+                "id": b.batch_id,
+                "productName": b.product.product_name if b.product else "",
+                "productId": b.product_id,
+            }
+            for b in batches
+        ],
+    }
     payload.update(
         {
             "order_statuses": OrderStatus,
             "OrderStatus": OrderStatus,
-            "products": ProductRepository(session).list_all(),
+            "products": products,
             "suppliers": suppliers,
+            "batches": batches,
+            "lookupData": lookup_data,
             "previous_url": url_for("reports.sales_report", **previous_query),
             "next_url": url_for("reports.sales_report", **next_query),
             "export_url": url_for("reports.export_report", **export_query),
@@ -189,3 +213,60 @@ def export_report():
         download_name=filename,
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
+
+
+@reports_bp.get("/reports/sales/trend")
+@roles_required(StaffRole.ADMIN, StaffRole.FINANCE)
+def sales_trend_json():
+    """Return trend data as JSON for granularity changes without page reload."""
+    from app.services.report_chart_service import ChartFilters, ReportChartService
+    from app.services.report_service import ReportService
+
+    session = get_session()
+    svc = ReportService(session)
+    filters = svc.parse_sales_filters(request.args)
+    granularity = str(request.args.get("granularity") or "day").strip().lower()
+    if granularity not in {"day", "week", "month", "year"}:
+        granularity = "day"
+    cf = ChartFilters(
+        status=filters.status,
+        staff_id=filters.staff_id,
+        product_id=filters.product_id,
+        supplier_id=filters.supplier_id,
+        batch_id=filters.batch_id,
+        start=filters.start,
+        end=filters.end,
+    )
+    data = ReportChartService(session).trend_data(cf, granularity)
+    return jsonify({"trend": data, "granularity": granularity})
+
+
+@reports_bp.get("/reports/sales/compare")
+@roles_required(StaffRole.ADMIN, StaffRole.FINANCE)
+def sales_compare_json():
+    """Return multi-series comparison data for selected products/batches."""
+    from app.services.report_chart_service import ChartFilters, ReportChartService
+    from app.services.report_service import ReportService
+
+    session = get_session()
+    svc = ReportService(session)
+    filters = svc.parse_sales_filters(request.args)
+    granularity = str(request.args.get("granularity") or "day").strip().lower()
+    if granularity not in {"day", "week", "month", "year"}:
+        granularity = "day"
+    raw_items = request.args.getlist("items")
+    items = []
+    for raw in raw_items:
+        raw = raw.strip()
+        if raw.startswith("p:"):
+            items.append(("product", raw[2:]))
+        elif raw.startswith("b:"):
+            items.append(("batch", raw[2:]))
+    cf = ChartFilters(
+        status=filters.status,
+        staff_id=filters.staff_id,
+        start=filters.start,
+        end=filters.end,
+    )
+    data = ReportChartService(session).compare_trend_data(cf, items, granularity)
+    return jsonify({"series": data, "granularity": granularity})

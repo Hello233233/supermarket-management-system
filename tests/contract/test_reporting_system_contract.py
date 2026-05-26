@@ -651,9 +651,7 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
     assert '"category"' in html
     assert '"memberRatio"' in html
     assert '"granularity"' in html
-    # Granularity selector is present
-    assert 'id="granularity"' in html
-    assert 'name="granularity"' in html
+    # Granularity options are still present (in gear panels)
     assert "按天" in html
     assert "按周" in html
     assert "按月" in html
@@ -665,19 +663,39 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
     # Chart.js script is loaded
     assert 'chart.umd.min.js' in html
     assert 'sales-report-charts.js' in html
-    # Chart visibility toggles are present
-    assert 'chart-toggle' in html
-    assert 'data-chart="trend-chart-card"' in html
-    assert 'data-chart="category-pie-chart-card"' in html
-    assert 'data-chart="category-bar-chart-card"' in html
-    assert 'data-chart="member-level-chart-card"' in html
-    # Top-N input
-    assert 'id="top-n-value"' in html
     # Year granularity option
     assert "按年" in html
+    # Gear panels and eye buttons
+    assert 'chart-settings-btn' in html
+    assert 'chart-eye-btn' in html
+    assert 'chart-settings-collapse' in html
+    # Lookup data for comparison search
+    assert 'id="lookup-data"' in html
+    # Comparison chart card
+    assert 'id="compare-chart"' in html
+    assert 'id="compare-search"' in html
+    assert 'id="compare-tags"' in html
+    assert 'id="compare-empty"' in html
+    # Detail table should keep neutral striped rows; status color belongs only on badges.
+    assert "table-success" not in html
+    assert "table-warning" not in html
+    assert "table-secondary" not in html
+    assert "table-danger" not in html
+    assert re.search(
+        r"<tr>\s*<td>ORD-SALES</td>.*?badge text-bg-success.*?已完成",
+        html,
+        re.DOTALL,
+    )
+
+    repo_root = Path(__file__).resolve().parents[2]
+    chart_script = (repo_root / "app/static/js/sales-report-charts.js").read_text(encoding="utf-8")
+    assert "chartPalette" in chart_script
+    assert "function mergeSettingDefaults" in chart_script
+    assert "loadSettingWithDefaults('settings:trend-chart-card'" in chart_script
+    for bootstrap_status_color in ("#dc3545", "#fd7e14", "#d63384", "#6f42c1"):
+        assert bootstrap_status_color not in chart_script
 
     # JSON parse the chart data and verify structure
-    import re
     match = re.search(
         r'<script type="application/json" id="chart-data">(.+?)</script>',
         html,
@@ -693,6 +711,10 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
     assert isinstance(parsed["trend"], list)
     assert isinstance(parsed["category"], list)
     assert isinstance(parsed["memberRatio"], dict)
+    assert parsed["trend"], "seeded order should produce trend chart data"
+    assert parsed["category"], "seeded order should produce category chart data"
+    # orderCount added to category data
+    assert "orderCount" in parsed["category"][0]
     # Verify member ratio has both keys
     assert "member" in parsed["memberRatio"]
     assert "nonMember" in parsed["memberRatio"]
@@ -1750,3 +1772,88 @@ def test_promotion_json_api_permanent_does_not_relax_start_time(client, db_sessi
     payload = response.get_json()
     assert response.status_code == 400
     assert "开始时间不能超过一年后" in payload.get("error", "")
+
+
+def test_compare_endpoint_returns_correct_json_structure(app, client, db_session, monkeypatch):
+    """GET /reports/sales/compare returns valid multi-series JSON."""
+    from app.services.report_chart_service import ReportChartService
+
+    monkeypatch.setattr(
+        ReportChartService,
+        "compare_trend_data",
+        lambda self, filters, items, granularity: [
+            {
+                "label": "Milk",
+                "type": "product",
+                "id": "PRD1",
+                "data": [
+                    {"date": "05/26", "grossSales": "9.90", "netSales": "9.90", "orderCount": 1}
+                ],
+            },
+            {
+                "label": "B-CMP",
+                "type": "batch",
+                "id": "B-CMP",
+                "data": [
+                    {"date": "05/26", "grossSales": "9.90", "netSales": "9.90", "orderCount": 1}
+                ],
+            },
+        ],
+    )
+
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    db_session.commit()
+
+    _login(client, account="finance")
+    resp = client.get(
+        "/reports/sales/compare",
+        query_string={"items": ["p:PRD1", "b:B-CMP"], "granularity": "day"},
+    )
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert "series" in data
+    assert isinstance(data["series"], list)
+    assert len(data["series"]) == 2
+    s0 = data["series"][0]
+    assert "label" in s0
+    assert "type" in s0
+    assert "id" in s0
+    assert "data" in s0
+    assert isinstance(s0["data"], list)
+
+
+def test_trend_endpoint_returns_json(app, client, db_session, monkeypatch):
+    """GET /reports/sales/trend returns valid trend JSON."""
+    from app.services.report_chart_service import ReportChartService
+
+    monkeypatch.setattr(
+        ReportChartService,
+        "trend_data",
+        lambda self, filters, granularity: [
+            {"date": "2026/05", "grossSales": "5.00", "netSales": "5.00"},
+        ],
+    )
+
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    db_session.commit()
+
+    _login(client, account="finance")
+    resp = client.get(
+        "/reports/sales/trend",
+        query_string={"granularity": "month"},
+    )
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert "trend" in data
+    assert "granularity" in data
+    assert data["granularity"] == "month"
+    assert isinstance(data["trend"], list)
+
+
+def test_compare_endpoint_rejects_warehouse_role(app, client, db_session):
+    """WAREHOUSE role cannot access compare endpoint."""
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    db_session.commit()
+    _login(client, account="warehouse")
+    resp = client.get("/reports/sales/compare", query_string={"granularity": "day"})
+    assert resp.status_code == 403

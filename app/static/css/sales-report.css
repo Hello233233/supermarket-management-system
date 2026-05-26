@@ -59,3 +59,54 @@
     height: 280px;
   }
 }
+
+/* ---- Gear & Eye Buttons ---- */
+.btn-icon {
+  background: none;
+  border: none;
+  font-size: 0.9rem;
+  padding: 0.1rem 0.3rem;
+  line-height: 1;
+  opacity: 0.6;
+  transition: opacity 0.15s;
+}
+.btn-icon:hover { opacity: 1; }
+
+.chart-settings-collapse .card-body {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+/* ---- Compare Tags ---- */
+.compare-tag {
+  font-size: 0.82rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.compare-tag:hover {
+  background-color: var(--bs-primary-dark, #0a58ca);
+}
+
+/* ---- Search Dropdown ---- */
+.search-dropdown {
+  max-height: 200px;
+  overflow-y: auto;
+  width: 100%;
+}
+
+/* ---- Chart Empty Prompt ---- */
+.chart-empty-prompt {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* ---- Mobile ---- */
+@media (max-width: 767.98px) {
+  .chart-settings-collapse .d-flex {
+    flex-direction: column;
+    align-items: flex-start !important;
+  }
+}

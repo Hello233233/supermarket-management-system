@@ -71,15 +71,6 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-2 col-4">
-        <label class="form-label" for="granularity">趋势粒度</label>
-        <select class="form-select granularity-select" id="granularity" name="granularity">
-          <option value="day" {% if granularity == "day" %}selected{% endif %}>按天</option>
-          <option value="week" {% if granularity == "week" %}selected{% endif %}>按周</option>
-          <option value="month" {% if granularity == "month" %}selected{% endif %}>按月</option>
-          <option value="year" {% if granularity == "year" %}selected{% endif %}>按年</option>
-        </select>
-      </div>
       <div class="col-md-3 col-8">
         {{ ui.filter_actions("查询", url_for('reports.sales_report')) }}
       </div>
@@ -111,48 +102,97 @@
   </div>
 </div>
 
-{# ── Chart Settings Bar ── #}
-<div class="card ui-filter-card mb-3">
-  <div class="card-body py-2">
-    <div class="d-flex flex-wrap align-items-center gap-3">
-      <span class="text-muted small fw-semibold">图表设置:</span>
-      <label class="form-check form-check-inline mb-0 small">
-        <input class="form-check-input chart-toggle" type="checkbox" data-chart="trend-chart-card" checked>
-        销售额趋势
-      </label>
-      <label class="form-check form-check-inline mb-0 small">
-        <input class="form-check-input chart-toggle" type="checkbox" data-chart="category-pie-chart-card" checked>
-        品类销售占比
-      </label>
-      <label class="form-check form-check-inline mb-0 small">
-        <input class="form-check-input chart-toggle" type="checkbox" data-chart="category-bar-chart-card" checked>
-        品类销售额排行
-      </label>
-      <label class="form-check form-check-inline mb-0 small">
-        <input class="form-check-input chart-toggle" type="checkbox" data-chart="member-level-chart-card" checked>
-        会员等级分布
-      </label>
-      <label class="d-flex align-items-center gap-1 ms-2 small">
-        <span class="text-muted">品类排行 Top</span>
-        <input type="number" id="top-n-value" class="form-control form-control-sm" value="10" min="1" max="50" style="width:4.5rem;">
-      </label>
-    </div>
-  </div>
-</div>
-
 {# ── Charts ── #}
 <div class="charts-section mb-4">
 
   {# Trend Chart — full width #}
   <div class="card chart-card" id="trend-chart-card">
     <div class="card-header">
-      <span class="chart-title">销售额趋势</span>
-      <button class="btn btn-sm btn-outline-secondary chart-download-btn"
-              onclick="downloadChart('trend-chart', '销售额趋势')">↓PNG</button>
+      <button class="btn btn-sm btn-icon chart-eye-btn" title="显示/隐藏"
+              data-chart-vis="trend-chart-card">▼</button>
+      <span class="chart-title ms-1">销售额趋势</span>
+      <div class="ms-auto d-flex gap-1">
+        <button class="btn btn-sm btn-icon chart-settings-btn" title="图表设置"
+                data-bs-toggle="collapse" data-bs-target="#trend-settings">⚙️</button>
+        <button class="btn btn-sm btn-outline-secondary chart-download-btn"
+                onclick="SalesReportCharts.downloadChart('trend-chart', '销售额趋势')">↓PNG</button>
+      </div>
+    </div>
+    <div class="collapse chart-settings-collapse" id="trend-settings">
+      <div class="card-body border-bottom bg-light py-2">
+        <div class="d-flex flex-wrap align-items-center gap-3 small">
+          <label class="mb-0">粒度:
+            <select class="form-select form-select-sm d-inline-block w-auto ms-1" data-chart-setting="trend" data-key="granularity">
+              <option value="day">按天</option>
+              <option value="week">按周</option>
+              <option value="month">按月</option>
+              <option value="year">按年</option>
+            </select>
+          </label>
+          <label class="form-check form-check-inline mb-0">
+            <input class="form-check-input chart-metric-toggle" type="checkbox" data-chart="trend" data-metric="gross" checked> 总额
+          </label>
+          <label class="form-check form-check-inline mb-0">
+            <input class="form-check-input chart-metric-toggle" type="checkbox" data-chart="trend" data-metric="net" checked> 实收
+          </label>
+        </div>
+      </div>
     </div>
     <div class="card-body">
+      <div class="chart-container"><canvas id="trend-chart"></canvas></div>
+    </div>
+  </div>
+
+  {# Comparison Chart — full width #}
+  <div class="card chart-card" id="compare-chart-card">
+    <div class="card-header">
+      <button class="btn btn-sm btn-icon chart-eye-btn" title="显示/隐藏"
+              data-chart-vis="compare-chart-card">▼</button>
+      <span class="chart-title ms-1">对比分析</span>
+      <div class="ms-auto d-flex gap-1">
+        <button class="btn btn-sm btn-icon chart-settings-btn" title="图表设置"
+                data-bs-toggle="collapse" data-bs-target="#compare-settings">⚙️</button>
+        <button class="btn btn-sm btn-outline-secondary chart-download-btn"
+                onclick="SalesReportCharts.downloadChart('compare-chart', '对比分析')">↓PNG</button>
+      </div>
+    </div>
+    <div class="collapse chart-settings-collapse" id="compare-settings">
+      <div class="card-body border-bottom bg-light py-2">
+        <div class="row g-2 align-items-end">
+          <div class="col-12 position-relative">
+            <input type="text" class="form-control form-control-sm" id="compare-search"
+                   placeholder="搜索商品或批次..." autocomplete="off">
+            <ul class="search-dropdown list-group position-absolute d-none" id="compare-search-dropdown" style="z-index:1050;max-height:200px;overflow-y:auto;width:100%;"></ul>
+          </div>
+          <div class="col-12" id="compare-tags"></div>
+          <div class="col-auto">
+            <label class="mb-0 small">粒度:
+              <select class="form-select form-select-sm d-inline-block w-auto ms-1" data-chart-setting="compare" data-key="granularity">
+                <option value="day">按天</option>
+                <option value="week">按周</option>
+                <option value="month">按月</option>
+                <option value="year">按年</option>
+              </select>
+            </label>
+          </div>
+          <div class="col-auto">
+            <label class="form-check form-check-inline mb-0 small">
+              <input class="form-check-input chart-metric-toggle" type="checkbox" data-chart="compare" data-metric="gross" checked> 总额
+            </label>
+            <label class="form-check form-check-inline mb-0 small">
+              <input class="form-check-input chart-metric-toggle" type="checkbox" data-chart="compare" data-metric="net" checked> 实收
+            </label>
+            <label class="form-check form-check-inline mb-0 small">
+              <input class="form-check-input chart-metric-toggle" type="checkbox" data-chart="compare" data-metric="count"> 单数
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body position-relative">
       <div class="chart-container">
-        <canvas id="trend-chart"></canvas>
+        <canvas id="compare-chart"></canvas>
+        <div class="chart-empty-prompt text-muted small text-center position-absolute top-50 start-50 translate-middle d-none" id="compare-empty">请搜索并选择商品或批次进行对比</div>
       </div>
     </div>
   </div>
@@ -161,26 +201,66 @@
   <div class="charts-row">
     <div class="card chart-card" id="category-pie-chart-card">
       <div class="card-header">
-        <span class="chart-title">品类销售占比</span>
-        <button class="btn btn-sm btn-outline-secondary chart-download-btn"
-                onclick="downloadChart('category-pie-chart', '品类销售占比')">↓PNG</button>
+        <button class="btn btn-sm btn-icon chart-eye-btn" title="显示/隐藏"
+                data-chart-vis="category-pie-chart-card">▼</button>
+        <span class="chart-title ms-1">品类销售占比</span>
+        <div class="ms-auto d-flex gap-1">
+          <button class="btn btn-sm btn-icon chart-settings-btn" title="图表设置"
+                  data-bs-toggle="collapse" data-bs-target="#pie-settings">⚙️</button>
+          <button class="btn btn-sm btn-outline-secondary chart-download-btn"
+                  onclick="SalesReportCharts.downloadChart('category-pie-chart', '品类销售占比')">↓PNG</button>
+        </div>
+      </div>
+      <div class="collapse chart-settings-collapse" id="pie-settings">
+        <div class="card-body border-bottom bg-light py-2">
+          <div class="d-flex flex-wrap align-items-center gap-3 small">
+            <label class="mb-0">显示:
+              <select class="form-select form-select-sm d-inline-block w-auto ms-1" data-chart-setting="categoryPie" data-key="displayMode">
+                <option value="ratio">看比率</option>
+                <option value="amount">看金额</option>
+              </select>
+            </label>
+            <label class="mb-0">Top-N:
+              <input type="number" class="form-control form-control-sm d-inline-block w-auto ms-1" style="width:5rem;"
+                     data-chart-setting="categoryPie" data-key="topN" value="0" min="0" max="50" placeholder="全部">
+            </label>
+          </div>
+        </div>
       </div>
       <div class="card-body">
-        <div class="chart-container">
-          <canvas id="category-pie-chart"></canvas>
-        </div>
+        <div class="chart-container"><canvas id="category-pie-chart"></canvas></div>
       </div>
     </div>
     <div class="card chart-card" id="category-bar-chart-card">
       <div class="card-header">
-        <span class="chart-title">品类销售额排行</span>
-        <button class="btn btn-sm btn-outline-secondary chart-download-btn"
-                onclick="downloadChart('category-bar-chart', '品类销售额排行')">↓PNG</button>
+        <button class="btn btn-sm btn-icon chart-eye-btn" title="显示/隐藏"
+                data-chart-vis="category-bar-chart-card">▼</button>
+        <span class="chart-title ms-1">品类销售额排行</span>
+        <div class="ms-auto d-flex gap-1">
+          <button class="btn btn-sm btn-icon chart-settings-btn" title="图表设置"
+                  data-bs-toggle="collapse" data-bs-target="#bar-settings">⚙️</button>
+          <button class="btn btn-sm btn-outline-secondary chart-download-btn"
+                  onclick="SalesReportCharts.downloadChart('category-bar-chart', '品类销售额排行')">↓PNG</button>
+        </div>
+      </div>
+      <div class="collapse chart-settings-collapse" id="bar-settings">
+        <div class="card-body border-bottom bg-light py-2">
+          <div class="d-flex flex-wrap align-items-center gap-3 small">
+            <label class="mb-0">Top-N:
+              <input type="number" class="form-control form-control-sm d-inline-block w-auto ms-1" style="width:5rem;"
+                     data-chart-setting="categoryBar" data-key="topN" value="10" min="1" max="50">
+            </label>
+            <label class="mb-0">排序:
+              <select class="form-select form-select-sm d-inline-block w-auto ms-1" data-chart-setting="categoryBar" data-key="sortBy">
+                <option value="amount">按实收金额</option>
+                <option value="orderCount">按订单数</option>
+              </select>
+            </label>
+          </div>
+        </div>
       </div>
       <div class="card-body">
-        <div class="chart-container">
-          <canvas id="category-bar-chart"></canvas>
-        </div>
+        <div class="chart-container"><canvas id="category-bar-chart"></canvas></div>
       </div>
     </div>
   </div>
@@ -188,14 +268,37 @@
   {# Member Level — full width #}
   <div class="card chart-card" id="member-level-chart-card">
     <div class="card-header">
-      <span class="chart-title">会员等级分布</span>
-      <button class="btn btn-sm btn-outline-secondary chart-download-btn"
-              onclick="downloadChart('member-level-chart', '会员等级分布')">↓PNG</button>
+      <button class="btn btn-sm btn-icon chart-eye-btn" title="显示/隐藏"
+              data-chart-vis="member-level-chart-card">▼</button>
+      <span class="chart-title ms-1">会员等级分布</span>
+      <div class="ms-auto d-flex gap-1">
+        <button class="btn btn-sm btn-icon chart-settings-btn" title="图表设置"
+                data-bs-toggle="collapse" data-bs-target="#member-settings">⚙️</button>
+        <button class="btn btn-sm btn-outline-secondary chart-download-btn"
+                onclick="SalesReportCharts.downloadChart('member-level-chart', '会员等级分布')">↓PNG</button>
+      </div>
+    </div>
+    <div class="collapse chart-settings-collapse" id="member-settings">
+      <div class="card-body border-bottom bg-light py-2">
+        <div class="d-flex flex-wrap align-items-center gap-3 small">
+          <label class="mb-0">显示:
+            <select class="form-select form-select-sm d-inline-block w-auto ms-1" data-chart-setting="memberLevel" data-key="displayMode">
+              <option value="byLevel">看每个等级</option>
+              <option value="allMembers">仅看全部会员</option>
+            </select>
+          </label>
+          <label class="mb-0">数值:
+            <select class="form-select form-select-sm d-inline-block w-auto ms-1" data-chart-setting="memberLevel" data-key="valueMode">
+              <option value="both">比率+金额</option>
+              <option value="ratio">仅比率</option>
+              <option value="amount">仅金额</option>
+            </select>
+          </label>
+        </div>
+      </div>
     </div>
     <div class="card-body">
-      <div class="chart-container">
-        <canvas id="member-level-chart"></canvas>
-      </div>
+      <div class="chart-container"><canvas id="member-level-chart"></canvas></div>
     </div>
   </div>
 </div>
@@ -216,13 +319,19 @@
       </thead>
       <tbody>
         {% for order in orders %}
+        {% set s = order.orderStatus %}
+        {% set status_variant = {
+          "completed": "success",
+          "pending_void": "warning",
+          "voided": "secondary",
+          "void_rejected": "danger",
+        }.get(s.key, "secondary") %}
         <tr>
           <td>{{ order.orderId }}</td>
           <td>{{ order.transactionTime }}</td>
           <td>{{ order.staffName }}</td>
           <td>
-            {% set s = order.orderStatus %}
-            <span class="badge text-bg-{% if s == OrderStatus.COMPLETED %}success{% elif s == OrderStatus.PENDING_VOID %}warning{% elif s == OrderStatus.VOIDED %}secondary{% else %}danger{% endif %}">
+            <span class="badge text-bg-{{ status_variant }}">
               {{ s.label }}
             </span>
           </td>
@@ -247,6 +356,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<script type="application/json" id="lookup-data">{{ lookupData | tojson }}</script>
 <script type="application/json" id="chart-data">{{ chartData | tojson }}</script>
 <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>

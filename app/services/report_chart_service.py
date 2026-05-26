@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import Date, cast, func, literal_column, select
@@ -62,6 +62,7 @@ class ReportChartService:
             select(
                 Product.category.label("category"),
                 func.sum(Order.actual_amount).label("amount"),
+                func.count(Order.order_id).label("orderCount"),
             )
             .join(OrderDetail, OrderDetail.order_id == Order.order_id)
             .join(ProductBatch, ProductBatch.batch_id == OrderDetail.batch_id)
@@ -74,6 +75,7 @@ class ReportChartService:
             {
                 "category": row.category,
                 "actualAmount": f"{row.amount:.2f}",
+                "orderCount": row.orderCount,
                 "ratio": f"{(row.amount / total * 100):.1f}" if total else "0.0",
             }
             for row in rows
@@ -141,9 +143,69 @@ class ReportChartService:
             })
         return result
 
+    def compare_trend_data(
+        self,
+        filters: ChartFilters,
+        items: list[tuple[str, str]],  # [("product", "PRD001"), ("batch", "B-001")]
+        granularity: str,
+    ) -> list[dict[str, object]]:
+        """Return one series per item for multi-series comparison chart."""
+        date_col = self._date_trunc(Order.transaction_time, granularity)
+        series = []
+
+        for item_type, item_id in items:
+            item_filter = ChartFilters(
+                status=filters.status,
+                staff_id=filters.staff_id,
+                start=filters.start,
+                end=filters.end,
+            )
+            if item_type == "product":
+                item_filter.product_id = item_id
+            else:
+                item_filter.batch_id = item_id
+
+            rows = self.session.execute(
+                self._apply_filters(
+                    select(
+                        date_col.label("period"),
+                        func.sum(Order.total_amount).label("gross"),
+                        func.sum(Order.actual_amount).label("net"),
+                        func.count(Order.order_id).label("cnt"),
+                    ),
+                    item_filter,
+                ).group_by(date_col).order_by(date_col)
+            ).all()
+
+            label = self._resolve_item_label(item_type, item_id)
+            series.append({
+                "label": label,
+                "type": item_type,
+                "id": item_id,
+                "data": [
+                    {
+                        "date": self._format_date_label(row.period, granularity),
+                        "grossSales": f"{row.gross or 0:.2f}",
+                        "netSales": f"{row.net or 0:.2f}",
+                        "orderCount": row.cnt,
+                    }
+                    for row in rows
+                ],
+            })
+
+        return series
+
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+
+    def _resolve_item_label(self, item_type: str, item_id: str) -> str:
+        """Return a display label for a comparison item."""
+        if item_type == "product":
+            product = self.session.get(Product, item_id)
+            return product.product_name if product else item_id
+        else:
+            return item_id
 
     @staticmethod
     def _apply_filters(stmt, filters: ChartFilters):
@@ -183,9 +245,18 @@ class ReportChartService:
             )
         return stmt
 
-    @staticmethod
-    def _date_trunc(col, granularity: str):
+    def _date_trunc(self, col, granularity: str):
         """Return a SQLAlchemy expression for T-SQL date truncation."""
+        dialect_name = self.session.get_bind().dialect.name
+        if dialect_name == "sqlite":
+            if granularity == "week":
+                return func.date(col, func.printf("-%s days", func.strftime("%w", col)))
+            if granularity == "month":
+                return func.strftime("%Y-%m-01", col)
+            if granularity == "year":
+                return func.strftime("%Y-01-01", col)
+            return func.date(col)
+
         if granularity == "week":
             return func.dateadd(
                 literal_column("DAY"),
@@ -206,6 +277,11 @@ class ReportChartService:
         """Format a truncated date/week/month value for chart X-axis."""
         if period_value is None:
             return ""
+        if isinstance(period_value, str):
+            try:
+                period_value = date.fromisoformat(period_value[:10])
+            except ValueError:
+                return period_value
         if isinstance(period_value, datetime):
             dt = period_value
             if granularity == "year":
@@ -216,10 +292,12 @@ class ReportChartService:
                 return dt.strftime("%Y/%m")
             return dt.strftime("%m/%d")
         # DATE type returns a date object
-        if granularity == "year":
-            return str(period_value.year)
-        if granularity == "week":
+        if isinstance(period_value, date):
+            if granularity == "year":
+                return str(period_value.year)
+            if granularity == "week":
+                return period_value.strftime("%m/%d")
+            if granularity == "month":
+                return period_value.strftime("%Y/%m")
             return period_value.strftime("%m/%d")
-        if granularity == "month":
-            return period_value.strftime("%Y/%m")
-        return period_value.strftime("%m/%d")
+        return str(period_value)

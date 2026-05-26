@@ -17,10 +17,10 @@ from app.models.order_detail import OrderDetail
 from app.models.product import Product
 from app.models.product_batch import ProductBatch
 from app.services.common import format_quantity
+from app.services.report_chart_service import ChartFilters, ReportChartService
 from app.services.sales_query_service import SalesQueryService
 from app.utils.errors import ValidationError
 from app.utils.formatting import format_date_display, format_display
-from app.services.report_chart_service import ChartFilters, ReportChartService
 
 
 @dataclass(slots=True)
@@ -58,7 +58,7 @@ class ReportService:
         *,
         paginate: bool = True,
     ) -> dict[str, object]:
-        filters = self._parse_sales_filters(payload)
+        filters = self.parse_sales_filters(payload)
         orders = self._list_orders(filters, paginate=False)
 
         gross_sales = sum((order.total_amount for order in orders), start=Decimal("0.00"))
@@ -258,7 +258,7 @@ class ReportService:
             statement = statement.where(ProductBatch.batch_status == 1)
         return list(self.session.scalars(statement))
 
-    def _parse_sales_filters(self, payload: Mapping[str, object]) -> SalesReportFilters:
+    def parse_sales_filters(self, payload: Mapping[str, object]) -> SalesReportFilters:
         # Validate raw user dates before computing half-open datetime bounds
         user_start = SalesQueryService._extract_date(payload.get("start"))
         user_end = SalesQueryService._extract_date(payload.get("end"))
