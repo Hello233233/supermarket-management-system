@@ -129,13 +129,22 @@
     var ctx = document.getElementById('category-bar-chart');
     if (!ctx) return;
     var category = chartData.category || [];
+
+    // Top-N slicing: read value from hidden input, default to showing all
+    var topNEl = document.getElementById('top-n-value');
+    var topN = null;
+    if (topNEl) {
+      topN = parseInt(topNEl.value, 10) || 10;
+    }
+    var displayCategories = topN ? category.slice(0, topN) : category;
+
     new Chart(ctx, {
       type: 'bar',
       data: {
-        labels: category.map(function (d) { return d.category; }),
+        labels: displayCategories.map(function (d) { return d.category; }),
         datasets: [{
           label: '实收金额',
-          data: category.map(function (d) { return Number(d.actualAmount); }),
+          data: displayCategories.map(function (d) { return Number(d.actualAmount); }),
           backgroundColor: 'rgba(13, 110, 253, 0.75)',
           borderColor: '#0d6efd',
           borderWidth: 1,
@@ -207,11 +216,57 @@
   window.downloadChart = function (canvasId, filename) {
     var canvas = document.getElementById(canvasId);
     if (!canvas) return;
+    var now = new Date();
+    var ts = now.getFullYear()
+        + String(now.getMonth() + 1).padStart(2, '0')
+        + String(now.getDate()).padStart(2, '0')
+        + '_'
+        + String(now.getHours()).padStart(2, '0')
+        + String(now.getMinutes()).padStart(2, '0')
+        + String(now.getSeconds()).padStart(2, '0');
     var link = document.createElement('a');
-    link.download = filename + '.png';
+    link.download = filename + '_' + ts + '.png';
     link.href = canvas.toDataURL('image/png');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
+
+  // ---- Chart Visibility Toggles ------------------------------------------------
+  (function () {
+    var toggles = document.querySelectorAll('.chart-toggle');
+    var storageKey = 'sales-report-chart-visibility';
+
+    // Load saved state
+    var saved;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(storageKey));
+    } catch (_) {
+      saved = null;
+    }
+
+    toggles.forEach(function (toggle) {
+      var cardId = toggle.getAttribute('data-chart');
+      var card = document.getElementById(cardId);
+      if (!card) return;
+
+      // Apply saved state or default (checked = visible)
+      if (saved && saved.hasOwnProperty(cardId)) {
+        toggle.checked = saved[cardId];
+        card.style.display = saved[cardId] ? '' : 'none';
+      }
+
+      toggle.addEventListener('change', function () {
+        card.style.display = toggle.checked ? '' : 'none';
+        // Save state
+        var state = {};
+        toggles.forEach(function (t) {
+          state[t.getAttribute('data-chart')] = t.checked;
+        });
+        try {
+          sessionStorage.setItem(storageKey, JSON.stringify(state));
+        } catch (_) {}
+      });
+    });
+  })();
 })();
