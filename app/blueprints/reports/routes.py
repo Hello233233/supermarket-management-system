@@ -48,6 +48,7 @@ def _sales_filter_query(filters: dict[str, object]) -> dict[str, object]:
         ("batch_id", "batchId"),
         ("start", "start"),
         ("end", "end"),
+        ("granularity", "granularity"),
     )
     for query_key, filter_key in mappings:
         value = filters.get(filter_key)
@@ -132,6 +133,10 @@ def sales_report():
             "export_url": url_for("reports.export_report", **export_query),
         }
     )
+    # Expose granularity at top level for the filter form's selected state
+    if "chartData" in payload:
+        payload["granularity"] = payload["chartData"]["granularity"]
+
     return render_template("reports/sales.html", page_title="销售报表", **payload)
 
 
