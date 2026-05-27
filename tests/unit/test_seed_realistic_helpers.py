@@ -5,9 +5,11 @@ from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from random import Random
+from types import SimpleNamespace
 
 import pytest
 
+import scripts.seed_realistic_data as seed_module
 from app.models.product import Product
 from app.models.product_batch import ProductBatch
 from app.services.product_service import ProductService
@@ -33,6 +35,7 @@ from scripts.seed_realistic_data import (
     preflight_unique_identity_sets,
     raise_if_existing_identity_conflicts,
     resolve_scale_profile,
+    run_seed,
     validate_shelf_locations,
 )
 
@@ -538,3 +541,66 @@ def test_append_preflight_rejects_existing_db_identity_conflicts():
 
     with pytest.raises(AppendUniquenessError, match="existing database"):
         raise_if_existing_identity_conflicts(identities, existing)
+
+
+def test_append_mode_stops_after_preflight_before_inserting(monkeypatch):
+    identities = GeneratedIdentitySet(
+        staff_ids=[],
+        accounts=[],
+        supplier_ids=[],
+        product_ids=[],
+        batch_ids=[],
+        member_ids=[],
+        member_phones=[],
+        strategy_ids=[],
+        order_ids=[],
+    )
+    args = SimpleNamespace(
+        seed=1,
+        mode="append",
+        as_of=date(2026, 5, 27),
+        batch_size=10,
+    )
+    preflight_calls = []
+
+    monkeypatch.setattr(seed_module, "plan_staff", lambda profile, rng: [])
+    monkeypatch.setattr(seed_module, "plan_suppliers", lambda profile, rng: [])
+    monkeypatch.setattr(
+        seed_module,
+        "plan_products_and_batches",
+        lambda profile, rng, *, as_of: ([], []),
+    )
+    monkeypatch.setattr(seed_module, "plan_members", lambda profile, rng: [])
+    monkeypatch.setattr(
+        seed_module,
+        "plan_promotions",
+        lambda profile, rng, as_of, *, product_ids: [],
+    )
+    monkeypatch.setattr(seed_module, "build_order_times", lambda profile, rng, as_of: [])
+    monkeypatch.setattr(seed_module, "plan_order_statuses", lambda profile, rng: [])
+    monkeypatch.setattr(seed_module, "build_generated_identities", lambda **kwargs: identities)
+    monkeypatch.setattr(
+        seed_module,
+        "preflight_no_db_identity_conflicts",
+        lambda session, generated: preflight_calls.append(generated),
+    )
+
+    def fail_insert(*args, **kwargs):
+        raise AssertionError("append mode must not insert data")
+
+    for helper_name in [
+        "insert_staff",
+        "insert_suppliers",
+        "insert_products",
+        "insert_batches",
+        "insert_members",
+        "insert_promotions",
+        "generate_orders",
+        "add_supplemental_logs",
+    ]:
+        monkeypatch.setattr(seed_module, helper_name, fail_insert)
+
+    with pytest.raises(RuntimeError, match="append mode is preflight-only"):
+        run_seed(object(), profile=resolve_scale_profile("small"), args=args)
+
+    assert preflight_calls == [identities]

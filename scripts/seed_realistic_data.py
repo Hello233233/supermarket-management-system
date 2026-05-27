@@ -1,39 +1,50 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from enum import StrEnum
+from pathlib import Path
 from random import Random
 
 from dotenv import load_dotenv
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session, joinedload
 
-from app import create_app
-from app.models.enums import OrderStatus, PromotionType, RecordStatus
-from app.models.member import Member
-from app.models.order import Order
-from app.models.order_detail import OrderDetail
-from app.models.product import Product
-from app.models.product_batch import ProductBatch
-from app.models.promotion import PromotionRelation, PromotionStrategy
-from app.models.staff import Staff
-from app.models.supplier import Supplier
-from app.models.system_log import SystemLog
-from app.repositories.system_repository import SystemRepository
-from app.services.points_service import PointsService
-from app.services.promotion_engine import CartLine, PromotionEngine
-from app.services.stock_service import SHELF_AREAS, SHELF_LEVELS, SHELF_NUMBERS, StockService
-from app.services.unit_of_work import UnitOfWork
-from app.services.void_approval_service import VoidApprovalService
-from app.services.void_rejection_service import VoidRejectionService
-from app.services.void_request_service import VoidRequestService
-from app.utils.db import get_session
-from app.utils.errors import ValidationError
-from app.utils.security import hash_password
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from app import create_app  # noqa: E402
+from app.models.enums import OrderStatus, PromotionType, RecordStatus  # noqa: E402
+from app.models.member import Member  # noqa: E402
+from app.models.order import Order  # noqa: E402
+from app.models.order_detail import OrderDetail  # noqa: E402
+from app.models.product import Product  # noqa: E402
+from app.models.product_batch import ProductBatch  # noqa: E402
+from app.models.promotion import PromotionRelation, PromotionStrategy  # noqa: E402
+from app.models.staff import Staff  # noqa: E402
+from app.models.supplier import Supplier  # noqa: E402
+from app.models.system_log import SystemLog  # noqa: E402
+from app.repositories.system_repository import SystemRepository  # noqa: E402
+from app.services.points_service import PointsService  # noqa: E402
+from app.services.promotion_engine import CartLine, PromotionEngine  # noqa: E402
+from app.services.stock_service import (  # noqa: E402
+    SHELF_AREAS,
+    SHELF_LEVELS,
+    SHELF_NUMBERS,
+    StockService,
+)
+from app.services.unit_of_work import UnitOfWork  # noqa: E402
+from app.services.void_approval_service import VoidApprovalService  # noqa: E402
+from app.services.void_rejection_service import VoidRejectionService  # noqa: E402
+from app.services.void_request_service import VoidRequestService  # noqa: E402
+from app.utils.db import get_session  # noqa: E402
+from app.utils.errors import ValidationError  # noqa: E402
+from app.utils.security import hash_password  # noqa: E402
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,6 +223,11 @@ IDENTITY_TABLES = ["PromotionRelations", "OrderDetails", "SystemLogs"]
 DEFAULT_AS_OF = date(2026, 5, 27)
 
 ALLOWED_MEMBER_LEVELS = {"standard", "bronze", "silver", "gold", "platinum", "diamond"}
+
+APPEND_PREFLIGHT_ONLY_MESSAGE = (
+    "append mode is preflight-only/experimental; no data was inserted. "
+    "Use --mode clear --yes for the supported final demo seed path."
+)
 
 CATEGORIES = [
     ("乳制品", "盒", Decimal("6.80")),
@@ -1481,6 +1497,7 @@ def run_seed(
 
     if args.mode == "append":
         preflight_no_db_identity_conflicts(session, identities)
+        raise RuntimeError(APPEND_PREFLIGHT_ONLY_MESSAGE)
     else:
         clear_core_tables(session)
         session.commit()
