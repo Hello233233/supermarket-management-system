@@ -11,14 +11,22 @@ from random import Random
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.models.enums import PromotionType, RecordStatus
+from app.models.enums import OrderStatus, PromotionType, RecordStatus
 from app.models.member import Member
+from app.models.order import Order
+from app.models.order_detail import OrderDetail
 from app.models.product import Product
 from app.models.product_batch import ProductBatch
-from app.models.promotion import PromotionStrategy
+from app.models.promotion import PromotionRelation, PromotionStrategy
 from app.models.staff import Staff
 from app.models.supplier import Supplier
+from app.services.points_service import PointsService
+from app.services.promotion_engine import CartLine, PromotionEngine
 from app.services.stock_service import SHELF_AREAS, SHELF_LEVELS, SHELF_NUMBERS, StockService
+from app.services.unit_of_work import UnitOfWork
+from app.services.void_approval_service import VoidApprovalService
+from app.services.void_rejection_service import VoidRejectionService
+from app.services.void_request_service import VoidRequestService
 from app.utils.errors import ValidationError
 from app.utils.security import hash_password
 
@@ -548,6 +556,175 @@ def build_order_times(profile: ScaleProfile, rng: Random, as_of: date) -> list[d
         result.append(datetime.combine(day, time(hour, rng.randrange(60), rng.randrange(60))))
     result.sort()
     return result
+
+
+def plan_order_statuses(profile: ScaleProfile, rng: Random) -> list[int]:
+    pending = 15 if profile.name == "large" else max(2, profile.orders // 80)
+    voided = 15 if profile.name == "large" else max(2, profile.orders // 80)
+    rejected = 15 if profile.name == "large" else max(2, profile.orders // 80)
+    completed = profile.orders - pending - voided - rejected
+    statuses = (
+        [int(OrderStatus.COMPLETED)] * completed
+        + [int(OrderStatus.PENDING_VOID)] * pending
+        + [int(OrderStatus.VOIDED)] * voided
+        + [int(OrderStatus.VOID_REJECTED)] * rejected
+    )
+    rng.shuffle(statuses)
+    return statuses
+
+
+def _next_order_id(transaction_time: datetime, sequence: int) -> str:
+    return f"ORD{transaction_time:%Y%m%d}{sequence:04d}"
+
+
+def create_seed_order(
+    session: Session,
+    *,
+    order_id: str,
+    staff_id: str,
+    member_id: str | None,
+    lines: list[CartLine],
+    transaction_time: datetime,
+) -> None:
+    with UnitOfWork.from_session(session) as uow:
+        member = uow.members.get_by_id(member_id) if member_id else None
+        evaluation = PromotionEngine(uow.promotions).evaluate(
+            lines,
+            member=member,
+            when=transaction_time,
+        )
+        order = Order(
+            order_id=order_id,
+            staff_id=staff_id,
+            member_id=member_id,
+            total_amount=evaluation.total_amount,
+            actual_amount=evaluation.actual_amount,
+            transaction_time=transaction_time,
+            order_status=int(OrderStatus.COMPLETED),
+        )
+        uow.orders.add(order)
+        stock = StockService(uow)
+        points = PointsService(uow)
+        for line in lines:
+            uow.session.add(
+                OrderDetail(
+                    order_id=order_id,
+                    batch_id=line.batch_id,
+                    quantity=int(line.quantity),
+                    sales_price=line.unit_price,
+                )
+            )
+            stock.sell(
+                line.batch_id,
+                int(line.quantity),
+                actor_id=staff_id,
+                source=order_id,
+                occurred_at=transaction_time,
+            )
+        for promotion in evaluation.applied_promotions:
+            uow.promotions.add_relation(
+                PromotionRelation(
+                    order_id=order_id,
+                    strategy_id=promotion.strategy_id,
+                    discount_amount=promotion.discount_amount,
+                )
+            )
+        if member_id:
+            points.accrue(
+                member_id,
+                evaluation.actual_amount,
+                actor_id=staff_id,
+                source=order_id,
+                occurred_at=transaction_time,
+            )
+
+
+def apply_seed_order_status(
+    session: Session,
+    *,
+    order_id: str,
+    target_status: int,
+    cashier_id: str,
+    admin_id: str,
+    transaction_time: datetime,
+) -> None:
+    if target_status == int(OrderStatus.COMPLETED):
+        return
+    request_time = transaction_time + timedelta(hours=2)
+    VoidRequestService(session).submit(
+        order_id,
+        {"reason": "seed generated void workflow"},
+        actor_id=cashier_id,
+        occurred_at=request_time,
+    )
+    if target_status == int(OrderStatus.PENDING_VOID):
+        return
+    review_time = request_time + timedelta(hours=6)
+    if target_status == int(OrderStatus.VOIDED):
+        VoidApprovalService(session).approve(
+            order_id,
+            {"reason": "seed generated approval"},
+            actor_id=admin_id,
+            occurred_at=review_time,
+        )
+        return
+    if target_status == int(OrderStatus.VOID_REJECTED):
+        VoidRejectionService(session).reject(
+            order_id,
+            {"reason": "seed generated rejection"},
+            actor_id=admin_id,
+            occurred_at=review_time,
+        )
+        return
+    raise ValueError(f"unsupported order status {target_status}")
+
+
+def build_cart_lines_from_batches(
+    rng: Random,
+    batches: list[ProductBatch],
+    *,
+    max_lines: int = 8,
+) -> list[CartLine]:
+    sellable = [
+        batch
+        for batch in batches
+        if batch.product is not None
+        and batch.batch_status == 1
+        and batch.shelf_stock > 0
+        and batch.product.product_status == 0
+    ]
+    if not sellable:
+        raise RuntimeError("no sellable batches available")
+    line_count = rng.choices(
+        [1, 2, 3, 4, 5, 6, 7, 8],
+        weights=[36, 22, 14, 10, 7, 5, 4, 2],
+        k=1,
+    )[0]
+    selected = rng.sample(sellable, k=min(line_count, len(sellable), max_lines))
+    lines: list[CartLine] = []
+    for batch in selected:
+        quantity = min(
+            batch.shelf_stock,
+            rng.choices(
+                [1, 2, 3, 4, 5, 6],
+                weights=[45, 24, 14, 9, 5, 3],
+                k=1,
+            )[0],
+        )
+        if quantity <= 0:
+            continue
+        lines.append(
+            CartLine(
+                batch_id=batch.batch_id,
+                product_id=batch.product_id,
+                product_name=batch.product.product_name,
+                quantity=quantity,
+                unit_price=batch.product.retail_price,
+            )
+        )
+    if not lines:
+        raise RuntimeError("unable to build non-empty cart")
+    return lines
 
 
 def classify_planned_promotion(plan: PlannedPromotion, as_of: date) -> str:

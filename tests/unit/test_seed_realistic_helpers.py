@@ -18,6 +18,7 @@ from scripts.seed_realistic_data import (
     month_window,
     parse_args,
     plan_members,
+    plan_order_statuses,
     plan_products_and_batches,
     plan_promotions,
     plan_staff,
@@ -180,6 +181,18 @@ def test_order_times_are_deterministic_for_same_seed():
     second = build_order_times(profile, Random(1234), date(2026, 5, 27))
 
     assert first == second
+
+
+def test_large_order_status_plan_includes_required_void_statuses():
+    profile = resolve_scale_profile("large")
+    statuses = plan_order_statuses(profile, Random(20260527))
+    counts = Counter(statuses)
+
+    assert len(statuses) == profile.orders
+    assert counts[0] > 19000
+    assert counts[1] >= 15
+    assert counts[2] >= 15
+    assert counts[3] >= 15
 
 
 def test_large_promotion_plan_has_required_as_of_status_distribution():
