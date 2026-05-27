@@ -70,7 +70,7 @@
 真实演示数据生成器通过 Flask 应用配置和数据库会话运行，默认读取 `.env` 中的 SQL Server 连接参数。最终演示命令如下：
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\seed_realistic_data.py --seed 20260527 --scale large --mode clear --yes
+.\.venv\Scripts\python.exe scripts\seed_realistic_data.py --seed 20260527 --scale large --mode clear --as-of 2026-05-27 --yes
 ```
 
 模式说明：

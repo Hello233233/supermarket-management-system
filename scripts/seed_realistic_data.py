@@ -255,7 +255,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=20260527)
     parser.add_argument("--scale", choices=sorted(SCALE_PROFILES), default="large")
     parser.add_argument("--mode", choices=["clear", "append"], default="clear")
-    parser.add_argument("--as-of", type=_parse_date, default=date.today())
+    parser.add_argument("--as-of", type=_parse_date, default=DEFAULT_AS_OF)
     parser.add_argument("--batch-size", type=int, default=500)
     parser.add_argument("--yes", action="store_true")
     args = parser.parse_args(argv)
@@ -812,7 +812,7 @@ def create_seed_order(
     lines: list[CartLine],
     transaction_time: datetime,
 ) -> None:
-    with UnitOfWork.from_session(session) as uow:
+    with UnitOfWork.from_session(session, commit_on_exit=False) as uow:
         member = uow.members.get_by_id(member_id) if member_id else None
         evaluation = PromotionEngine(uow.promotions).evaluate(
             lines,
@@ -882,6 +882,7 @@ def apply_seed_order_status(
         {"reason": "seed generated void workflow"},
         actor_id=cashier_id,
         occurred_at=request_time,
+        commit_on_exit=False,
     )
     if target_status == int(OrderStatus.PENDING_VOID):
         return
@@ -892,6 +893,7 @@ def apply_seed_order_status(
             {"reason": "seed generated approval"},
             actor_id=admin_id,
             occurred_at=review_time,
+            commit_on_exit=False,
         )
         return
     if target_status == int(OrderStatus.VOID_REJECTED):
@@ -900,6 +902,7 @@ def apply_seed_order_status(
             {"reason": "seed generated rejection"},
             actor_id=admin_id,
             occurred_at=review_time,
+            commit_on_exit=False,
         )
         return
     raise ValueError(f"unsupported order status {target_status}")
@@ -1242,7 +1245,6 @@ def add_supplemental_logs(
             operation_description=f"realistic seed supplemental log {index + 1}",
             operation_time=occurred_at,
         )
-    session.commit()
 
 
 def classify_planned_status_from_model(strategy: PromotionStrategy, as_of: date) -> str:
@@ -1500,7 +1502,6 @@ def run_seed(
         raise RuntimeError(APPEND_PREFLIGHT_ONLY_MESSAGE)
     else:
         clear_core_tables(session)
-        session.commit()
 
     insert_staff(session, staff)
     insert_suppliers(session, suppliers)
@@ -1508,7 +1509,7 @@ def run_seed(
     insert_batches(session, batches)
     insert_members(session, members)
     insert_promotions(session, promotions)
-    session.commit()
+    session.flush()
 
     generate_orders(
         session,
@@ -1519,9 +1520,11 @@ def run_seed(
         batch_size=args.batch_size,
     )
     add_supplemental_logs(session, profile=profile, rng=rng, as_of=args.as_of)
+    session.flush()
     summary = collect_validation_summary(session, profile=profile, args=args)
     print(format_validation_summary(summary))
     assert_validation_passes(summary)
+    session.commit()
     return summary
 
 

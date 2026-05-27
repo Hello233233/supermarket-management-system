@@ -14,7 +14,9 @@ from app.models.product import Product
 from app.models.product_batch import ProductBatch
 from app.services.product_service import ProductService
 from app.services.stock_service import StockService
+from app.services.unit_of_work import UnitOfWork
 from scripts.seed_realistic_data import (
+    DEFAULT_AS_OF,
     AppendUniquenessError,
     GeneratedIdentitySet,
     PromotionHitRequirement,
@@ -108,6 +110,45 @@ def test_large_scale_profile_matches_design_targets():
     assert profile.promotions == 50
     assert profile.orders == 20000
     assert profile.min_system_logs == 5000
+
+
+def test_parse_args_default_as_of_is_deterministic(monkeypatch):
+    class FakeDate(date):
+        @classmethod
+        def today(cls):
+            return cls(2030, 1, 2)
+
+    monkeypatch.setattr(seed_module, "date", FakeDate)
+
+    args = parse_args(["--mode", "clear", "--yes"])
+
+    assert args.as_of == DEFAULT_AS_OF
+
+
+def test_unit_of_work_default_commits_but_commit_on_exit_false_skips_commit():
+    class FakeSession:
+        def __init__(self) -> None:
+            self.commits = 0
+            self.rollbacks = 0
+
+        def commit(self) -> None:
+            self.commits += 1
+
+        def rollback(self) -> None:
+            self.rollbacks += 1
+
+    default_session = FakeSession()
+    with UnitOfWork.from_session(default_session):
+        pass
+
+    no_commit_session = FakeSession()
+    with UnitOfWork.from_session(no_commit_session, commit_on_exit=False):
+        pass
+
+    assert default_session.commits == 1
+    assert default_session.rollbacks == 0
+    assert no_commit_session.commits == 0
+    assert no_commit_session.rollbacks == 0
 
 
 def test_generate_shelf_location_uses_current_stock_service_rules():
@@ -604,3 +645,99 @@ def test_append_mode_stops_after_preflight_before_inserting(monkeypatch):
         run_seed(object(), profile=resolve_scale_profile("small"), args=args)
 
     assert preflight_calls == [identities]
+
+
+def test_clear_mode_commits_once_after_validation(monkeypatch):
+    identities = GeneratedIdentitySet(
+        staff_ids=[],
+        accounts=[],
+        supplier_ids=[],
+        product_ids=[],
+        batch_ids=[],
+        member_ids=[],
+        member_phones=[],
+        strategy_ids=[],
+        order_ids=[],
+    )
+    events: list[str] = []
+
+    class FakeSession:
+        def flush(self) -> None:
+            events.append("flush")
+
+        def commit(self) -> None:
+            events.append("commit")
+
+        def rollback(self) -> None:
+            events.append("rollback")
+
+    args = SimpleNamespace(
+        seed=1,
+        mode="clear",
+        as_of=date(2026, 5, 27),
+        batch_size=10,
+    )
+    summary = _valid_large_validation_summary()
+
+    monkeypatch.setattr(seed_module, "plan_staff", lambda profile, rng: [])
+    monkeypatch.setattr(seed_module, "plan_suppliers", lambda profile, rng: [])
+    monkeypatch.setattr(
+        seed_module,
+        "plan_products_and_batches",
+        lambda profile, rng, *, as_of: ([], []),
+    )
+    monkeypatch.setattr(seed_module, "plan_members", lambda profile, rng: [])
+    monkeypatch.setattr(
+        seed_module,
+        "plan_promotions",
+        lambda profile, rng, as_of, *, product_ids: [],
+    )
+    monkeypatch.setattr(seed_module, "build_order_times", lambda profile, rng, as_of: [])
+    monkeypatch.setattr(seed_module, "plan_order_statuses", lambda profile, rng: [])
+    monkeypatch.setattr(seed_module, "build_generated_identities", lambda **kwargs: identities)
+
+    for helper_name in [
+        "clear_core_tables",
+        "insert_staff",
+        "insert_suppliers",
+        "insert_products",
+        "insert_batches",
+        "insert_members",
+        "insert_promotions",
+        "generate_orders",
+        "add_supplemental_logs",
+    ]:
+        monkeypatch.setattr(
+            seed_module,
+            helper_name,
+            lambda *args, helper_name=helper_name, **kwargs: events.append(helper_name),
+        )
+
+    def collect_summary(*args, **kwargs):
+        events.append("collect_validation_summary")
+        return summary
+
+    def assert_summary(candidate):
+        events.append("assert_validation_passes")
+        assert candidate is summary
+
+    monkeypatch.setattr(seed_module, "collect_validation_summary", collect_summary)
+    monkeypatch.setattr(seed_module, "assert_validation_passes", assert_summary)
+
+    assert run_seed(FakeSession(), profile=resolve_scale_profile("small"), args=args) is summary
+    assert events == [
+        "clear_core_tables",
+        "insert_staff",
+        "insert_suppliers",
+        "insert_products",
+        "insert_batches",
+        "insert_members",
+        "insert_promotions",
+        "flush",
+        "generate_orders",
+        "add_supplemental_logs",
+        "flush",
+        "collect_validation_summary",
+        "assert_validation_passes",
+        "commit",
+    ]
