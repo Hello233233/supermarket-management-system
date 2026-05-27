@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date
 from random import Random
 
@@ -7,9 +8,12 @@ import pytest
 
 from app.services.stock_service import StockService
 from scripts.seed_realistic_data import (
+    PromotionHitRequirement,
     build_order_times,
+    classify_planned_promotion,
     generate_shelf_location,
     month_window,
+    plan_promotions,
     resolve_scale_profile,
     validate_shelf_locations,
 )
@@ -82,3 +86,77 @@ def test_order_times_are_deterministic_for_same_seed():
     second = build_order_times(profile, Random(1234), date(2026, 5, 27))
 
     assert first == second
+
+
+def test_large_promotion_plan_has_required_as_of_status_distribution():
+    profile = resolve_scale_profile("large")
+    plans = plan_promotions(
+        profile,
+        Random(20260527),
+        date(2026, 5, 27),
+        product_ids=[f"PRD{i:04d}" for i in range(1, 80)],
+    )
+    counts = Counter(classify_planned_promotion(item, date(2026, 5, 27)) for item in plans)
+
+    assert len(plans) == 50
+    assert counts["active"] == 28
+    assert counts["not_started"] == 8
+    assert counts["expired"] == 10
+    assert counts["inactive"] == 4
+
+
+def test_promotion_plan_contains_historical_hit_requirements_for_all_core_types():
+    profile = resolve_scale_profile("large")
+    plans = plan_promotions(
+        profile,
+        Random(20260527),
+        date(2026, 5, 27),
+        product_ids=[f"PRD{i:04d}" for i in range(1, 80)],
+    )
+
+    requirements = {item.hit_requirement for item in plans if item.hit_requirement is not None}
+
+    assert PromotionHitRequirement.PRODUCT_DISCOUNT in requirements
+    assert PromotionHitRequirement.ORDER_REDUCTION in requirements
+    assert PromotionHitRequirement.PRODUCT_BOGO in requirements
+    assert PromotionHitRequirement.MEMBER_LEVEL in requirements
+
+
+def test_not_started_promotions_start_after_as_of_and_have_no_hit_requirement():
+    profile = resolve_scale_profile("large")
+    as_of = date(2026, 5, 27)
+    plans = plan_promotions(
+        profile,
+        Random(20260527),
+        as_of,
+        product_ids=[f"PRD{i:04d}" for i in range(1, 80)],
+    )
+
+    not_started = [
+        item for item in plans if classify_planned_promotion(item, as_of) == "not_started"
+    ]
+
+    assert not_started
+    assert all(item.start_time.date() > as_of for item in not_started)
+    assert all(item.hit_requirement is None for item in not_started)
+
+
+def test_expired_promotions_overlap_earlier_historical_order_window():
+    profile = resolve_scale_profile("large")
+    as_of = date(2026, 5, 27)
+    order_start, _order_end = month_window(as_of)
+    plans = plan_promotions(
+        profile,
+        Random(20260527),
+        as_of,
+        product_ids=[f"PRD{i:04d}" for i in range(1, 80)],
+    )
+
+    expired = [item for item in plans if classify_planned_promotion(item, as_of) == "expired"]
+
+    assert expired
+    assert any(
+        item.start_time.date() >= order_start and item.end_time.date() < as_of
+        for item in expired
+        if item.end_time is not None
+    )
