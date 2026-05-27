@@ -17,6 +17,7 @@ from scripts.seed_realistic_data import (
     month_window,
     parse_args,
     plan_members,
+    plan_products_and_batches,
     plan_promotions,
     plan_staff,
     preflight_unique_identity_sets,
@@ -70,6 +71,23 @@ def test_plan_members_includes_all_member_levels():
     levels = {item.member_level for item in members}
 
     assert {"standard", "bronze", "silver", "gold", "platinum", "diamond"} <= levels
+
+
+def test_plan_products_and_batches_hits_profile_counts_and_valid_locations():
+    profile = resolve_scale_profile("small")
+    products, batches = plan_products_and_batches(profile, Random(20260527))
+
+    assert len(products) == profile.products
+    assert len(batches) == profile.batches
+    assert len({item.product_id for item in products}) == profile.products
+    assert len({item.batch_id for item in batches}) == profile.batches
+    assert all(item.expiry_date >= item.manufacture_date for item in batches)
+    assert (
+        validate_shelf_locations(
+            [item.shelf_location for item in batches if item.shelf_location]
+        ).invalid
+        == 0
+    )
 
 
 @pytest.mark.parametrize(

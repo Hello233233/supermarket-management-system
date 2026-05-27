@@ -8,11 +8,16 @@ from decimal import Decimal
 from enum import StrEnum
 from random import Random
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.models.enums import PromotionType, RecordStatus
 from app.models.member import Member
+from app.models.product import Product
+from app.models.product_batch import ProductBatch
+from app.models.promotion import PromotionStrategy
 from app.models.staff import Staff
+from app.models.supplier import Supplier
 from app.services.stock_service import SHELF_AREAS, SHELF_LEVELS, SHELF_NUMBERS, StockService
 from app.utils.errors import ValidationError
 from app.utils.security import hash_password
@@ -38,6 +43,40 @@ class ShelfValidationSummary:
     total: int
     valid: int
     invalid: int
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedSupplier:
+    supplier_id: str
+    company_name: str
+    contact_person: str
+    contact_phone: str
+    business_status: int
+    address: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedProduct:
+    product_id: str
+    supplier_id: str
+    product_name: str
+    unit: str
+    retail_price: Decimal
+    product_status: int
+    category: str
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedBatch:
+    batch_id: str
+    product_id: str
+    manufacture_date: date
+    expiry_date: date
+    purchase_price: Decimal
+    warehouse_stock: int
+    shelf_stock: int
+    shelf_location: str | None
+    batch_status: int
 
 
 class PromotionHitRequirement(StrEnum):
@@ -129,6 +168,19 @@ CLEAR_TABLE_ORDER = [
 
 IDENTITY_TABLES = ["PromotionRelations", "OrderDetails", "SystemLogs"]
 
+CATEGORIES = [
+    ("乳制品", "盒", Decimal("6.80")),
+    ("烘焙食品", "袋", Decimal("9.90")),
+    ("饮料", "瓶", Decimal("4.50")),
+    ("休闲零食", "包", Decimal("12.80")),
+    ("粮油调味", "桶", Decimal("49.90")),
+    ("生鲜食品", "份", Decimal("18.80")),
+    ("冷冻食品", "袋", Decimal("22.80")),
+    ("日用品", "件", Decimal("16.90")),
+    ("个人护理", "瓶", Decimal("29.90")),
+    ("文具用品", "件", Decimal("5.90")),
+]
+
 
 def _parse_date(value: str) -> date:
     try:
@@ -209,6 +261,72 @@ def validate_shelf_locations(locations: list[str]) -> ShelfValidationSummary:
         else:
             valid += 1
     return ShelfValidationSummary(total=len(locations), valid=valid, invalid=invalid)
+
+
+def plan_suppliers(profile: ScaleProfile, rng: Random) -> list[PlannedSupplier]:
+    suppliers: list[PlannedSupplier] = []
+    for index in range(1, profile.suppliers + 1):
+        suppliers.append(
+            PlannedSupplier(
+                supplier_id=f"SUP{index:04d}",
+                company_name=f"种子供应商{index:03d}有限公司",
+                contact_person=f"联系人{index:03d}",
+                contact_phone=f"021-{60000000 + index:08d}"[-12:],
+                business_status=0 if rng.random() > 0.10 else 1,
+                address=f"上海市演示区业务路{index}号",
+            )
+        )
+    return suppliers
+
+
+def plan_products_and_batches(
+    profile: ScaleProfile,
+    rng: Random,
+) -> tuple[list[PlannedProduct], list[PlannedBatch]]:
+    suppliers = [f"SUP{index:04d}" for index in range(1, profile.suppliers + 1)]
+    products: list[PlannedProduct] = []
+    batches: list[PlannedBatch] = []
+    as_of = date.today()
+    for index in range(1, profile.products + 1):
+        category, unit, base_price = CATEGORIES[(index - 1) % len(CATEGORIES)]
+        price = (base_price + Decimal(rng.randrange(0, 2000)) / Decimal("100")).quantize(
+            Decimal("0.01")
+        )
+        product_id = f"PRD202501{index:04d}"
+        products.append(
+            PlannedProduct(
+                product_id=product_id,
+                supplier_id=rng.choice(suppliers),
+                product_name=f"{category}商品{index:04d}",
+                unit=unit,
+                retail_price=price,
+                product_status=0 if rng.random() > 0.04 else 1,
+                category=category,
+            )
+        )
+
+    product_cycle = [item.product_id for item in products]
+    for index in range(1, profile.batches + 1):
+        product_id = product_cycle[(index - 1) % len(product_cycle)]
+        manufacture = as_of - timedelta(days=rng.randrange(5, 360))
+        shelf_life = rng.randrange(30, 420)
+        expiry = manufacture + timedelta(days=shelf_life)
+        shelf_stock = rng.randrange(0, 80)
+        warehouse_stock = rng.randrange(0, 240)
+        batches.append(
+            PlannedBatch(
+                batch_id=f"BAT202501{index:04d}",
+                product_id=product_id,
+                manufacture_date=manufacture,
+                expiry_date=expiry,
+                purchase_price=Decimal("1.00"),
+                warehouse_stock=warehouse_stock,
+                shelf_stock=shelf_stock,
+                shelf_location=generate_shelf_location(rng) if shelf_stock > 0 else None,
+                batch_status=1 if rng.random() > 0.05 else 0,
+            )
+        )
+    return products, batches
 
 
 def plan_staff(profile: ScaleProfile, rng: Random) -> list[PlannedStaff]:
@@ -292,6 +410,79 @@ def insert_members(session: Session, members: list[PlannedMember]) -> None:
                 member_phone=item.phone,
                 points=item.points,
                 member_level=item.member_level,
+            )
+        )
+
+
+def clear_core_tables(session: Session) -> None:
+    for table_name in CLEAR_TABLE_ORDER:
+        session.execute(text(f"DELETE FROM dbo.{table_name}"))
+    for table_name in IDENTITY_TABLES:
+        session.execute(text(f"DBCC CHECKIDENT ('dbo.{table_name}', RESEED, 0)"))
+
+
+def insert_suppliers(session: Session, suppliers: list[PlannedSupplier]) -> None:
+    for item in suppliers:
+        session.add(
+            Supplier(
+                supplier_id=item.supplier_id,
+                company_name=item.company_name,
+                contact_person=item.contact_person,
+                contact_phone=item.contact_phone,
+                business_status=item.business_status,
+                address=item.address,
+            )
+        )
+
+
+def insert_products(session: Session, products: list[PlannedProduct]) -> None:
+    for item in products:
+        session.add(
+            Product(
+                product_id=item.product_id,
+                supplier_id=item.supplier_id,
+                product_name=item.product_name,
+                unit=item.unit,
+                retail_price=item.retail_price,
+                product_status=item.product_status,
+                category=item.category,
+            )
+        )
+
+
+def insert_batches(session: Session, batches: list[PlannedBatch]) -> None:
+    for item in batches:
+        session.add(
+            ProductBatch(
+                batch_id=item.batch_id,
+                product_id=item.product_id,
+                manufacture_date=item.manufacture_date,
+                expiry_date=item.expiry_date,
+                purchase_price=item.purchase_price,
+                warehouse_stock=item.warehouse_stock,
+                shelf_stock=item.shelf_stock,
+                shelf_location=item.shelf_location,
+                batch_status=item.batch_status,
+            )
+        )
+
+
+def insert_promotions(session: Session, promotions: list[PlannedPromotion]) -> None:
+    for item in promotions:
+        session.add(
+            PromotionStrategy(
+                strategy_id=item.strategy_id,
+                strategy_name=item.strategy_name,
+                discount_type=item.discount_type,
+                discount_value=item.discount_value,
+                threshold_amount=item.threshold_amount,
+                member_level_req=item.member_level_req,
+                start_time=item.start_time,
+                end_time=item.end_time,
+                is_permanent_flag=item.is_permanent,
+                status=item.status,
+                remarks=item.remarks,
+                product_id=item.product_id,
             )
         )
 
