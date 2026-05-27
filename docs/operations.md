@@ -16,10 +16,13 @@
 关键环境变量如下：
 
 - `APP_ENV`: 运行环境，默认 `development`
+- `APP_HOST` / `APP_PORT`: Flask 开发启动入口 `run.py` 使用的监听地址和端口，默认仅本机访问
+- `LAN_HOST` / `LAN_PORT`: 局域网演示入口 `run_lan.py` 使用的监听地址和端口，默认 `0.0.0.0:5000`
+- `LAN_THREADS`: Waitress 线程数，默认 `8`，面向 2-5 台设备课程演示
 - `SQL_SERVER_HOST` / `SQL_SERVER_PORT`: SQL Server 地址
 - `SQL_SERVER_DATABASE`: 默认数据库名，当前约定为 `SupermarketDB`
 - `SQL_SERVER_USERNAME` / `SQL_SERVER_PASSWORD`: 应用数据库账号
-- `SQL_SERVER_DRIVER`: ODBC 驱动，当前默认 `ODBC Driver 17 for SQL Server`
+- `SQL_SERVER_DRIVER`: ODBC 驱动，当前默认 `ODBC Driver 18 for SQL Server`
 - `EXPORT_DIR`: 报表、备份清单等导出目录
 - `LOG_DIR`: 应用日志目录
 
@@ -49,10 +52,15 @@
 
 建议的应用验证顺序：
 
-1. 执行自动化测试：`pytest`
+1. 执行自动化测试：`.\.venv\Scripts\python.exe -m pytest`
 2. 执行 SQL Server 连通性探针：`.\.venv\Scripts\python.exe tests\sql_connection_probe.py`
-3. 启动应用：`.\.venv\Scripts\python.exe run.py`
-4. 按 `specs/001-supermarket-system/quickstart.md` 逐项验证关键业务流
+3. 本机开发启动：`.\.venv\Scripts\python.exe run.py`
+4. 局域网演示启动：`.\.venv\Scripts\python.exe run_lan.py`
+5. 本机浏览器访问：`http://127.0.0.1:5000`
+6. 同局域网设备访问：`http://<本机局域网IPv4地址>:5000`
+7. 按 `specs/001-supermarket-system/quickstart.md` 逐项验证关键业务流
+
+局域网演示目标为 2-5 台设备同时访问，不等同于正式生产压测。演示时 Flask 应用和 SQL Server 放在同一台 Windows 主机，其他设备只通过浏览器访问 Web 应用。
 
 ## 5. 软删除、停用与历史保护策略
 
@@ -135,7 +143,21 @@ Phase 7 已补充以下高频查询索引：
 - 系统日志筛选与导出耗时
 - 导出任务是否需要拆分时间范围
 
-## 10. 故障排查建议
+## 10. 局域网演示注意事项
+
+课堂演示使用 `run_lan.py`，该入口通过 Waitress 监听 `LAN_HOST` / `LAN_PORT`。默认 `LAN_HOST=0.0.0.0` 表示接受局域网内访问；其他设备不能使用 `127.0.0.1`，必须使用主机的局域网 IPv4 地址。
+
+若其他设备打不开页面，按以下顺序排查：
+
+- 确认主机已执行 `.\.venv\Scripts\python.exe run_lan.py`
+- 确认访问地址是 `http://<本机局域网IPv4地址>:5000`
+- 确认访问设备和主机在同一局域网
+- 确认 Windows 防火墙允许所选端口入站访问
+- 确认 SQL Server 已启动且 `.env` 中数据库连接参数正确
+
+Waitress 以多线程处理请求。应用层只共享 SQLAlchemy `Engine` 和 `sessionmaker`；每个请求通过 Flask `g` 获取独立 `Session`，并在请求结束时关闭。不得在全局变量中缓存 SQLAlchemy `Session` 或原始 pyodbc 连接。
+
+## 11. 故障排查建议
 
 常见问题与排查方向：
 
