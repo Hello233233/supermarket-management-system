@@ -206,6 +206,8 @@ IDENTITY_TABLES = ["PromotionRelations", "OrderDetails", "SystemLogs"]
 
 DEFAULT_AS_OF = date(2026, 5, 27)
 
+ALLOWED_MEMBER_LEVELS = {"standard", "bronze", "silver", "gold", "platinum", "diamond"}
+
 CATEGORIES = [
     ("乳制品", "盒", Decimal("6.80")),
     ("烘焙食品", "袋", Decimal("9.90")),
@@ -313,6 +315,13 @@ def assert_validation_passes(summary: SeedValidationSummary) -> None:
         failures.append(f"invalid promotion relations: {summary.invalid_promotion_relations}")
     if summary.order_total_mismatches:
         failures.append(f"order total mismatches: {summary.order_total_mismatches}")
+    unknown_member_levels = sorted(
+        level
+        for level, count in summary.member_level_counts.items()
+        if level not in ALLOWED_MEMBER_LEVELS and count > 0
+    )
+    if unknown_member_levels:
+        failures.append(f"unknown member level: {', '.join(unknown_member_levels)}")
 
     if summary.scale == "large":
         for status in ["active", "not_started", "expired", "inactive"]:
@@ -321,6 +330,8 @@ def assert_validation_passes(summary: SeedValidationSummary) -> None:
         for hit_type in ["discount", "reduction", "bogo", "member_level"]:
             if summary.historical_promotion_hits.get(hit_type, 0) <= 0:
                 failures.append(f"missing historical promotion hit: {hit_type}")
+        if summary.order_status_counts.get(0, 0) <= 0:
+            failures.append("missing completed orders")
         for status in [1, 2, 3]:
             count = summary.order_status_counts.get(status, 0)
             if count < 15:

@@ -129,6 +129,22 @@ def test_large_validation_summary_passes_required_coverage():
     assert_validation_passes(_valid_large_validation_summary())
 
 
+def test_large_validation_rejects_missing_completed_orders():
+    summary = _valid_large_validation_summary()
+    missing_completed = replace(summary, order_status_counts={1: 15, 2: 15, 3: 15})
+
+    with pytest.raises(RuntimeError, match="completed orders"):
+        assert_validation_passes(missing_completed)
+
+
+def test_validation_rejects_unknown_member_levels():
+    summary = _valid_large_validation_summary()
+    unknown_level = replace(summary, member_level_counts={**summary.member_level_counts, "vip": 1})
+
+    with pytest.raises(RuntimeError, match="unknown member level"):
+        assert_validation_passes(unknown_level)
+
+
 def test_format_validation_summary_includes_key_signals():
     output = format_validation_summary(_valid_large_validation_summary())
 
