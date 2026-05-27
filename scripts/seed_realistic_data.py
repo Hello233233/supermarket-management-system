@@ -168,13 +168,15 @@ CLEAR_TABLE_ORDER = [
 
 IDENTITY_TABLES = ["PromotionRelations", "OrderDetails", "SystemLogs"]
 
+DEFAULT_AS_OF = date(2026, 5, 27)
+
 CATEGORIES = [
     ("乳制品", "盒", Decimal("6.80")),
     ("烘焙食品", "袋", Decimal("9.90")),
     ("饮料", "瓶", Decimal("4.50")),
     ("休闲零食", "包", Decimal("12.80")),
     ("粮油调味", "桶", Decimal("49.90")),
-    ("生鲜食品", "份", Decimal("18.80")),
+    ("生鲜食品", "盒", Decimal("18.80")),
     ("冷冻食品", "袋", Decimal("22.80")),
     ("日用品", "件", Decimal("16.90")),
     ("个人护理", "瓶", Decimal("29.90")),
@@ -282,11 +284,12 @@ def plan_suppliers(profile: ScaleProfile, rng: Random) -> list[PlannedSupplier]:
 def plan_products_and_batches(
     profile: ScaleProfile,
     rng: Random,
+    *,
+    as_of: date = DEFAULT_AS_OF,
 ) -> tuple[list[PlannedProduct], list[PlannedBatch]]:
     suppliers = [f"SUP{index:04d}" for index in range(1, profile.suppliers + 1)]
     products: list[PlannedProduct] = []
     batches: list[PlannedBatch] = []
-    as_of = date.today()
     for index in range(1, profile.products + 1):
         category, unit, base_price = CATEGORIES[(index - 1) % len(CATEGORIES)]
         price = (base_price + Decimal(rng.randrange(0, 2000)) / Decimal("100")).quantize(
@@ -306,24 +309,34 @@ def plan_products_and_batches(
         )
 
     product_cycle = [item.product_id for item in products]
+    product_prices = {item.product_id: item.retail_price for item in products}
     for index in range(1, profile.batches + 1):
         product_id = product_cycle[(index - 1) % len(product_cycle)]
         manufacture = as_of - timedelta(days=rng.randrange(5, 360))
         shelf_life = rng.randrange(30, 420)
         expiry = manufacture + timedelta(days=shelf_life)
-        shelf_stock = rng.randrange(0, 80)
-        warehouse_stock = rng.randrange(0, 240)
+        batch_status = 1 if rng.random() > 0.05 else 0
+        if batch_status == 0:
+            shelf_stock = 0
+            warehouse_stock = 0
+            shelf_location = None
+        else:
+            shelf_stock = rng.randrange(0, 80)
+            warehouse_stock = rng.randrange(0, 240)
+            shelf_location = generate_shelf_location(rng) if shelf_stock > 0 else None
+        purchase_ratio = Decimal(rng.randrange(45, 81)) / Decimal("100")
+        purchase_price = (product_prices[product_id] * purchase_ratio).quantize(Decimal("0.01"))
         batches.append(
             PlannedBatch(
                 batch_id=f"BAT202501{index:04d}",
                 product_id=product_id,
                 manufacture_date=manufacture,
                 expiry_date=expiry,
-                purchase_price=Decimal("1.00"),
+                purchase_price=purchase_price,
                 warehouse_stock=warehouse_stock,
                 shelf_stock=shelf_stock,
-                shelf_location=generate_shelf_location(rng) if shelf_stock > 0 else None,
-                batch_status=1 if rng.random() > 0.05 else 0,
+                shelf_location=shelf_location,
+                batch_status=batch_status,
             )
         )
     return products, batches

@@ -6,6 +6,7 @@ from random import Random
 
 import pytest
 
+from app.services.product_service import ProductService
 from app.services.stock_service import StockService
 from scripts.seed_realistic_data import (
     AppendUniquenessError,
@@ -75,7 +76,11 @@ def test_plan_members_includes_all_member_levels():
 
 def test_plan_products_and_batches_hits_profile_counts_and_valid_locations():
     profile = resolve_scale_profile("small")
-    products, batches = plan_products_and_batches(profile, Random(20260527))
+    products, batches = plan_products_and_batches(
+        profile,
+        Random(20260527),
+        as_of=date(2026, 5, 27),
+    )
 
     assert len(products) == profile.products
     assert len(batches) == profile.batches
@@ -87,6 +92,48 @@ def test_plan_products_and_batches_hits_profile_counts_and_valid_locations():
             [item.shelf_location for item in batches if item.shelf_location]
         ).invalid
         == 0
+    )
+
+
+def test_product_and_batch_plan_is_deterministic_and_anchored_to_as_of():
+    profile = resolve_scale_profile("small")
+    as_of = date(2024, 2, 20)
+
+    first = plan_products_and_batches(profile, Random(20260527), as_of=as_of)
+    second = plan_products_and_batches(profile, Random(20260527), as_of=as_of)
+    _products, batches = first
+
+    assert first == second
+    assert min(item.manufacture_date for item in batches) >= as_of - date.resolution * 359
+    assert max(item.manufacture_date for item in batches) <= as_of - date.resolution * 5
+
+
+def test_archived_batches_have_no_stock_or_shelf_location():
+    profile = resolve_scale_profile("small")
+    _products, batches = plan_products_and_batches(
+        profile,
+        Random(20260527),
+        as_of=date(2026, 5, 27),
+    )
+
+    archived = [item for item in batches if item.batch_status == 0]
+
+    assert archived
+    assert all(item.warehouse_stock == 0 for item in archived)
+    assert all(item.shelf_stock == 0 for item in archived)
+    assert all(item.shelf_location is None for item in archived)
+
+
+def test_generated_product_units_match_product_service_validator():
+    profile = resolve_scale_profile("small")
+    products, _batches = plan_products_and_batches(
+        profile,
+        Random(20260527),
+        as_of=date(2026, 5, 27),
+    )
+
+    assert all(
+        ProductService._normalize_unit({"unit": item.unit}) == item.unit for item in products
     )
 
 
