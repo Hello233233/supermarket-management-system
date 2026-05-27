@@ -95,9 +95,11 @@ Clearing `Staff` is allowed only because the script immediately recreates login-
 
 ### Append Mode
 
-`--mode append` keeps existing data and inserts an additional generated batch with a deterministic ID prefix derived from the seed and run parameters. Append mode is useful for experimentation, but final demonstration data should use clear mode because it is easier to explain and reproduce.
+`--mode append` keeps existing data and inserts an additional generated batch with a deterministic ID prefix derived from the seed and run parameters. Append mode is experimental only. It must not complicate the main clear-mode generation path, and final demonstration data should use clear mode because it is easier to explain and reproduce.
 
-Append mode must avoid collisions with existing primary keys, staff accounts, member phones, and identity-dependent relationships. If it cannot guarantee uniqueness, it must fail before inserting partial data.
+Append mode must fail fast before inserting any rows if uniqueness cannot be guaranteed. This includes primary keys, unique keys, staff accounts, member phones, order IDs, product IDs, batch IDs, supplier IDs, strategy IDs, and any generated relation references.
+
+Append mode must not partially insert data. If preflight checks detect any possible collision or ambiguous uniqueness condition, the script must stop with a clear error and leave the database unchanged.
 
 ## Staff And Login Compatibility
 
@@ -245,7 +247,17 @@ The script must derive these states using the same status semantics as `Promotio
 - expired means active non-permanent record with `EndTime < as_of`;
 - active means active record whose start/end window includes `as_of` or a permanent active record.
 
-Order carts should be generated so some multi-product and high-value orders naturally trigger active promotions. `PromotionRelations` must be created from the result of `PromotionEngine.evaluate()` rather than from a separate random rule.
+Promotion time windows must be planned together with the historical order distribution, not only with the final `as_of` status distribution.
+
+Historical matching requirements:
+
+- active-now promotions should have realistic start dates before `as_of`, not all start on the seed run date;
+- expired promotions may and should be active during earlier parts of the 12-month order window so historical orders can naturally match them;
+- not-started promotions must start after `as_of` and therefore must not match any generated historical order;
+- inactive promotions may exist for page display and filtering, but transaction generation must not rely on them for discounts;
+- product-specific, order-threshold, `bogo`, and member-level promotions must each have at least some historical orders whose `transaction_time` falls inside the promotion window and whose cart/member data can trigger the promotion.
+
+Order carts should be generated so some multi-product and high-value orders naturally trigger active, historically-valid promotions. `PromotionRelations` must be created from the result of `PromotionEngine.evaluate(..., when=transaction_time)` rather than from a separate random rule.
 
 ## Order Status Distribution
 
@@ -304,6 +316,7 @@ After generation, the script must print a concise validation summary. At minimum
 - system log date minimum and maximum;
 - day/week/month aggregation coverage counts;
 - promotion business-status distribution;
+- historical promotion hit distribution by promotion type and scope;
 - order status distribution;
 - member level distribution;
 - count of negative stock rows, which must be `0`;
@@ -321,6 +334,8 @@ Critical validation failures must make the script exit with a non-zero status. C
 - unknown member levels;
 - missing required order statuses;
 - missing required promotion statuses;
+- missing required historical promotion hits for discount, reduction, bogo, or member-level promotions in `large`;
+- not-started promotions appearing in generated `PromotionRelations`;
 - generated orders failing to cover the expected 12-month window in `large`;
 - service-generated logs collapsing to the script execution date in `large`;
 - mismatched order totals or promotion relation references.
@@ -348,6 +363,7 @@ Expected test coverage:
 - shelf location generation only emits values accepted by `StockService.normalize_shelf_location()`;
 - date distribution for `large` covers 12 months and has day/week/month aggregation data;
 - promotion status planning includes active, not-started, expired, and inactive states;
+- promotion time-window planning allows historical orders to hit expired and active-now promotions while preventing not-started promotions from matching generated historical orders;
 - order status planning includes completed, pending void, voided, and void rejected;
 - generated cart plans include single-item and multi-item orders;
 - optional historical timestamp parameters preserve current default behavior when omitted;
