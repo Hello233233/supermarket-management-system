@@ -8,9 +8,14 @@ from decimal import Decimal
 from enum import StrEnum
 from random import Random
 
+from sqlalchemy.orm import Session
+
 from app.models.enums import PromotionType, RecordStatus
+from app.models.member import Member
+from app.models.staff import Staff
 from app.services.stock_service import SHELF_AREAS, SHELF_LEVELS, SHELF_NUMBERS, StockService
 from app.utils.errors import ValidationError
+from app.utils.security import hash_password
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +65,26 @@ class PlannedPromotion:
 
 
 @dataclass(frozen=True, slots=True)
+class PlannedStaff:
+    staff_id: str
+    staff_name: str
+    role: int
+    account: str
+    active: bool
+    phone: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedMember:
+    member_id: str
+    member_name: str
+    birthday: date | None
+    phone: str
+    points: Decimal
+    member_level: str
+
+
+@dataclass(frozen=True, slots=True)
 class GeneratedIdentitySet:
     staff_ids: list[str]
     accounts: list[str]
@@ -81,6 +106,13 @@ SCALE_PROFILES: dict[str, ScaleProfile] = {
     "medium": ScaleProfile("medium", 14, 25, 240, 700, 1400, 40, 6000, 15000, 22000, 2200),
     "large": ScaleProfile("large", 20, 40, 500, 1500, 3000, 50, 20000, 50000, 70000, 5000),
 }
+
+REQUIRED_DEMO_STAFF = [
+    PlannedStaff("M1001", "演示管理员", 0, "admin01", True, "13800001001"),
+    PlannedStaff("M1002", "演示收银员", 1, "cashier01", True, "13800002001"),
+    PlannedStaff("M1003", "演示仓库员", 2, "warehouse01", True, "13800003001"),
+    PlannedStaff("M1004", "演示财务员", 3, "finance01", True, "13800004001"),
+]
 
 CLEAR_TABLE_ORDER = [
     "PromotionRelations",
@@ -177,6 +209,91 @@ def validate_shelf_locations(locations: list[str]) -> ShelfValidationSummary:
         else:
             valid += 1
     return ShelfValidationSummary(total=len(locations), valid=valid, invalid=invalid)
+
+
+def plan_staff(profile: ScaleProfile, rng: Random) -> list[PlannedStaff]:
+    staff = list(REQUIRED_DEMO_STAFF)
+    roles = [0, 1, 2, 3]
+    while len(staff) < profile.staff:
+        index = len(staff) + 1
+        role = roles[index % len(roles)]
+        staff.append(
+            PlannedStaff(
+                staff_id=f"M{1000 + index:04d}",
+                staff_name=f"种子员工{index:02d}",
+                role=role,
+                account=f"seed_staff_{index:02d}",
+                active=rng.random() > 0.08,
+                phone=f"13888{index:06d}",
+            )
+        )
+    return staff
+
+
+def plan_members(profile: ScaleProfile, rng: Random) -> list[PlannedMember]:
+    level_points = {
+        "standard": Decimal("0.00"),
+        "bronze": Decimal("220.00"),
+        "silver": Decimal("520.00"),
+        "gold": Decimal("1200.00"),
+        "platinum": Decimal("3200.00"),
+        "diamond": Decimal("6200.00"),
+    }
+    members: list[PlannedMember] = []
+    levels = list(level_points)
+    for index in range(1, profile.members + 1):
+        if index <= len(levels):
+            level = levels[index - 1]
+        else:
+            level = rng.choices(
+                levels,
+                weights=[55, 18, 12, 8, 5, 2],
+                k=1,
+            )[0]
+        members.append(
+            PlannedMember(
+                member_id=f"VIP202501{index:04d}",
+                member_name=f"种子会员{index:04d}",
+                birthday=date(
+                    1970 + rng.randrange(35),
+                    rng.randrange(1, 13),
+                    rng.randrange(1, 28),
+                ),
+                phone=f"139{index:08d}",
+                points=level_points[level],
+                member_level=level,
+            )
+        )
+    return members
+
+
+def insert_staff(session: Session, staff: list[PlannedStaff]) -> None:
+    for item in staff:
+        session.add(
+            Staff(
+                staff_id=item.staff_id,
+                staff_name=item.staff_name,
+                staff_auth=item.role,
+                account=item.account,
+                password=hash_password("password123"),
+                employment_status=1 if item.active else 0,
+                staff_phone=item.phone,
+            )
+        )
+
+
+def insert_members(session: Session, members: list[PlannedMember]) -> None:
+    for item in members:
+        session.add(
+            Member(
+                member_id=item.member_id,
+                member_name=item.member_name,
+                birthday=item.birthday,
+                member_phone=item.phone,
+                points=item.points,
+                member_level=item.member_level,
+            )
+        )
 
 
 def _shift_month(year: int, month: int, offset: int) -> tuple[int, int]:

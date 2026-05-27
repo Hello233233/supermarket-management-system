@@ -16,7 +16,9 @@ from scripts.seed_realistic_data import (
     generate_shelf_location,
     month_window,
     parse_args,
+    plan_members,
     plan_promotions,
+    plan_staff,
     preflight_unique_identity_sets,
     resolve_scale_profile,
     validate_shelf_locations,
@@ -45,6 +47,29 @@ def test_generate_shelf_location_uses_current_stock_service_rules():
     assert summary.total == 500
     assert summary.valid == 500
     assert summary.invalid == 0
+
+
+def test_plan_staff_keeps_required_demo_accounts():
+    profile = resolve_scale_profile("large")
+    staff = plan_staff(profile, Random(20260527))
+    by_account = {item.account: item for item in staff}
+
+    assert by_account["admin01"].role == 0
+    assert by_account["cashier01"].role == 1
+    assert by_account["warehouse01"].role == 2
+    assert by_account["finance01"].role == 3
+    assert all(
+        by_account[account].active
+        for account in ["admin01", "cashier01", "warehouse01", "finance01"]
+    )
+
+
+def test_plan_members_includes_all_member_levels():
+    profile = resolve_scale_profile("medium")
+    members = plan_members(profile, Random(20260527))
+    levels = {item.member_level for item in members}
+
+    assert {"standard", "bronze", "silver", "gold", "platinum", "diamond"} <= levels
 
 
 @pytest.mark.parametrize(
