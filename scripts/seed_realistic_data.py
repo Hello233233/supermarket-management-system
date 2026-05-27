@@ -686,10 +686,13 @@ def build_cart_lines_from_batches(
     max_lines: int = 8,
     on_date: date | None = None,
 ) -> list[CartLine]:
+    if on_date is None:
+        raise ValueError("on_date is required for deterministic historical cart selection")
     sellable = [
         batch
         for batch in batches
         if batch.product is not None
+        and batch.manufacture_date <= on_date
         and batch.is_sellable(on_date=on_date)
         and batch.product.product_status == 0
     ]

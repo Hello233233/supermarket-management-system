@@ -243,6 +243,55 @@ def test_cart_line_builder_excludes_expired_batches_for_reference_date():
     assert [line.batch_id for line in lines] == ["BAT_VALID"]
 
 
+def test_cart_line_builder_excludes_future_manufactured_batches_for_reference_date():
+    product = Product(
+        product_id="PRD_VALID",
+        supplier_id="SUP001",
+        product_name="Valid Product",
+        unit="piece",
+        retail_price=Decimal("12.50"),
+        product_status=0,
+        category="test",
+    )
+    future = ProductBatch(
+        batch_id="BAT_FUTURE",
+        product_id=product.product_id,
+        manufacture_date=date(2026, 5, 28),
+        expiry_date=date(2026, 12, 31),
+        purchase_price=Decimal("8.00"),
+        warehouse_stock=0,
+        shelf_stock=5,
+        shelf_location="A-01-01",
+        batch_status=1,
+        product=product,
+    )
+    valid = ProductBatch(
+        batch_id="BAT_VALID",
+        product_id=product.product_id,
+        manufacture_date=date(2026, 5, 27),
+        expiry_date=date(2026, 12, 31),
+        purchase_price=Decimal("8.00"),
+        warehouse_stock=0,
+        shelf_stock=5,
+        shelf_location="A-01-02",
+        batch_status=1,
+        product=product,
+    )
+
+    lines = build_cart_lines_from_batches(
+        Random(0),
+        [future, valid],
+        on_date=date(2026, 5, 27),
+    )
+
+    assert [line.batch_id for line in lines] == ["BAT_VALID"]
+
+
+def test_cart_line_builder_requires_historical_reference_date():
+    with pytest.raises(ValueError, match="on_date"):
+        build_cart_lines_from_batches(Random(0), [])
+
+
 def test_large_promotion_plan_has_required_as_of_status_distribution():
     profile = resolve_scale_profile("large")
     plans = plan_promotions(
