@@ -20,9 +20,11 @@
 - `LAN_HOST` / `LAN_PORT`: 局域网演示入口 `run_lan.py` 使用的监听地址和端口，默认 `0.0.0.0:5000`
 - `LAN_THREADS`: Waitress 线程数，默认 `8`，面向 2-5 台设备课程演示
 - `SQL_SERVER_HOST` / `SQL_SERVER_PORT`: SQL Server 地址
-- `SQL_SERVER_DATABASE`: 默认数据库名，当前约定为 `SupermarketDB`
+- `SQL_SERVER_DATABASE`: 默认数据库名，当前默认 `supermarket`
 - `SQL_SERVER_USERNAME` / `SQL_SERVER_PASSWORD`: 应用数据库账号
 - `SQL_SERVER_DRIVER`: ODBC 驱动，当前默认 `ODBC Driver 18 for SQL Server`
+- `SQL_SERVER_TRUST_SERVER_CERTIFICATE`: 是否信任 SQL Server 证书，当前默认 `true`
+- `SQL_SERVER_BACKUP_DIR`: SQL Server 备份文件目录，默认空值时由应用使用内置位置
 - `EXPORT_DIR`: 报表、备份清单等导出目录
 - `LOG_DIR`: 应用日志目录
 
