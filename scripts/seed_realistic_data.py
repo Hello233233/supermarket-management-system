@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import argparse
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -57,11 +59,95 @@ class PlannedPromotion:
     hit_requirement: PromotionHitRequirement | None
 
 
+@dataclass(frozen=True, slots=True)
+class GeneratedIdentitySet:
+    staff_ids: list[str]
+    accounts: list[str]
+    supplier_ids: list[str]
+    product_ids: list[str]
+    batch_ids: list[str]
+    member_ids: list[str]
+    member_phones: list[str]
+    strategy_ids: list[str]
+    order_ids: list[str]
+
+
+class AppendUniquenessError(RuntimeError):
+    pass
+
+
 SCALE_PROFILES: dict[str, ScaleProfile] = {
     "small": ScaleProfile("small", 10, 10, 80, 220, 300, 20, 1000, 2000, 3500, 500),
     "medium": ScaleProfile("medium", 14, 25, 240, 700, 1400, 40, 6000, 15000, 22000, 2200),
     "large": ScaleProfile("large", 20, 40, 500, 1500, 3000, 50, 20000, 50000, 70000, 5000),
 }
+
+CLEAR_TABLE_ORDER = [
+    "PromotionRelations",
+    "OrderDetails",
+    "Orders",
+    "PromotionStrategies",
+    "ProductBatches",
+    "Products",
+    "Members",
+    "Suppliers",
+    "SystemLogs",
+    "Staff",
+]
+
+IDENTITY_TABLES = ["PromotionRelations", "OrderDetails", "SystemLogs"]
+
+
+def _parse_date(value: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("date must use YYYY-MM-DD") from exc
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Seed realistic supermarket data.")
+    parser.add_argument("--seed", type=int, default=20260527)
+    parser.add_argument("--scale", choices=sorted(SCALE_PROFILES), default="large")
+    parser.add_argument("--mode", choices=["clear", "append"], default="clear")
+    parser.add_argument("--as-of", type=_parse_date, default=date.today())
+    parser.add_argument("--batch-size", type=int, default=500)
+    parser.add_argument("--yes", action="store_true")
+    args = parser.parse_args(argv)
+    if args.mode == "clear" and not args.yes:
+        parser.error("--mode clear requires --yes")
+    if args.batch_size <= 0:
+        parser.error("--batch-size must be positive")
+    return args
+
+
+def _duplicate_values(values: list[str]) -> set[str]:
+    seen: set[str] = set()
+    duplicates: set[str] = set()
+    for value in values:
+        if value in seen:
+            duplicates.add(value)
+        seen.add(value)
+    return duplicates
+
+
+def preflight_unique_identity_sets(identities: GeneratedIdentitySet) -> None:
+    fields = {
+        "staff_ids": identities.staff_ids,
+        "accounts": identities.accounts,
+        "supplier_ids": identities.supplier_ids,
+        "product_ids": identities.product_ids,
+        "batch_ids": identities.batch_ids,
+        "member_ids": identities.member_ids,
+        "member_phones": identities.member_phones,
+        "strategy_ids": identities.strategy_ids,
+        "order_ids": identities.order_ids,
+    }
+    for field_name, values in fields.items():
+        duplicates = _duplicate_values(values)
+        if duplicates:
+            sample = ", ".join(sorted(duplicates)[:5])
+            raise AppendUniquenessError(f"duplicate generated {field_name}: {sample}")
 
 
 def resolve_scale_profile(name: str) -> ScaleProfile:

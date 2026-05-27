@@ -8,12 +8,16 @@ import pytest
 
 from app.services.stock_service import StockService
 from scripts.seed_realistic_data import (
+    AppendUniquenessError,
+    GeneratedIdentitySet,
     PromotionHitRequirement,
     build_order_times,
     classify_planned_promotion,
     generate_shelf_location,
     month_window,
+    parse_args,
     plan_promotions,
+    preflight_unique_identity_sets,
     resolve_scale_profile,
     validate_shelf_locations,
 )
@@ -160,3 +164,36 @@ def test_expired_promotions_overlap_earlier_historical_order_window():
         for item in expired
         if item.end_time is not None
     )
+
+
+def test_clear_mode_requires_yes_flag():
+    with pytest.raises(SystemExit):
+        parse_args(["--mode", "clear", "--scale", "small"])
+
+
+def test_clear_mode_accepts_yes_flag():
+    args = parse_args(
+        ["--mode", "clear", "--scale", "small", "--yes", "--seed", "99", "--as-of", "2026-05-27"]
+    )
+
+    assert args.mode == "clear"
+    assert args.yes is True
+    assert args.seed == 99
+    assert args.as_of.isoformat() == "2026-05-27"
+
+
+def test_append_preflight_rejects_duplicate_generated_identity_values():
+    identities = GeneratedIdentitySet(
+        staff_ids=["M1001"],
+        accounts=["admin01", "admin01"],
+        supplier_ids=[],
+        product_ids=[],
+        batch_ids=[],
+        member_ids=[],
+        member_phones=[],
+        strategy_ids=[],
+        order_ids=[],
+    )
+
+    with pytest.raises(AppendUniquenessError, match="accounts"):
+        preflight_unique_identity_sets(identities)
