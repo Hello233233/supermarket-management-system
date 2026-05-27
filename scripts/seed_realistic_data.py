@@ -54,6 +54,34 @@ class ShelfValidationSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class SeedValidationSummary:
+    table_counts: dict[str, int]
+    demo_accounts_ok: bool
+    shelf_total: int
+    shelf_valid: int
+    shelf_invalid: int
+    order_min_date: date | None
+    order_max_date: date | None
+    system_log_min_date: date | None
+    system_log_max_date: date | None
+    day_buckets: int
+    week_buckets: int
+    month_buckets: int
+    promotion_status_counts: dict[str, int]
+    historical_promotion_hits: dict[str, int]
+    order_status_counts: dict[int, int]
+    member_level_counts: dict[str, int]
+    negative_stock_rows: int
+    invalid_promotion_relations: int
+    order_total_mismatches: int
+    service_logs_collapsed_to_run_date: bool
+    mode: str
+    seed: int
+    scale: str
+    as_of: date
+
+
+@dataclass(frozen=True, slots=True)
 class PlannedSupplier:
     supplier_id: str
     company_name: str
@@ -271,6 +299,102 @@ def validate_shelf_locations(locations: list[str]) -> ShelfValidationSummary:
         else:
             valid += 1
     return ShelfValidationSummary(total=len(locations), valid=valid, invalid=invalid)
+
+
+def assert_validation_passes(summary: SeedValidationSummary) -> None:
+    failures: list[str] = []
+    if not summary.demo_accounts_ok:
+        failures.append("missing demo accounts")
+    if summary.shelf_invalid:
+        failures.append(f"invalid shelf locations: {summary.shelf_invalid}")
+    if summary.negative_stock_rows:
+        failures.append(f"negative stock rows: {summary.negative_stock_rows}")
+    if summary.invalid_promotion_relations:
+        failures.append(f"invalid promotion relations: {summary.invalid_promotion_relations}")
+    if summary.order_total_mismatches:
+        failures.append(f"order total mismatches: {summary.order_total_mismatches}")
+
+    if summary.scale == "large":
+        for status in ["active", "not_started", "expired", "inactive"]:
+            if summary.promotion_status_counts.get(status, 0) <= 0:
+                failures.append(f"missing promotion status: {status}")
+        for hit_type in ["discount", "reduction", "bogo", "member_level"]:
+            if summary.historical_promotion_hits.get(hit_type, 0) <= 0:
+                failures.append(f"missing historical promotion hit: {hit_type}")
+        for status in [1, 2, 3]:
+            count = summary.order_status_counts.get(status, 0)
+            if count < 15:
+                failures.append(f"order status {status} count below 15: {count}")
+        if summary.month_buckets < 12:
+            failures.append(f"month coverage below 12: {summary.month_buckets}")
+        if summary.week_buckets < 48:
+            failures.append(f"week coverage below 48: {summary.week_buckets}")
+        if summary.day_buckets < 300:
+            failures.append(f"day coverage below 300: {summary.day_buckets}")
+        if summary.service_logs_collapsed_to_run_date:
+            failures.append("service logs collapsed to run date")
+
+    if failures:
+        raise RuntimeError("seed validation failed: " + "; ".join(failures))
+
+
+def _format_date(value: date | None) -> str:
+    return value.isoformat() if value is not None else "-"
+
+
+def _format_str_counts(counts: dict[str, int]) -> str:
+    if not counts:
+        return "-"
+    return " ".join(f"{key}={counts[key]}" for key in sorted(counts))
+
+
+def _format_int_counts(counts: dict[int, int]) -> str:
+    if not counts:
+        return "-"
+    return " ".join(f"{key}={counts[key]}" for key in sorted(counts))
+
+
+def format_validation_summary(summary: SeedValidationSummary) -> str:
+    lines = [
+        (
+            "Validation summary for "
+            f"seed={summary.seed} scale={summary.scale} mode={summary.mode} "
+            f"as_of={summary.as_of.isoformat()}"
+        ),
+        f"Table counts: {_format_str_counts(summary.table_counts)}",
+        f"Demo accounts: {'ok' if summary.demo_accounts_ok else 'missing'}",
+        (
+            "Shelf locations: "
+            f"total={summary.shelf_total} valid={summary.shelf_valid} "
+            f"invalid={summary.shelf_invalid}"
+        ),
+        (
+            "Order dates: "
+            f"{_format_date(summary.order_min_date)} to {_format_date(summary.order_max_date)} "
+            f"(days={summary.day_buckets} weeks={summary.week_buckets} "
+            f"months={summary.month_buckets})"
+        ),
+        (
+            "System log dates: "
+            f"{_format_date(summary.system_log_min_date)} to "
+            f"{_format_date(summary.system_log_max_date)}"
+        ),
+        f"Promotion statuses: {_format_str_counts(summary.promotion_status_counts)}",
+        f"Historical promotion hits: {_format_str_counts(summary.historical_promotion_hits)}",
+        f"Order statuses: {_format_int_counts(summary.order_status_counts)}",
+        f"Member levels: {_format_str_counts(summary.member_level_counts)}",
+        (
+            "Integrity: "
+            f"negative_stock_rows={summary.negative_stock_rows} "
+            f"invalid_promotion_relations={summary.invalid_promotion_relations} "
+            f"order_total_mismatches={summary.order_total_mismatches}"
+        ),
+        (
+            "Service logs collapsed to run date: "
+            f"{summary.service_logs_collapsed_to_run_date}"
+        ),
+    ]
+    return "\n".join(lines)
 
 
 def plan_suppliers(profile: ScaleProfile, rng: Random) -> list[PlannedSupplier]:

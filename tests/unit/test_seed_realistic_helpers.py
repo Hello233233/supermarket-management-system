@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from random import Random
@@ -15,9 +16,12 @@ from scripts.seed_realistic_data import (
     AppendUniquenessError,
     GeneratedIdentitySet,
     PromotionHitRequirement,
+    SeedValidationSummary,
+    assert_validation_passes,
     build_cart_lines_from_batches,
     build_order_times,
     classify_planned_promotion,
+    format_validation_summary,
     generate_shelf_location,
     month_window,
     parse_args,
@@ -30,6 +34,63 @@ from scripts.seed_realistic_data import (
     resolve_scale_profile,
     validate_shelf_locations,
 )
+
+
+def _valid_large_validation_summary() -> SeedValidationSummary:
+    return SeedValidationSummary(
+        table_counts={
+            "Staff": 20,
+            "Suppliers": 40,
+            "Products": 500,
+            "ProductBatches": 1500,
+            "Members": 3000,
+            "PromotionStrategies": 50,
+            "Orders": 20000,
+            "OrderDetails": 54000,
+            "PromotionRelations": 800,
+            "SystemLogs": 5200,
+        },
+        demo_accounts_ok=True,
+        shelf_total=1400,
+        shelf_valid=1400,
+        shelf_invalid=0,
+        order_min_date=date(2025, 6, 1),
+        order_max_date=date(2026, 5, 27),
+        system_log_min_date=date(2025, 6, 1),
+        system_log_max_date=date(2026, 5, 27),
+        day_buckets=361,
+        week_buckets=52,
+        month_buckets=12,
+        promotion_status_counts={
+            "active": 28,
+            "not_started": 8,
+            "expired": 10,
+            "inactive": 4,
+        },
+        historical_promotion_hits={
+            "discount": 120,
+            "reduction": 90,
+            "bogo": 40,
+            "member_level": 30,
+        },
+        order_status_counts={0: 19955, 1: 15, 2: 15, 3: 15},
+        member_level_counts={
+            "standard": 1600,
+            "bronze": 600,
+            "silver": 360,
+            "gold": 240,
+            "platinum": 150,
+            "diamond": 50,
+        },
+        negative_stock_rows=0,
+        invalid_promotion_relations=0,
+        order_total_mismatches=0,
+        service_logs_collapsed_to_run_date=False,
+        mode="clear",
+        seed=20260527,
+        scale="large",
+        as_of=date(2026, 5, 27),
+    )
 
 
 def test_large_scale_profile_matches_design_targets():
@@ -54,6 +115,35 @@ def test_generate_shelf_location_uses_current_stock_service_rules():
     assert summary.total == 500
     assert summary.valid == 500
     assert summary.invalid == 0
+
+
+def test_validation_rejects_invalid_shelf_locations():
+    summary = _valid_large_validation_summary()
+    invalid_summary = replace(summary, shelf_valid=1399, shelf_invalid=1)
+
+    with pytest.raises(RuntimeError, match="invalid shelf"):
+        assert_validation_passes(invalid_summary)
+
+
+def test_large_validation_summary_passes_required_coverage():
+    assert_validation_passes(_valid_large_validation_summary())
+
+
+def test_format_validation_summary_includes_key_signals():
+    output = format_validation_summary(_valid_large_validation_summary())
+
+    assert "Validation summary for seed=20260527 scale=large mode=clear as_of=2026-05-27" in output
+    assert "Table counts:" in output
+    assert "Demo accounts: ok" in output
+    assert "Shelf locations: total=1400 valid=1400 invalid=0" in output
+    assert "Order dates: 2025-06-01 to 2026-05-27 (days=361 weeks=52 months=12)" in output
+    assert "Promotion statuses: active=28 expired=10 inactive=4 not_started=8" in output
+    assert "Historical promotion hits: bogo=40 discount=120 member_level=30 reduction=90" in output
+    assert "Order statuses: 0=19955 1=15 2=15 3=15" in output
+    assert (
+        "Integrity: negative_stock_rows=0 invalid_promotion_relations=0 "
+        "order_total_mismatches=0"
+    ) in output
 
 
 def test_plan_staff_keeps_required_demo_accounts():
