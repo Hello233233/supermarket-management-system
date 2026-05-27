@@ -39,6 +39,9 @@ def test_resolve_lan_settings_uses_environment_overrides(app, monkeypatch) -> No
 def test_resolve_lan_settings_rejects_invalid_numbers(
     app, monkeypatch, env_name: str, env_value: str, message: str
 ) -> None:
+    monkeypatch.delenv("LAN_HOST", raising=False)
+    monkeypatch.delenv("LAN_PORT", raising=False)
+    monkeypatch.delenv("LAN_THREADS", raising=False)
     monkeypatch.setenv(env_name, env_value)
 
     with pytest.raises(ValueError, match=message):
