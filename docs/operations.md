@@ -54,11 +54,12 @@
 
 1. 执行自动化测试：`.\.venv\Scripts\python.exe -m pytest`
 2. 执行 SQL Server 连通性探针：`.\.venv\Scripts\python.exe tests\sql_connection_probe.py`
-3. 本机开发启动：`.\.venv\Scripts\python.exe run.py`
-4. 局域网演示启动：`.\.venv\Scripts\python.exe run_lan.py`
-5. 本机浏览器访问：`http://127.0.0.1:5000`
-6. 同局域网设备访问：`http://<本机局域网IPv4地址>:5000`
-7. 按 `specs/001-supermarket-system/quickstart.md` 逐项验证关键业务流
+3. 启动模式二选一：
+   - 本机开发验证：执行 `.\.venv\Scripts\python.exe run.py`，本机浏览器访问 `http://127.0.0.1:5000`
+   - 局域网演示验证：执行 `.\.venv\Scripts\python.exe run_lan.py`，本机浏览器访问 `http://127.0.0.1:5000`，同局域网设备访问 `http://<本机局域网IPv4地址>:5000`
+4. 按 `specs/001-supermarket-system/quickstart.md` 逐项验证关键业务流
+
+`run.py` 和 `run_lan.py` 默认都使用端口 `5000`，不要同时运行；如需同时运行，必须先配置不同端口。
 
 局域网演示目标为 2-5 台设备同时访问，不等同于正式生产压测。演示时 Flask 应用和 SQL Server 放在同一台 Windows 主机，其他设备只通过浏览器访问 Web 应用。
 
