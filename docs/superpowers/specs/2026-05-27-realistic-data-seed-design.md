@@ -131,6 +131,31 @@ For transaction data, the generator will reuse the same core services and calcul
 
 The generator should not call `CheckoutService.checkout()` for every historical order because that service intentionally generates today's order IDs and timestamps. A realistic seed needs orders spread across a full year and more than 9999 orders in some runs. The seed script may create `Order`, `OrderDetail`, and `PromotionRelation` rows itself, but it must use the existing promotion, stock, and point services for the business effects around those rows.
 
+## Historical Time Propagation
+
+Historical order time must propagate through all service-generated side effects. The generated dataset must not contain orders dated across the past year while stock-sale logs, point-accrual logs, void-review logs, or supplemental audit logs all appear on the script execution date.
+
+Current service capability at design time:
+
+- `SystemRepository.add_log()` already accepts an optional `operation_time`.
+- `AuditLogService.record()` does not yet expose an optional timestamp and currently records `datetime.utcnow()`.
+- `StockService.sell()` does not yet accept a historical occurrence time for the stock-sale audit log.
+- `PointsService.accrue()` does not yet accept a historical occurrence time for the points audit log.
+- `VoidRequestService.submit()`, `VoidApprovalService.approve()`, and `VoidRejectionService.reject()` do not yet accept historical occurrence times for their audit logs.
+
+The implementation may extend these services with optional timestamp parameters, such as `occurred_at` or `operation_time`, for seed and other controlled historical workflows. These parameters must default to `None` and preserve current production behavior when omitted. Normal web requests must continue to record current time without any caller changes.
+
+Required propagation behavior:
+
+- generated `Order.TransactionTime` is the source time for checkout-like effects;
+- `StockService.sell(..., occurred_at=transaction_time)` records `stock.sale` logs at the order's historical sale time;
+- `PointsService.accrue(..., occurred_at=transaction_time)` records `points.accrue` logs at the order's historical sale time;
+- void request, approval, and rejection service calls receive explicit historical review times after the original sale time, for example sale time plus minutes, hours, or days depending on the simulated workflow;
+- approved void rollback effects, including `stock.rollback_sale` and `points.rollback`, use the approval time rather than the script execution time;
+- supplemental `SystemLogs` must be written with explicit historical `operation_time` values spread across the 12-month window.
+
+The post-generation validation must verify that service-generated log timestamps align with the generated historical period. At minimum, the summary must report the minimum and maximum `SystemLogs.OperationTime` and fail if all service-generated logs collapse to the script execution date in a `large` run.
+
 ## Product And Batch Generation
 
 Products should cover realistic supermarket categories such as dairy, bakery, beverages, snacks, grain and oil, fresh food, frozen food, household goods, personal care, stationery, and seasonal goods.
@@ -266,7 +291,7 @@ Logs should come from two sources:
 
 Supplemental logs must use operation types and JSON-style descriptions compatible with the current system log page and filters. They should look like backend audit records rather than arbitrary prose rows.
 
-The generated logs should be spread across the same 12-month period when possible.
+The generated logs must be spread across the same 12-month period. Service-generated logs must use the historical operation time passed through the services described in the historical time propagation section, not the wall-clock time at which the seed script runs.
 
 ## Validation Summary
 
@@ -276,6 +301,7 @@ After generation, the script must print a concise validation summary. At minimum
 - required demo staff account check;
 - legal shelf location count and illegal shelf location count;
 - order date minimum and maximum;
+- system log date minimum and maximum;
 - day/week/month aggregation coverage counts;
 - promotion business-status distribution;
 - order status distribution;
@@ -283,6 +309,7 @@ After generation, the script must print a concise validation summary. At minimum
 - count of negative stock rows, which must be `0`;
 - count of invalid promotion relations, which must be `0`;
 - count of order total mismatches beyond a small rounding tolerance, which must be `0`;
+- count or warning status for service-generated logs outside the expected historical window;
 - append or clear mode used;
 - seed, scale, and as-of date used.
 
@@ -295,6 +322,7 @@ Critical validation failures must make the script exit with a non-zero status. C
 - missing required order statuses;
 - missing required promotion statuses;
 - generated orders failing to cover the expected 12-month window in `large`;
+- service-generated logs collapsing to the script execution date in `large`;
 - mismatched order totals or promotion relation references.
 
 ## Error Handling
@@ -322,6 +350,8 @@ Expected test coverage:
 - promotion status planning includes active, not-started, expired, and inactive states;
 - order status planning includes completed, pending void, voided, and void rejected;
 - generated cart plans include single-item and multi-item orders;
+- optional historical timestamp parameters preserve current default behavior when omitted;
+- stock, points, and void workflow logs use supplied historical timestamps when provided;
 - validation summary fails on injected invalid shelf locations, missing demo accounts, negative stock, and missing required status categories.
 
 SQL Server integration verification can remain manual or opt-in, similar to the existing SQL Server smoke tests. The final implementation should document the exact command used to seed the local SQL Server database.
