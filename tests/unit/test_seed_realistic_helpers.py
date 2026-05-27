@@ -2,16 +2,20 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import date
+from decimal import Decimal
 from random import Random
 
 import pytest
 
+from app.models.product import Product
+from app.models.product_batch import ProductBatch
 from app.services.product_service import ProductService
 from app.services.stock_service import StockService
 from scripts.seed_realistic_data import (
     AppendUniquenessError,
     GeneratedIdentitySet,
     PromotionHitRequirement,
+    build_cart_lines_from_batches,
     build_order_times,
     classify_planned_promotion,
     generate_shelf_location,
@@ -193,6 +197,50 @@ def test_large_order_status_plan_includes_required_void_statuses():
     assert counts[1] >= 15
     assert counts[2] >= 15
     assert counts[3] >= 15
+
+
+def test_cart_line_builder_excludes_expired_batches_for_reference_date():
+    product = Product(
+        product_id="PRD_VALID",
+        supplier_id="SUP001",
+        product_name="Valid Product",
+        unit="piece",
+        retail_price=Decimal("12.50"),
+        product_status=0,
+        category="test",
+    )
+    expired = ProductBatch(
+        batch_id="BAT_EXPIRED",
+        product_id=product.product_id,
+        manufacture_date=date(2026, 1, 1),
+        expiry_date=date(2026, 5, 26),
+        purchase_price=Decimal("8.00"),
+        warehouse_stock=0,
+        shelf_stock=5,
+        shelf_location="A-01-01",
+        batch_status=1,
+        product=product,
+    )
+    valid = ProductBatch(
+        batch_id="BAT_VALID",
+        product_id=product.product_id,
+        manufacture_date=date(2026, 1, 1),
+        expiry_date=date(2026, 5, 27),
+        purchase_price=Decimal("8.00"),
+        warehouse_stock=0,
+        shelf_stock=5,
+        shelf_location="A-01-02",
+        batch_status=1,
+        product=product,
+    )
+
+    lines = build_cart_lines_from_batches(
+        Random(0),
+        [expired, valid],
+        on_date=date(2026, 5, 27),
+    )
+
+    assert [line.batch_id for line in lines] == ["BAT_VALID"]
 
 
 def test_large_promotion_plan_has_required_as_of_status_distribution():

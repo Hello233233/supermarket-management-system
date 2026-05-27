@@ -684,13 +684,13 @@ def build_cart_lines_from_batches(
     batches: list[ProductBatch],
     *,
     max_lines: int = 8,
+    on_date: date | None = None,
 ) -> list[CartLine]:
     sellable = [
         batch
         for batch in batches
         if batch.product is not None
-        and batch.batch_status == 1
-        and batch.shelf_stock > 0
+        and batch.is_sellable(on_date=on_date)
         and batch.product.product_status == 0
     ]
     if not sellable:
