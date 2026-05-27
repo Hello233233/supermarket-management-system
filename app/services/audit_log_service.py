@@ -19,6 +19,7 @@ class AuditLogService:
         operation_type: str,
         message: str,
         metadata: dict | None = None,
+        occurred_at: datetime | None = None,
     ) -> None:
         payload = {
             "message": message,
@@ -28,5 +29,5 @@ class AuditLogService:
             staff_id=actor_id,
             operation_type=operation_type,
             operation_description=json.dumps(payload, ensure_ascii=True, default=str),
-            operation_time=datetime.utcnow(),
+            operation_time=occurred_at,
         )

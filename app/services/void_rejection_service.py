@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime
 
 from sqlalchemy.orm import Session
 
@@ -18,7 +19,12 @@ class VoidRejectionService:
         self.session = session
 
     def reject(
-        self, order_id: str, payload: Mapping[str, object], *, actor_id: str
+        self,
+        order_id: str,
+        payload: Mapping[str, object],
+        *,
+        actor_id: str,
+        occurred_at: datetime | None = None,
     ) -> dict[str, object]:
         self._validate_whole_order_only(payload)
         reason = str(payload.get("reason") or payload.get("remark") or "").strip() or None
@@ -43,6 +49,7 @@ class VoidRejectionService:
                     "reason": reason,
                     "status": OrderStatus.VOID_REJECTED.key,
                 },
+                occurred_at=occurred_at,
             )
             return {
                 "orderId": order_id,

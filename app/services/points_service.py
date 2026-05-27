@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 
 from app.services.member_level_service import MemberLevelService
@@ -21,7 +22,13 @@ class PointsService:
         return amount
 
     def accrue(
-        self, member_id: str, points: Decimal | int | float | str, *, actor_id: str, source: str
+        self,
+        member_id: str,
+        points: Decimal | int | float | str,
+        *,
+        actor_id: str,
+        source: str,
+        occurred_at: datetime | None = None,
     ) -> None:
         amount = self._normalize(points)
         member = self.uow.members.get_by_id(member_id)
@@ -41,10 +48,17 @@ class PointsService:
                 "previous_level": previous_level,
                 "current_level": current_level,
             },
+            occurred_at=occurred_at,
         )
 
     def rollback(
-        self, member_id: str, points: Decimal | int | float | str, *, actor_id: str, source: str
+        self,
+        member_id: str,
+        points: Decimal | int | float | str,
+        *,
+        actor_id: str,
+        source: str,
+        occurred_at: datetime | None = None,
     ) -> None:
         amount = self._normalize(points)
         member = self.uow.members.get_by_id(member_id)
@@ -64,4 +78,5 @@ class PointsService:
                 "previous_level": previous_level,
                 "current_level": current_level,
             },
+            occurred_at=occurred_at,
         )

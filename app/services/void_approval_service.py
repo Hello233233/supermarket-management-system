@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy.orm import Session
@@ -22,7 +23,12 @@ class VoidApprovalService:
         self.session = session
 
     def approve(
-        self, order_id: str, payload: Mapping[str, object], *, actor_id: str
+        self,
+        order_id: str,
+        payload: Mapping[str, object],
+        *,
+        actor_id: str,
+        occurred_at: datetime | None = None,
     ) -> dict[str, object]:
         self._validate_whole_order_only(payload)
         reason = str(payload.get("reason") or payload.get("remark") or "").strip() or None
@@ -45,6 +51,7 @@ class VoidApprovalService:
                     detail.quantity,
                     actor_id=actor_id,
                     source=order_id,
+                    occurred_at=occurred_at,
                 )
                 restored_batches.append(
                     {
@@ -61,6 +68,7 @@ class VoidApprovalService:
                     points_rolled_back,
                     actor_id=actor_id,
                     source=order_id,
+                    occurred_at=occurred_at,
                 )
 
             order.order_status = int(OrderStatus.VOIDED)
@@ -75,6 +83,7 @@ class VoidApprovalService:
                     "restored_batches": restored_batches,
                     "points_rolled_back": f"{points_rolled_back:.2f}",
                 },
+                occurred_at=occurred_at,
             )
             return {
                 "orderId": order_id,

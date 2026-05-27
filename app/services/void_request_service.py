@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime
 
 from sqlalchemy.orm import Session
 
@@ -19,7 +20,12 @@ class VoidRequestService:
         self.session = session
 
     def submit(
-        self, order_id: str, payload: Mapping[str, object], *, actor_id: str
+        self,
+        order_id: str,
+        payload: Mapping[str, object],
+        *,
+        actor_id: str,
+        occurred_at: datetime | None = None,
     ) -> dict[str, object]:
         self._validate_whole_order_only(payload)
         reason = str(payload.get("reason") or payload.get("remark") or "").strip() or None
@@ -44,12 +50,14 @@ class VoidRequestService:
                     "reason": reason,
                     "status": OrderStatus.PENDING_VOID.key,
                 },
+                occurred_at=occurred_at,
             )
             uow.audit_logs.record(
                 actor_id=actor_id,
                 operation_type="void.pending_review",
                 message=f"订单 {order_id} 正在等待管理员审批",
                 metadata={"order_id": order_id, "reason": reason},
+                occurred_at=occurred_at,
             )
             return {
                 "orderId": order_id,
