@@ -31,6 +31,7 @@ from scripts.seed_realistic_data import (
     plan_promotions,
     plan_staff,
     preflight_unique_identity_sets,
+    raise_if_existing_identity_conflicts,
     resolve_scale_profile,
     validate_shelf_locations,
 )
@@ -213,10 +214,16 @@ def test_product_and_batch_plan_is_deterministic_and_anchored_to_as_of():
     first = plan_products_and_batches(profile, Random(20260527), as_of=as_of)
     second = plan_products_and_batches(profile, Random(20260527), as_of=as_of)
     _products, batches = first
+    order_start, _order_end = month_window(as_of)
 
     assert first == second
-    assert min(item.manufacture_date for item in batches) >= as_of - date.resolution * 359
-    assert max(item.manufacture_date for item in batches) <= as_of - date.resolution * 5
+    assert min(item.manufacture_date for item in batches) >= order_start - date.resolution * 119
+    assert max(item.manufacture_date for item in batches) <= order_start - date.resolution * 7
+    assert all(
+        item.manufacture_date <= order_start and item.expiry_date > as_of
+        for item in batches
+        if item.batch_status == 1
+    )
 
 
 def test_archived_batches_have_no_stock_or_shelf_location():
@@ -503,3 +510,31 @@ def test_append_preflight_rejects_duplicate_generated_identity_values():
 
     with pytest.raises(AppendUniquenessError, match="accounts"):
         preflight_unique_identity_sets(identities)
+
+
+def test_append_preflight_rejects_existing_db_identity_conflicts():
+    identities = GeneratedIdentitySet(
+        staff_ids=["M1001"],
+        accounts=["admin01"],
+        supplier_ids=[],
+        product_ids=[],
+        batch_ids=[],
+        member_ids=[],
+        member_phones=["13900000001"],
+        strategy_ids=[],
+        order_ids=[],
+    )
+    existing = {
+        "staff_ids": {"M1001"},
+        "accounts": set(),
+        "supplier_ids": set(),
+        "product_ids": set(),
+        "batch_ids": set(),
+        "member_ids": set(),
+        "member_phones": {"13900000001"},
+        "strategy_ids": set(),
+        "order_ids": set(),
+    }
+
+    with pytest.raises(AppendUniquenessError, match="existing database"):
+        raise_if_existing_identity_conflicts(identities, existing)

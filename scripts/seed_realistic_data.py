@@ -8,9 +8,11 @@ from decimal import Decimal
 from enum import StrEnum
 from random import Random
 
-from sqlalchemy import text
-from sqlalchemy.orm import Session
+from dotenv import load_dotenv
+from sqlalchemy import func, or_, select, text
+from sqlalchemy.orm import Session, joinedload
 
+from app import create_app
 from app.models.enums import OrderStatus, PromotionType, RecordStatus
 from app.models.member import Member
 from app.models.order import Order
@@ -20,6 +22,8 @@ from app.models.product_batch import ProductBatch
 from app.models.promotion import PromotionRelation, PromotionStrategy
 from app.models.staff import Staff
 from app.models.supplier import Supplier
+from app.models.system_log import SystemLog
+from app.repositories.system_repository import SystemRepository
 from app.services.points_service import PointsService
 from app.services.promotion_engine import CartLine, PromotionEngine
 from app.services.stock_service import SHELF_AREAS, SHELF_LEVELS, SHELF_NUMBERS, StockService
@@ -27,6 +31,7 @@ from app.services.unit_of_work import UnitOfWork
 from app.services.void_approval_service import VoidApprovalService
 from app.services.void_rejection_service import VoidRejectionService
 from app.services.void_request_service import VoidRequestService
+from app.utils.db import get_session
 from app.utils.errors import ValidationError
 from app.utils.security import hash_password
 
@@ -274,6 +279,64 @@ def preflight_unique_identity_sets(identities: GeneratedIdentitySet) -> None:
             raise AppendUniquenessError(f"duplicate generated {field_name}: {sample}")
 
 
+def raise_if_existing_identity_conflicts(
+    identities: GeneratedIdentitySet,
+    existing: dict[str, set[str]],
+) -> None:
+    fields = {
+        "staff_ids": identities.staff_ids,
+        "accounts": identities.accounts,
+        "supplier_ids": identities.supplier_ids,
+        "product_ids": identities.product_ids,
+        "batch_ids": identities.batch_ids,
+        "member_ids": identities.member_ids,
+        "member_phones": identities.member_phones,
+        "strategy_ids": identities.strategy_ids,
+        "order_ids": identities.order_ids,
+    }
+    conflicts: list[str] = []
+    for field_name, values in fields.items():
+        hit_values = sorted(set(values) & existing.get(field_name, set()))
+        if hit_values:
+            sample = ", ".join(hit_values[:5])
+            conflicts.append(f"{field_name}: {sample}")
+    if conflicts:
+        raise AppendUniquenessError(
+            "append preflight found existing database identity conflicts: "
+            + "; ".join(conflicts)
+        )
+
+
+def _existing_values(session: Session, column, values: list[str]) -> set[str]:
+    unique_values = sorted(set(values))
+    if not unique_values:
+        return set()
+    found: set[str] = set()
+    for offset in range(0, len(unique_values), 900):
+        chunk = unique_values[offset : offset + 900]
+        found.update(str(item) for item in session.scalars(select(column).where(column.in_(chunk))))
+    return found
+
+
+def preflight_no_db_identity_conflicts(session: Session, identities: GeneratedIdentitySet) -> None:
+    existing = {
+        "staff_ids": _existing_values(session, Staff.staff_id, identities.staff_ids),
+        "accounts": _existing_values(session, Staff.account, identities.accounts),
+        "supplier_ids": _existing_values(session, Supplier.supplier_id, identities.supplier_ids),
+        "product_ids": _existing_values(session, Product.product_id, identities.product_ids),
+        "batch_ids": _existing_values(session, ProductBatch.batch_id, identities.batch_ids),
+        "member_ids": _existing_values(session, Member.member_id, identities.member_ids),
+        "member_phones": _existing_values(session, Member.member_phone, identities.member_phones),
+        "strategy_ids": _existing_values(
+            session,
+            PromotionStrategy.strategy_id,
+            identities.strategy_ids,
+        ),
+        "order_ids": _existing_values(session, Order.order_id, identities.order_ids),
+    }
+    raise_if_existing_identity_conflicts(identities, existing)
+
+
 def resolve_scale_profile(name: str) -> ScaleProfile:
     try:
         return SCALE_PROFILES[name]
@@ -324,6 +387,17 @@ def assert_validation_passes(summary: SeedValidationSummary) -> None:
         failures.append(f"unknown member level: {', '.join(unknown_member_levels)}")
 
     if summary.scale == "large":
+        large_profile = SCALE_PROFILES["large"]
+        if summary.table_counts.get("Orders", 0) != large_profile.orders:
+            failures.append(
+                f"large order count expected {large_profile.orders}: "
+                f"{summary.table_counts.get('Orders', 0)}"
+            )
+        detail_count = summary.table_counts.get("OrderDetails", 0)
+        if detail_count < large_profile.min_order_details:
+            failures.append(f"order detail count below target: {detail_count}")
+        if detail_count > large_profile.max_order_details:
+            failures.append(f"order detail count above target: {detail_count}")
         for status in ["active", "not_started", "expired", "inactive"]:
             if summary.promotion_status_counts.get(status, 0) <= 0:
                 failures.append(f"missing promotion status: {status}")
@@ -451,12 +525,13 @@ def plan_products_and_batches(
             )
         )
 
+    order_start, _order_end = month_window(as_of)
     product_cycle = [item.product_id for item in products]
     product_prices = {item.product_id: item.retail_price for item in products}
     for index in range(1, profile.batches + 1):
         product_id = product_cycle[(index - 1) % len(product_cycle)]
-        manufacture = as_of - timedelta(days=rng.randrange(5, 360))
-        shelf_life = rng.randrange(30, 420)
+        manufacture = order_start - timedelta(days=rng.randrange(7, 120))
+        shelf_life = (as_of - manufacture).days + rng.randrange(45, 420)
         expiry = manufacture + timedelta(days=shelf_life)
         batch_status = 1 if rng.random() > 0.05 else 0
         if batch_status == 0:
@@ -464,8 +539,8 @@ def plan_products_and_batches(
             warehouse_stock = 0
             shelf_location = None
         else:
-            shelf_stock = rng.randrange(0, 80)
-            warehouse_stock = rng.randrange(0, 240)
+            shelf_stock = rng.randrange(120, 260)
+            warehouse_stock = rng.randrange(180, 420)
             shelf_location = generate_shelf_location(rng) if shelf_stock > 0 else None
         purchase_ratio = Decimal(rng.randrange(45, 81)) / Decimal("100")
         purchase_price = (product_prices[product_id] * purchase_ratio).quantize(Decimal("0.01"))
@@ -835,7 +910,7 @@ def build_cart_lines_from_batches(
         raise RuntimeError("no sellable batches available")
     line_count = rng.choices(
         [1, 2, 3, 4, 5, 6, 7, 8],
-        weights=[36, 22, 14, 10, 7, 5, 4, 2],
+        weights=[20, 22, 20, 15, 10, 6, 4, 3],
         k=1,
     )[0]
     selected = rng.sample(sellable, k=min(line_count, len(sellable), max_lines))
@@ -1015,3 +1090,442 @@ def plan_promotions(
         )
 
     return plans
+
+
+def build_generated_identities(
+    *,
+    staff: list[PlannedStaff],
+    suppliers: list[PlannedSupplier],
+    products: list[PlannedProduct],
+    batches: list[PlannedBatch],
+    members: list[PlannedMember],
+    promotions: list[PlannedPromotion],
+    order_times: list[datetime],
+) -> GeneratedIdentitySet:
+    return GeneratedIdentitySet(
+        staff_ids=[item.staff_id for item in staff],
+        accounts=[item.account for item in staff],
+        supplier_ids=[item.supplier_id for item in suppliers],
+        product_ids=[item.product_id for item in products],
+        batch_ids=[item.batch_id for item in batches],
+        member_ids=[item.member_id for item in members],
+        member_phones=[item.phone for item in members],
+        strategy_ids=[item.strategy_id for item in promotions],
+        order_ids=[
+            _next_order_id(transaction_time, index + 1)
+            for index, transaction_time in enumerate(order_times)
+        ],
+    )
+
+
+def generate_orders(
+    session: Session,
+    *,
+    rng: Random,
+    profile: ScaleProfile,
+    order_times: list[datetime],
+    statuses: list[int],
+    batch_size: int = 500,
+) -> None:
+    if len(order_times) != len(statuses):
+        raise ValueError("order_times and statuses must have the same length")
+
+    member_ids = list(session.scalars(select(Member.member_id).order_by(Member.member_id)))
+    if not member_ids:
+        raise RuntimeError("cannot generate orders without members")
+
+    candidate_batches = list(
+        session.scalars(
+            select(ProductBatch)
+            .options(joinedload(ProductBatch.product))
+            .join(ProductBatch.product)
+            .where(ProductBatch.batch_status == 1)
+            .where(ProductBatch.shelf_stock > 0)
+            .where(Product.product_status == 0)
+        )
+    )
+    if not candidate_batches:
+        raise RuntimeError("cannot generate orders without active sellable batches")
+
+    for index, (transaction_time, status) in enumerate(zip(order_times, statuses, strict=True)):
+        order_id = _next_order_id(transaction_time, index + 1)
+        member_id = rng.choice(member_ids) if rng.random() < 0.82 else None
+        last_error: Exception | None = None
+        for _attempt in range(4):
+            try:
+                lines = build_cart_lines_from_batches(
+                    rng,
+                    candidate_batches,
+                    on_date=transaction_time.date(),
+                )
+                break
+            except RuntimeError as exc:
+                last_error = exc
+                session.expire_all()
+                candidate_batches = list(
+                    session.scalars(
+                        select(ProductBatch)
+                        .options(joinedload(ProductBatch.product))
+                        .join(ProductBatch.product)
+                        .where(ProductBatch.batch_status == 1)
+                        .where(ProductBatch.shelf_stock > 0)
+                        .where(Product.product_status == 0)
+                    )
+                )
+        else:
+            raise RuntimeError(
+                "inventory plan could not produce a cart for "
+                f"{order_id} on {transaction_time.date().isoformat()}"
+            ) from last_error
+
+        create_seed_order(
+            session,
+            order_id=order_id,
+            staff_id="M1002",
+            member_id=member_id,
+            lines=lines,
+            transaction_time=transaction_time,
+        )
+        apply_seed_order_status(
+            session,
+            order_id=order_id,
+            target_status=status,
+            cashier_id="M1002",
+            admin_id="M1001",
+            transaction_time=transaction_time,
+        )
+        if (index + 1) % batch_size == 0:
+            print(f"Generated {index + 1}/{profile.orders} orders")
+
+
+def add_supplemental_logs(
+    session: Session,
+    *,
+    profile: ScaleProfile,
+    rng: Random,
+    as_of: date,
+) -> None:
+    current_logs = int(session.scalar(select(func.count()).select_from(SystemLog)) or 0)
+    remaining = max(0, profile.min_system_logs - current_logs)
+    if remaining == 0:
+        return
+
+    start, end = month_window(as_of)
+    days = _date_range(start, end)
+    repository = SystemRepository(session)
+    for index in range(remaining):
+        day = days[index % len(days)]
+        occurred_at = datetime.combine(
+            day,
+            time(rng.randrange(8, 22), rng.randrange(60), rng.randrange(60)),
+        )
+        actor_id = "M1001" if index % 3 == 0 else "M1002"
+        repository.add_log(
+            staff_id=actor_id,
+            operation_type="seed.supplemental",
+            operation_description=f"realistic seed supplemental log {index + 1}",
+            operation_time=occurred_at,
+        )
+    session.commit()
+
+
+def classify_planned_status_from_model(strategy: PromotionStrategy, as_of: date) -> str:
+    plan = PlannedPromotion(
+        strategy_id=strategy.strategy_id,
+        strategy_name=strategy.strategy_name,
+        discount_type=strategy.discount_type,
+        discount_value=strategy.discount_value,
+        threshold_amount=strategy.threshold_amount,
+        member_level_req=strategy.member_level_req,
+        start_time=strategy.start_time,
+        end_time=strategy.end_time,
+        is_permanent=bool(strategy.is_permanent_flag),
+        status=int(strategy.status),
+        product_id=strategy.product_id,
+        remarks=strategy.remarks,
+        hit_requirement=None,
+    )
+    return classify_planned_promotion(plan, as_of)
+
+
+def _promotion_hit_type(strategy: PromotionStrategy) -> str:
+    if strategy.discount_type == PromotionType.BOGO.value:
+        return "bogo"
+    if (
+        strategy.member_level_req
+        and strategy.product_id is None
+        and strategy.threshold_amount is None
+    ):
+        return "member_level"
+    if strategy.discount_type == PromotionType.REDUCTION.value:
+        return "reduction"
+    return "discount"
+
+
+def required_demo_accounts_exist(session: Session) -> bool:
+    expected = {item.account: item for item in REQUIRED_DEMO_STAFF}
+    rows = session.scalars(select(Staff).where(Staff.account.in_(expected))).all()
+    by_account = {item.account: item for item in rows}
+    for account, plan in expected.items():
+        staff = by_account.get(account)
+        if staff is None:
+            return False
+        if staff.staff_id != plan.staff_id or int(staff.staff_auth) != plan.role:
+            return False
+        if int(staff.employment_status) != 1:
+            return False
+    return True
+
+
+def count_invalid_promotion_relations(session: Session) -> int:
+    statement = (
+        select(func.count())
+        .select_from(PromotionRelation)
+        .outerjoin(Order, PromotionRelation.order_id == Order.order_id)
+        .outerjoin(
+            PromotionStrategy,
+            PromotionRelation.strategy_id == PromotionStrategy.strategy_id,
+        )
+        .where(
+            or_(
+                Order.order_id.is_(None),
+                PromotionStrategy.strategy_id.is_(None),
+                PromotionRelation.discount_amount < 0,
+            )
+        )
+    )
+    return int(session.scalar(statement) or 0)
+
+
+def count_order_total_mismatches(session: Session) -> int:
+    detail_totals = (
+        select(
+            OrderDetail.order_id.label("order_id"),
+            func.sum(OrderDetail.quantity * OrderDetail.sales_price).label("detail_total"),
+        )
+        .group_by(OrderDetail.order_id)
+        .subquery()
+    )
+    rows = session.execute(
+        select(
+            Order.order_id,
+            Order.total_amount,
+            Order.actual_amount,
+            detail_totals.c.detail_total,
+        )
+        .outerjoin(detail_totals, Order.order_id == detail_totals.c.order_id)
+    )
+    mismatches = 0
+    for _order_id, total_amount, actual_amount, detail_total in rows:
+        expected_total = Decimal(detail_total or 0).quantize(Decimal("0.01"))
+        stored_total = Decimal(total_amount or 0).quantize(Decimal("0.01"))
+        stored_actual = Decimal(actual_amount or 0).quantize(Decimal("0.01"))
+        if stored_total != expected_total or stored_actual < 0 or stored_actual > stored_total:
+            mismatches += 1
+    return mismatches
+
+
+def _date_bucket_counts(values: list[datetime]) -> tuple[int, int, int]:
+    days = {item.date() for item in values}
+    weeks = {item.date().isocalendar()[:2] for item in values}
+    months = {(item.year, item.month) for item in values}
+    return len(days), len(weeks), len(months)
+
+
+def collect_validation_summary(
+    session: Session,
+    *,
+    profile: ScaleProfile,
+    args: argparse.Namespace,
+) -> SeedValidationSummary:
+    table_models = {
+        "Staff": Staff,
+        "Suppliers": Supplier,
+        "Products": Product,
+        "ProductBatches": ProductBatch,
+        "Members": Member,
+        "PromotionStrategies": PromotionStrategy,
+        "Orders": Order,
+        "OrderDetails": OrderDetail,
+        "PromotionRelations": PromotionRelation,
+        "SystemLogs": SystemLog,
+    }
+    table_counts = {
+        name: int(session.scalar(select(func.count()).select_from(model)) or 0)
+        for name, model in table_models.items()
+    }
+    shelf_locations = [
+        item
+        for item in session.scalars(select(ProductBatch.shelf_location))
+        if item is not None and item != ""
+    ]
+    shelf_summary = validate_shelf_locations(shelf_locations)
+
+    order_times = list(session.scalars(select(Order.transaction_time)))
+    log_times = list(session.scalars(select(SystemLog.operation_time)))
+    day_buckets, week_buckets, month_buckets = _date_bucket_counts(order_times)
+
+    promotion_status_counts: dict[str, int] = {}
+    for strategy in session.scalars(select(PromotionStrategy)):
+        status = classify_planned_status_from_model(strategy, args.as_of)
+        promotion_status_counts[status] = promotion_status_counts.get(status, 0) + 1
+
+    historical_promotion_hits: dict[str, int] = {}
+    relation_rows = session.execute(
+        select(PromotionStrategy)
+        .join(PromotionRelation, PromotionRelation.strategy_id == PromotionStrategy.strategy_id)
+        .join(Order, Order.order_id == PromotionRelation.order_id)
+        .where(Order.transaction_time >= datetime.combine(month_window(args.as_of)[0], time.min))
+        .where(Order.transaction_time <= datetime.combine(args.as_of, time.max))
+    )
+    for (strategy,) in relation_rows:
+        hit_type = _promotion_hit_type(strategy)
+        historical_promotion_hits[hit_type] = historical_promotion_hits.get(hit_type, 0) + 1
+
+    order_status_counts = {
+        int(status): int(count)
+        for status, count in session.execute(
+            select(Order.order_status, func.count()).group_by(Order.order_status)
+        )
+    }
+    member_level_counts = {
+        str(level): int(count)
+        for level, count in session.execute(
+            select(Member.member_level, func.count()).group_by(Member.member_level)
+        )
+    }
+    negative_stock_rows = int(
+        session.scalar(
+            select(func.count())
+            .select_from(ProductBatch)
+            .where((ProductBatch.shelf_stock < 0) | (ProductBatch.warehouse_stock < 0))
+        )
+        or 0
+    )
+    service_log_dates = {
+        item.date()
+        for item in session.scalars(
+            select(SystemLog.operation_time).where(
+                SystemLog.operation_type.in_(
+                    [
+                        "stock.sale",
+                        "stock.rollback_sale",
+                        "points.accrue",
+                        "points.rollback",
+                        "void.request",
+                        "void.pending_review",
+                        "void.approve",
+                        "void.reject",
+                    ]
+                )
+            )
+        )
+    }
+    return SeedValidationSummary(
+        table_counts=table_counts,
+        demo_accounts_ok=required_demo_accounts_exist(session),
+        shelf_total=shelf_summary.total,
+        shelf_valid=shelf_summary.valid,
+        shelf_invalid=shelf_summary.invalid,
+        order_min_date=min((item.date() for item in order_times), default=None),
+        order_max_date=max((item.date() for item in order_times), default=None),
+        system_log_min_date=min((item.date() for item in log_times), default=None),
+        system_log_max_date=max((item.date() for item in log_times), default=None),
+        day_buckets=day_buckets,
+        week_buckets=week_buckets,
+        month_buckets=month_buckets,
+        promotion_status_counts=promotion_status_counts,
+        historical_promotion_hits=historical_promotion_hits,
+        order_status_counts=order_status_counts,
+        member_level_counts=member_level_counts,
+        negative_stock_rows=negative_stock_rows,
+        invalid_promotion_relations=count_invalid_promotion_relations(session),
+        order_total_mismatches=count_order_total_mismatches(session),
+        service_logs_collapsed_to_run_date=len(service_log_dates) <= 1 and month_buckets > 1,
+        mode=args.mode,
+        seed=args.seed,
+        scale=profile.name,
+        as_of=args.as_of,
+    )
+
+
+def run_seed(
+    session: Session,
+    *,
+    profile: ScaleProfile,
+    args: argparse.Namespace,
+) -> SeedValidationSummary:
+    rng = Random(args.seed)
+    staff = plan_staff(profile, rng)
+    suppliers = plan_suppliers(profile, rng)
+    products, batches = plan_products_and_batches(profile, rng, as_of=args.as_of)
+    members = plan_members(profile, rng)
+    promotions = plan_promotions(
+        profile,
+        rng,
+        args.as_of,
+        product_ids=[item.product_id for item in products],
+    )
+    order_times = build_order_times(profile, rng, args.as_of)
+    statuses = plan_order_statuses(profile, rng)
+    identities = build_generated_identities(
+        staff=staff,
+        suppliers=suppliers,
+        products=products,
+        batches=batches,
+        members=members,
+        promotions=promotions,
+        order_times=order_times,
+    )
+    preflight_unique_identity_sets(identities)
+
+    if args.mode == "append":
+        preflight_no_db_identity_conflicts(session, identities)
+    else:
+        clear_core_tables(session)
+        session.commit()
+
+    insert_staff(session, staff)
+    insert_suppliers(session, suppliers)
+    insert_products(session, products)
+    insert_batches(session, batches)
+    insert_members(session, members)
+    insert_promotions(session, promotions)
+    session.commit()
+
+    generate_orders(
+        session,
+        rng=rng,
+        profile=profile,
+        order_times=order_times,
+        statuses=statuses,
+        batch_size=args.batch_size,
+    )
+    add_supplemental_logs(session, profile=profile, rng=rng, as_of=args.as_of)
+    summary = collect_validation_summary(session, profile=profile, args=args)
+    print(format_validation_summary(summary))
+    assert_validation_passes(summary)
+    return summary
+
+
+def run_with_app(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
+    profile = resolve_scale_profile(args.scale)
+    load_dotenv()
+    app = create_app()
+    with app.app_context():
+        session = get_session()
+        try:
+            run_seed(session, profile=profile, args=args)
+        except Exception:
+            session.rollback()
+            raise
+    return 0
+
+
+def main() -> int:
+    return run_with_app()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
