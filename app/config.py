@@ -53,15 +53,16 @@ class BaseConfig:
         if cls.SQL_SERVER_PORT and cls.SQL_SERVER_PORT != 1433:
             server = f"tcp:{server},{cls.SQL_SERVER_PORT}"
 
-        return ";".join(
-            [
-                f"DRIVER={{{cls.SQL_SERVER_DRIVER}}}",
-                f"SERVER={server}",
-                f"DATABASE={cls.SQL_SERVER_DATABASE}",
-                f"UID={cls.SQL_SERVER_USERNAME}",
-                f"PWD={cls.SQL_SERVER_PASSWORD}",
-            ]
-        )
+        parts = [
+            f"DRIVER={{{cls.SQL_SERVER_DRIVER}}}",
+            f"SERVER={server}",
+            f"DATABASE={cls.SQL_SERVER_DATABASE}",
+            f"UID={cls.SQL_SERVER_USERNAME}",
+            f"PWD={cls.SQL_SERVER_PASSWORD}",
+        ]
+        if cls.SQL_SERVER_TRUST_SERVER_CERTIFICATE:
+            parts.append("TrustServerCertificate=yes")
+        return ";".join(parts)
 
     @classmethod
     def build_database_url(cls) -> str:
