@@ -1,16 +1,16 @@
-# Scripts Usage
+# 脚本使用说明
 
-## Realistic Demo Seed Data
+## 真实演示种子数据
 
-Run from the project root:
+在项目根目录运行：
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\seed_realistic_data.py --seed 20260528 --scale large --mode clear --as-of 2026-05-28 --yes
 ```
 
-This command reads SQL Server settings from `.env`, clears and regenerates core business demo data, and preserves `HelpDoc` plus reference tables.
+该命令会读取 `.env` 中的 SQL Server 连接配置，清空并重新生成核心业务演示数据，同时保留 `HelpDoc` 和数据库参考表。
 
-Generated login accounts:
+生成后的登录账号：
 
 ```text
 admin01 / password123
@@ -19,25 +19,25 @@ warehouse01 / password123
 finance01 / password123
 ```
 
-Useful variants:
+常用变体：
 
 ```powershell
-# Faster smoke run with less data
+# 小规模快速试跑
 .\.venv\Scripts\python.exe scripts\seed_realistic_data.py --seed 20260528 --scale small --mode clear --as-of 2026-05-28 --yes
 
-# Medium-size demo
+# 中等规模演示数据
 .\.venv\Scripts\python.exe scripts\seed_realistic_data.py --seed 20260528 --scale medium --mode clear --as-of 2026-05-28 --yes
 ```
 
-Important options:
+重要参数：
 
-- `--seed`: repeatable random seed.
-- `--scale`: `small`, `medium`, or `large`.
-- `--mode clear`: final demo mode. Destructively clears generated business tables, then inserts fresh data in one transaction.
-- `--mode append`: experimental preflight only. It checks identity conflicts and then stops before insertion.
-- `--as-of`: anchor date for the 12-month order window, batches, promotions, and logs.
-- `--yes`: required for destructive `clear` mode.
+- `--seed`：可重复的随机种子。
+- `--scale`：数据规模，可选 `small`、`medium`、`large`。
+- `--mode clear`：最终演示模式。会清空生成类业务表，并在一个事务中插入新数据。
+- `--mode append`：实验性预检模式。只检查编号、账号、手机号等冲突，检查后会停止，不写入数据。
+- `--as-of`：锚定日期，用于决定最近 12 个月订单窗口、批次、促销和日志时间。
+- `--yes`：执行破坏性 `clear` 模式时必须提供。
 
-After the script finishes, check the printed validation summary. Any validation failure rolls back the generated data.
+脚本结束后查看打印出的 validation summary。只要校验失败，生成数据会回滚。
 
-Full operational notes are in `docs/operations.md`.
+完整运维说明见 `docs/operations.md`。
