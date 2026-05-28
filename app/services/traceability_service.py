@@ -8,7 +8,7 @@ from math import ceil
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app.models.order_detail import OrderDetail
+
 from app.models.product_batch import ProductBatch
 from app.repositories.system_repository import SystemRepository
 from app.services.common import format_quantity
@@ -127,28 +127,6 @@ class TraceabilityService:
         paged = activities[start:end]
 
         return paged, total, total_pages, page
-
-    def _collect_order_details(self, batch_id: str) -> list[dict[str, object]]:
-        statement = (
-            select(OrderDetail)
-            .options(joinedload(OrderDetail.order))
-            .where(OrderDetail.batch_id == batch_id)
-            .order_by(OrderDetail.order_detail_id)
-        )
-        details = list(self.session.scalars(statement))
-        return [
-            {
-                "orderId": detail.order_id,
-                "orderDetailId": detail.order_detail_id,
-                "quantity": format_quantity(detail.quantity),
-                "salesPrice": f"{detail.sales_price:.2f}",
-                "transactionTime": format_display(detail.order.transaction_time)
-                if detail.order
-                else None,
-                "orderStatus": detail.order.order_status if detail.order else None,
-            }
-            for detail in details
-        ]
 
     @staticmethod
     def _parse_log_payload(raw: str) -> dict[str, object]:
