@@ -222,40 +222,14 @@
         </tbody>
       </table>
     </div>
-  </div>
-</div>
-
-<div class="card ui-data-card">
-  <div class="card-body">
-    <h2 class="h5 mb-3">关联销售明细</h2>
-    <div class="table-responsive">
-      <table class="table ui-table align-middle mb-0">
-        <thead>
-          <tr>
-            <th>订单号</th>
-            <th>明细号</th>
-            <th>时间</th>
-            <th>数量</th>
-            <th>销售单价</th>
-            <th>订单状态</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for order in orders %}
-          <tr>
-            <td>{{ order.orderId }}</td>
-            <td>{{ order.orderDetailId }}</td>
-            <td>{{ order.transactionTime or "-" }}</td>
-            <td>{{ order.quantity }}</td>
-            <td>{{ order.salesPrice }}</td>
-            <td>{{ order.orderStatus or "-" }}</td>
-          </tr>
-          {% else %}
-          {{ ui.empty_state("当前批次还没有关联销售明细。", colspan=6) }}
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+    {{ ui.pagination(
+      previous_url,
+      next_url,
+      hasPrevious,
+      hasNext,
+      "第 " ~ filters.page ~ " / " ~ totalPages ~ " 页",
+      "批次追溯活动分页"
+    ) }}
   </div>
 </div>
 {% endblock %}
