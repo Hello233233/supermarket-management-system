@@ -5,7 +5,6 @@
 {{ ui.page_header(
   "新增员工" if form_mode == "create" else "编辑员工 " ~ staff_member.staff_id,
   "维护员工账号、角色、在职状态和联系方式。",
-  back_href=url_for('staff.list_staff'),
   icon_name="staff"
 ) }}
 <div class="row justify-content-center">

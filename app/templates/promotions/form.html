@@ -6,7 +6,6 @@
 {{ ui.page_header(
   form_title or "新增促销策略",
   "维护策略的优惠类型、适用范围、生效时间和状态。",
-  back_href=back_url if back_url else url_for('promotions.list_promotions'),
   icon_name="promotions"
 ) }}
 
@@ -127,11 +126,7 @@
       </div>
       <div class="col-12">
         <div class="d-flex justify-content-between align-items-center mt-4" data-ui-action-bar>
-          {% if back_url %}
-          <a class="btn btn-outline-secondary" href="{{ back_url }}">返回</a>
-          {% else %}
-          <span></span>
-          {% endif %}
+          <a class="btn btn-outline-secondary" href="{{ back_url if back_url else url_for('promotions.list_promotions') }}">返回</a>
           <button type="submit" class="btn btn-primary">{{ submit_label or "保存策略" }}</button>
         </div>
       </div>
