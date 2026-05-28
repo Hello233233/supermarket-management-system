@@ -8,12 +8,11 @@ from math import ceil
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-
 from app.models.product_batch import ProductBatch
 from app.repositories.system_repository import SystemRepository
 from app.services.common import format_quantity
 from app.utils.errors import NotFoundError
-from app.utils.formatting import format_audit_display, format_display
+from app.utils.formatting import format_audit_display
 
 LIFECYCLE_LABELS = {
     "inbound": "入库",
