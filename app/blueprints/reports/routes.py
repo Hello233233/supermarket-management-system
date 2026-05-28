@@ -100,12 +100,17 @@ def export_alerts():
 @reports_bp.get("/traceability/<batch_id>")
 @roles_required(StaffRole.ADMIN, StaffRole.WAREHOUSE, StaffRole.FINANCE)
 def traceability(batch_id: str):
-    payload = TraceabilityService(get_session()).get_traceability(batch_id)
+    page = int(request.args.get("page", 1))
+    payload = TraceabilityService(get_session()).get_traceability(batch_id, page=page)
     if _wants_json():
         return jsonify(payload)
+    previous_url = url_for("reports.traceability", batch_id=batch_id, page=page - 1)
+    next_url = url_for("reports.traceability", batch_id=batch_id, page=page + 1)
     return render_template(
         "reports/traceability.html",
         page_title=f"批次追溯 {batch_id}",
+        previous_url=previous_url,
+        next_url=next_url,
         **payload,
     )
 
