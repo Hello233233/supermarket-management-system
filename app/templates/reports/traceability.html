@@ -22,40 +22,45 @@
 
 {# ── 将 metadata 拆分为「已知字段」和「其他字段」两组 ── #}
 {% macro render_metadata(metadata) -%}
-  {% set known_items = [] %}
-  {% set other_items = [] %}
+  {% set ns = namespace(has_known=false, has_other=false) %}
   {% for key, value in metadata.items() %}
     {% if key in metadata_field_map %}
-      {% do known_items.append((key, value)) %}
+      {% set ns.has_known = true %}
     {% else %}
-      {% do other_items.append((key, value)) %}
+      {% set ns.has_other = true %}
     {% endif %}
   {% endfor %}
 
   <div class="metadata-detail-inner">
-    {% if known_items %}
+    {% if ns.has_known %}
     <table class="table table-sm metadata-table">
       <tbody>
-        {% for key, value in known_items %}
+        {% for key, value in metadata.items() %}
+        {% if key in metadata_field_map %}
         <tr>
           <th data-field="{{ key }}">{{ metadata_field_map[key] }}</th>
           <td>{{ render_metadata_value(value) }}</td>
         </tr>
+        {% endif %}
         {% endfor %}
       </tbody>
     </table>
     {% endif %}
 
-    {% if other_items %}
+    {% if ns.has_other %}
     <div class="metadata-other-section">
       <div class="metadata-section-label">其他信息</div>
       <table class="table table-sm metadata-table">
         <tbody>
-          {% for key, value in other_items %}
+          {% set other_index = namespace(idx=0) %}
+          {% for key, value in metadata.items() %}
+          {% if key not in metadata_field_map %}
+          {% set other_index.idx = other_index.idx + 1 %}
           <tr>
-            <th data-field="{{ key }}">字段 {{ loop.index }}</th>
+            <th data-field="{{ key }}">字段 {{ other_index.idx }}</th>
             <td>{{ render_metadata_value(value) }}</td>
           </tr>
+          {% endif %}
           {% endfor %}
         </tbody>
       </table>
