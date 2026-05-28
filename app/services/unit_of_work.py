@@ -17,15 +17,20 @@ from app.services.audit_log_service import AuditLogService
 
 class UnitOfWork:
     def __init__(
-        self, session_factory: sessionmaker | None = None, *, session: Session | None = None
+        self,
+        session_factory: sessionmaker | None = None,
+        *,
+        session: Session | None = None,
+        commit_on_exit: bool = True,
     ) -> None:
         self._session_factory = session_factory
         self.session = session
         self._owns_session = session is None
+        self._commit_on_exit = commit_on_exit
 
     @classmethod
-    def from_session(cls, session: Session) -> UnitOfWork:
-        return cls(session=session)
+    def from_session(cls, session: Session, *, commit_on_exit: bool = True) -> UnitOfWork:
+        return cls(session=session, commit_on_exit=commit_on_exit)
 
     def __enter__(self) -> UnitOfWork:
         if self.session is None:
@@ -56,7 +61,10 @@ class UnitOfWork:
 
     def __exit__(self, exc_type, exc, _tb) -> None:
         if exc_type is None:
-            self.commit()
+            if self._commit_on_exit:
+                self.commit()
+            elif self.session is not None:
+                self.session.flush()
         else:
             self.rollback()
 

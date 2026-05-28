@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime
 
 from sqlalchemy.orm import Session
 
@@ -18,12 +19,18 @@ class VoidRejectionService:
         self.session = session
 
     def reject(
-        self, order_id: str, payload: Mapping[str, object], *, actor_id: str
+        self,
+        order_id: str,
+        payload: Mapping[str, object],
+        *,
+        actor_id: str,
+        occurred_at: datetime | None = None,
+        commit_on_exit: bool = True,
     ) -> dict[str, object]:
         self._validate_whole_order_only(payload)
         reason = str(payload.get("reason") or payload.get("remark") or "").strip() or None
 
-        with UnitOfWork.from_session(self.session) as uow:
+        with UnitOfWork.from_session(self.session, commit_on_exit=commit_on_exit) as uow:
             order = uow.orders.get_by_id_for_update(order_id)
             if order is None:
                 raise NotFoundError(f"未找到订单 {order_id}。")
@@ -43,6 +50,7 @@ class VoidRejectionService:
                     "reason": reason,
                     "status": OrderStatus.VOID_REJECTED.key,
                 },
+                occurred_at=occurred_at,
             )
             return {
                 "orderId": order_id,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from app.services.unit_of_work import UnitOfWork
@@ -247,7 +247,13 @@ class StockService:
         )
 
     def rollback_sale(
-        self, batch_id: str, quantity: Decimal | int | float | str, *, actor_id: str, source: str
+        self,
+        batch_id: str,
+        quantity: Decimal | int | float | str,
+        *,
+        actor_id: str,
+        source: str,
+        occurred_at: datetime | None = None,
     ) -> None:
         amount = self._normalize(quantity)
         batch = self.uow.product_batches.get_by_id_for_update(batch_id)
@@ -260,10 +266,17 @@ class StockService:
             operation_type="stock.rollback_sale",
             message=f"已回滚批次 {batch_id} 的销售库存。",
             metadata={"batch_id": batch_id, "quantity": str(amount), "source": source},
+            occurred_at=occurred_at,
         )
 
     def sell(
-        self, batch_id: str, quantity: Decimal | int | float | str, *, actor_id: str, source: str
+        self,
+        batch_id: str,
+        quantity: Decimal | int | float | str,
+        *,
+        actor_id: str,
+        source: str,
+        occurred_at: datetime | None = None,
     ) -> None:
         amount = self._normalize(quantity)
         batch = self.uow.product_batches.get_by_id_for_update(batch_id)
@@ -280,4 +293,5 @@ class StockService:
             operation_type="stock.sale",
             message=f"已销售批次 {batch_id} 的货架库存。",
             metadata={"batch_id": batch_id, "quantity": str(amount), "source": source},
+            occurred_at=occurred_at,
         )
