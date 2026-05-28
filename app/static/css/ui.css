@@ -189,7 +189,7 @@
 
 .ui-pagination {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr);
   align-items: center;
   gap: 0.75rem;
   margin-top: 1rem;
@@ -208,6 +208,23 @@
 
 .ui-pagination__next {
   justify-self: end;
+}
+
+.ui-pagination__jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  justify-self: center;
+  white-space: nowrap;
+}
+
+.ui-pagination__jump .form-control {
+  width: 5rem;
+}
+
+.ui-pagination__jump-text {
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
 }
 
 .ui-empty-state {
@@ -594,6 +611,16 @@
 
   .ui-pagination__label {
     width: 100%;
+  }
+
+  .ui-pagination__jump,
+  .ui-pagination__previous,
+  .ui-pagination__next {
+    justify-self: stretch;
+  }
+
+  .ui-pagination__jump {
+    justify-content: center;
   }
 
   .sales-date-field__panel {

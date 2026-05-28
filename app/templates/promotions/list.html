@@ -19,7 +19,7 @@
 
 <div class="card ui-filter-card">
   <div class="card-body">
-    <div class="text-muted small mb-3">当前共 {{ strategies|length }} 条策略记录。</div>
+    <div class="text-muted small mb-3">当前共 {{ total }} 条策略记录，每页 {{ filters.pageSize }} 条。</div>
     <form class="row g-3" method="get" action="{{ url_for('promotions.list_promotions') }}">
       <div class="col-md-3">
         {{ date_field("start", "start", "开始日期", filters.start or "") }}
@@ -146,6 +146,15 @@
     </div>
   </div>
 </div>
+
+{{ ui.pagination(
+  previous_url,
+  next_url,
+  has_previous,
+  has_next,
+  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页",
+  "促销策略分页"
+) }}
 {% endblock %}
 
 {% block extra_scripts %}

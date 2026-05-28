@@ -8,7 +8,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from math import ceil
 
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models.enums import OrderStatus
@@ -17,7 +17,6 @@ from app.models.order_detail import OrderDetail
 from app.models.product import Product
 from app.models.product_batch import ProductBatch
 from app.services.common import format_quantity
-from app.services.report_chart_service import ChartFilters, ReportChartService
 from app.services.sales_query_service import SalesQueryService
 from app.utils.errors import ValidationError
 from app.utils.formatting import format_date_display, format_display
@@ -59,63 +58,12 @@ class ReportService:
         paginate: bool = True,
     ) -> dict[str, object]:
         filters = self.parse_sales_filters(payload)
-        orders = self._list_orders(filters, paginate=False)
-
-        gross_sales = sum((order.total_amount for order in orders), start=Decimal("0.00"))
-        net_sales = sum(
-            (
-                order.actual_amount
-                for order in orders
-                if SalesQueryService.counts_toward_sales(order)
-            ),
-            start=Decimal("0.00"),
-        )
-        discount_amount = sum(
-            (order.total_amount - order.actual_amount for order in orders),
-            start=Decimal("0.00"),
-        )
-
-        total = len(orders)
+        summary = self._sales_summary(filters)
+        total = int(summary["order_count"])
         total_pages = max(1, ceil(total / filters.page_size)) if total else 1
         if total and filters.page > total_pages:
             filters.page = total_pages
-        if paginate:
-            start_index = (filters.page - 1) * filters.page_size
-            end_index = start_index + filters.page_size
-            visible_orders = orders[start_index:end_index]
-        else:
-            visible_orders = orders
-
-        granularity = str(payload.get("granularity") or "day").strip().lower()
-        if granularity not in {"day", "week", "month", "year"}:
-            granularity = "day"
-
-        try:
-            chart = ReportChartService(self.session)
-            chart_filters = ChartFilters(
-                status=filters.status,
-                staff_id=filters.staff_id,
-                product_id=filters.product_id,
-                supplier_id=filters.supplier_id,
-                batch_id=filters.batch_id,
-                start=filters.start,
-                end=filters.end,
-            )
-            chart_data = {
-                "trend": chart.trend_data(chart_filters, granularity),
-                "category": chart.category_data(chart_filters),
-                "memberRatio": chart.member_ratio(chart_filters),
-                "memberLevel": chart.member_level_data(chart_filters),
-                "granularity": granularity,
-            }
-        except Exception:
-            chart_data = {
-                "trend": [],
-                "category": [],
-                "memberRatio": {"member": "0.00", "nonMember": "0.00"},
-                "memberLevel": [],
-                "granularity": granularity,
-            }
+        visible_orders = self._list_orders(filters, paginate=paginate)
 
         return {
             "filters": {
@@ -131,17 +79,12 @@ class ReportService:
             },
             "summary": {
                 "orderCount": total,
-                "countedOrders": sum(
-                    1 for order in orders if SalesQueryService.counts_toward_sales(order)
-                ),
-                "voidedOrders": sum(
-                    1 for order in orders if order.order_status == int(OrderStatus.VOIDED)
-                ),
-                "grossSales": f"{gross_sales:.2f}",
-                "netSales": f"{net_sales:.2f}",
-                "discountAmount": f"{discount_amount:.2f}",
+                "countedOrders": int(summary["counted_orders"]),
+                "voidedOrders": int(summary["voided_orders"]),
+                "grossSales": f"{summary['gross_sales']:.2f}",
+                "netSales": f"{summary['net_sales']:.2f}",
+                "discountAmount": f"{summary['discount_amount']:.2f}",
             },
-            "chartData": chart_data,
             "total": total,
             "totalPages": total_pages,
             "hasPrevious": paginate and filters.page > 1,
@@ -213,7 +156,52 @@ class ReportService:
                 .joinedload(Product.supplier),
             )
         )
-        # Push all filters to SQL WHERE
+        stmt = self._apply_sales_filters(stmt, filters)
+        stmt = stmt.order_by(Order.transaction_time.desc(), Order.order_id.desc())
+        if paginate:
+            offset = (filters.page - 1) * filters.page_size
+            stmt = stmt.offset(offset).limit(filters.page_size)
+        return list(self.session.scalars(stmt))
+
+    def _sales_summary(self, filters: SalesReportFilters) -> dict[str, Decimal | int]:
+        zero = Decimal("0.00")
+        counted_condition = Order.order_status != int(OrderStatus.VOIDED)
+        voided_condition = Order.order_status == int(OrderStatus.VOIDED)
+        stmt = self._apply_sales_filters(
+            select(
+                func.count(Order.order_id).label("order_count"),
+                func.coalesce(
+                    func.sum(case((counted_condition, 1), else_=0)),
+                    0,
+                ).label("counted_orders"),
+                func.coalesce(
+                    func.sum(case((voided_condition, 1), else_=0)),
+                    0,
+                ).label("voided_orders"),
+                func.coalesce(func.sum(Order.total_amount), zero).label("gross_sales"),
+                func.coalesce(
+                    func.sum(case((counted_condition, Order.actual_amount), else_=zero)),
+                    zero,
+                ).label("net_sales"),
+                func.coalesce(
+                    func.sum(Order.total_amount - Order.actual_amount),
+                    zero,
+                ).label("discount_amount"),
+            ),
+            filters,
+        )
+        row = self.session.execute(stmt).one()
+        return {
+            "order_count": int(row.order_count or 0),
+            "counted_orders": int(row.counted_orders or 0),
+            "voided_orders": int(row.voided_orders or 0),
+            "gross_sales": row.gross_sales or zero,
+            "net_sales": row.net_sales or zero,
+            "discount_amount": row.discount_amount or zero,
+        }
+
+    @staticmethod
+    def _apply_sales_filters(stmt, filters: SalesReportFilters):
         if filters.status is not None:
             stmt = stmt.where(Order.order_status == filters.status)
         if filters.staff_id:
@@ -238,15 +226,9 @@ class ReportService:
             )
         if filters.batch_id:
             stmt = stmt.where(
-                Order.order_details.any(
-                    OrderDetail.batch_id.contains(filters.batch_id)
-                )
+                Order.order_details.any(OrderDetail.batch_id.contains(filters.batch_id))
             )
-        stmt = stmt.order_by(Order.transaction_time.desc(), Order.order_id.desc())
-        if paginate:
-            offset = (filters.page - 1) * filters.page_size
-            stmt = stmt.offset(offset).limit(filters.page_size)
-        return list(self.session.scalars(stmt))
+        return stmt
 
     def _list_batches(self, *, include_archived: bool = False) -> list[ProductBatch]:
         statement = (

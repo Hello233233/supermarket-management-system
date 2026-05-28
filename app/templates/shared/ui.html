@@ -27,7 +27,7 @@
 </div>
 {%- endmacro %}
 
-{% macro pagination(previous_href, next_href, has_previous, has_next, label, aria_label="分页") -%}
+{% macro pagination(previous_href, next_href, has_previous, has_next, label, aria_label="分页", current_page=none) -%}
 <nav class="ui-pagination" aria-label="{{ aria_label }}">
   <a
     class="btn btn-outline-secondary ui-pagination__previous {% if not has_previous %}disabled{% endif %}"
@@ -35,6 +35,27 @@
     {% if not has_previous %}aria-disabled="true"{% endif %}
   >上一页</a>
   <div class="ui-pagination__label">{{ label }}</div>
+  <form class="ui-pagination__jump" method="get">
+    {% for key, values in request.args.lists() %}
+      {% if key not in ("page", "selected_batch_id") %}
+        {% for value in values %}
+    <input type="hidden" name="{{ key }}" value="{{ value }}">
+        {% endfor %}
+      {% endif %}
+    {% endfor %}
+    <label class="visually-hidden" for="pagination-page">跳至页码</label>
+    <span class="ui-pagination__jump-text">跳至</span>
+    <input
+      class="form-control form-control-sm"
+      id="pagination-page"
+      name="page"
+      type="number"
+      min="1"
+      value="{{ current_page or request.args.get('page', 1) }}"
+    >
+    <span class="ui-pagination__jump-text">页</span>
+    <button class="btn btn-sm btn-outline-secondary" type="submit">跳转</button>
+  </form>
   <a
     class="btn btn-outline-secondary ui-pagination__next {% if not has_next %}disabled{% endif %}"
     href="{% if has_next %}{{ next_href }}{% else %}#{% endif %}"

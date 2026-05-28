@@ -5,8 +5,10 @@ from __future__ import annotations
 import calendar
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
+from math import ceil
 
 from sqlalchemy.orm import Session
 
@@ -18,6 +20,36 @@ from app.services.member_level_service import MemberLevelService
 from app.services.unit_of_work import UnitOfWork
 from app.utils.errors import ConflictError, NotFoundError, ValidationError
 from app.utils.formatting import truncate_to_seconds
+
+
+@dataclass(slots=True)
+class PromotionListFilters:
+    query: str = ""
+    status: str = "all"
+    start_date: date | None = None
+    end_date: date | None = None
+    permanent: str | None = None
+    page: int = 1
+    page_size: int = 20
+
+
+@dataclass(slots=True)
+class PromotionListResult:
+    filters: PromotionListFilters
+    items: list[PromotionStrategy]
+    total: int
+
+    @property
+    def total_pages(self) -> int:
+        return max(1, ceil(self.total / self.filters.page_size)) if self.total else 1
+
+    @property
+    def has_previous(self) -> bool:
+        return self.filters.page > 1
+
+    @property
+    def has_next(self) -> bool:
+        return self.filters.page < self.total_pages
 
 
 class PromotionAdminService:
@@ -52,6 +84,50 @@ class PromotionAdminService:
             end_date=end_date,
             permanent=permanent,
         )
+
+    def list_strategy_page(
+        self,
+        *,
+        query: str | None = None,
+        status: str | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        permanent: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> PromotionListResult:
+        filters = PromotionListFilters(
+            query=query or "",
+            status=status or "all",
+            start_date=start_date,
+            end_date=end_date,
+            permanent=permanent,
+            page=page,
+            page_size=page_size,
+        )
+        keywords = tuple(self._split_keywords(filters.query))
+        resolved_status = self._resolve_status(filters.status)
+        items, total = self.promotions.list_filtered_paginated(
+            keywords=keywords,
+            status=resolved_status,
+            start_date=filters.start_date,
+            end_date=filters.end_date,
+            permanent=filters.permanent,
+            page=filters.page,
+            page_size=filters.page_size,
+        )
+        if total and filters.page > max(1, ceil(total / filters.page_size)):
+            filters.page = max(1, ceil(total / filters.page_size))
+            items, total = self.promotions.list_filtered_paginated(
+                keywords=keywords,
+                status=resolved_status,
+                start_date=filters.start_date,
+                end_date=filters.end_date,
+                permanent=filters.permanent,
+                page=filters.page,
+                page_size=filters.page_size,
+            )
+        return PromotionListResult(filters=filters, items=items, total=total)
 
     def create_strategy(self, payload: Mapping[str, object], *, actor_id: str) -> PromotionStrategy:
         strategy_id = str(payload.get("strategy_id") or payload.get("strategyId") or "").strip()
@@ -371,6 +447,18 @@ class PromotionAdminService:
             return date.fromisoformat(normalized)
         except (ValueError, TypeError):
             return None
+
+    @staticmethod
+    def _parse_positive_int(raw_value: object, *, default: int) -> int:
+        if raw_value in (None, ""):
+            return default
+        try:
+            parsed = int(raw_value)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError("分页参数不正确。") from exc
+        if parsed < 1:
+            raise ValidationError("分页参数不正确。")
+        return parsed
 
     @staticmethod
     def _split_keywords(query: str) -> list[str]:

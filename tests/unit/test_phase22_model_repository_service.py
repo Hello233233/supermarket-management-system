@@ -317,3 +317,35 @@ def test_phase22_promotion_repository_filters_permanent_and_business_statuses(
         item.strategy_id
         for item in repository.list_filtered(keywords=(), permanent="1", now=now)
     } == {"PROMO-PERM-ACTIVE", "PROMO-PERM-FUTURE"}
+
+
+def test_phase22_promotion_repository_paginated_filter_returns_page_and_total(
+    db_session,
+) -> None:
+    now = datetime(2026, 5, 13, 12, 0, 0)
+    for index in range(1, 22):
+        db_session.add(
+            PromotionStrategy(
+                strategy_id=f"PROMO-PAGE-{index:02d}",
+                strategy_name=f"Page Promotion {index:02d}",
+                discount_type=PromotionType.DISCOUNT.value,
+                discount_value=0.10,
+                threshold_amount=100,
+                start_time=now + timedelta(seconds=index),
+                end_time=now + timedelta(days=7),
+                is_permanent_flag=False,
+                status=RecordStatus.ACTIVE.value,
+            )
+        )
+    db_session.commit()
+
+    repository = PromotionRepository(db_session)
+    items, total = repository.list_filtered_paginated(
+        keywords=("PROMO-PAGE",),
+        page=2,
+        page_size=20,
+        now=now,
+    )
+
+    assert total == 21
+    assert [item.strategy_id for item in items] == ["PROMO-PAGE-01"]

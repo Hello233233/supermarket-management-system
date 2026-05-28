@@ -100,26 +100,67 @@ def _search_filters() -> dict[str, object]:
         "start": str(request.args.get("start") or "").strip() or None,
         "end": str(request.args.get("end") or "").strip() or None,
         "permanent": request.args.get("permanent") or None,
+        "page": PromotionAdminService._parse_positive_int(request.args.get("page"), default=1),
+        "pageSize": 20,
     }
 
 
-def _render_promotions_list(session, *, status_code: int = 200):
+def _promotion_list_result(session):
     filters = _search_filters()
     start_date = PromotionAdminService._parse_date(filters["start"])  # type: ignore[arg-type]
     end_date = PromotionAdminService._parse_date(filters["end"])  # type: ignore[arg-type]
-    strategies = PromotionAdminService(session).list_strategies(
+    result = PromotionAdminService(session).list_strategy_page(
         query=_search_query(),
         status=str(filters["status"]) if filters["status"] != "all" else None,
         start_date=start_date,
         end_date=end_date,
         permanent=str(filters["permanent"]) if filters["permanent"] else None,
+        page=int(filters["page"]),
+        page_size=int(filters["pageSize"]),
     )
+    filters["page"] = result.filters.page
+    filters["pageSize"] = result.filters.page_size
+    return filters, result
+
+
+def _promotion_filter_query(filters: dict[str, object]) -> dict[str, object]:
+    query: dict[str, object] = {}
+    mappings = (
+        ("q", "query"),
+        ("status", "status"),
+        ("start", "start"),
+        ("end", "end"),
+        ("permanent", "permanent"),
+    )
+    for query_key, filter_key in mappings:
+        value = filters.get(filter_key)
+        if value not in (None, "", "all"):
+            query[query_key] = value
+    return query
+
+
+def _render_promotions_list(session, *, status_code: int = 200):
+    filters, result = _promotion_list_result(session)
+    filter_query = _promotion_filter_query(filters)
+    page = int(filters["page"])
     return (
         render_template(
             "promotions/list.html",
             page_title="促销策略",
-            strategies=strategies,
+            strategies=result.items,
             filters=filters,
+            total=result.total,
+            total_pages=result.total_pages,
+            has_previous=result.has_previous,
+            has_next=result.has_next,
+            previous_url=url_for(
+                "promotions.list_promotions",
+                **{**filter_query, "page": page - 1},
+            ),
+            next_url=url_for(
+                "promotions.list_promotions",
+                **{**filter_query, "page": page + 1},
+            ),
             business_status=_business_status,
             business_status_label=_business_status_label,
             business_status_badge=_business_status_badge,
@@ -181,17 +222,8 @@ def _render_promotion_form(
 @roles_required(StaffRole.ADMIN, StaffRole.FINANCE)
 def list_promotions():
     session = get_session()
-    filters = _search_filters()
-    start_date = PromotionAdminService._parse_date(filters["start"])  # type: ignore[arg-type]
-    end_date = PromotionAdminService._parse_date(filters["end"])  # type: ignore[arg-type]
-    strategies = PromotionAdminService(session).list_strategies(
-        query=_search_query(),
-        status=str(filters["status"]) if filters["status"] != "all" else None,
-        start_date=start_date,
-        end_date=end_date,
-        permanent=str(filters["permanent"]) if filters["permanent"] else None,
-    )
     if _wants_json():
+        filters, result = _promotion_list_result(session)
         return jsonify(
             {
                 "query": filters["query"],
@@ -199,7 +231,12 @@ def list_promotions():
                 "start": filters["start"],
                 "end": filters["end"],
                 "permanent": filters["permanent"],
-                "strategies": [_serialize_strategy(item) for item in strategies],
+                "filters": filters,
+                "total": result.total,
+                "totalPages": result.total_pages,
+                "hasPrevious": result.has_previous,
+                "hasNext": result.has_next,
+                "strategies": [_serialize_strategy(item) for item in result.items],
             }
         )
     return _render_promotions_list(session)

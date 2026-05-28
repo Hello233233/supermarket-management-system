@@ -8,12 +8,14 @@ from io import BytesIO
 from pathlib import Path
 
 from openpyxl import load_workbook
+from sqlalchemy import event
 
 from app.models import OrderDetail, Product, SystemLog
 from app.models.enums import StaffRole
 from app.models.promotion import PromotionStrategy
 from app.services.help_service import HelpService
 from app.services.system_service import SystemService
+from app.utils.db import get_engine
 from app.utils.errors import DatabaseOperationError
 from app.utils.maintenance import enter_maintenance_mode, exit_maintenance_mode
 from tests.conftest import seed_batch, seed_order, seed_product_graph, seed_promotion, seed_staff
@@ -644,13 +646,14 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
     assert "supplier_id=SUP1" in html
     assert "batch_id=B-SALES" in html
 
-    # Chart data is embedded as JSON in the page
-    assert 'id="chart-data"' in html
-    assert 'type="application/json"' in html
-    assert '"trend"' in html
-    assert '"category"' in html
-    assert '"memberRatio"' in html
-    assert '"granularity"' in html
+    # Chart data is lazy-loaded; first render should keep the page light.
+    assert 'id="chart-data"' not in html
+    assert 'id="lookup-data"' not in html
+    assert 'data-chart-loaded="false"' in html
+    assert 'data-chart-endpoint="/reports/sales/trend"' in html
+    assert 'data-chart-endpoint="/reports/sales/category"' in html
+    assert 'data-chart-endpoint="/reports/sales/member-level"' in html
+    assert 'data-lookup-endpoint="/reports/sales/lookup"' in html
     # Granularity options are still present (in gear panels)
     assert "按天" in html
     assert "按周" in html
@@ -669,13 +672,13 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
     assert 'chart-settings-btn' in html
     assert 'chart-eye-btn' in html
     assert 'chart-settings-collapse' in html
-    # Lookup data for comparison search
-    assert 'id="lookup-data"' in html
     # Comparison chart card
     assert 'id="compare-chart"' in html
     assert 'id="compare-search"' in html
     assert 'id="compare-tags"' in html
     assert 'id="compare-empty"' in html
+    assert "跳至" in html
+    assert 'name="page"' in html
     # Detail table should keep neutral striped rows; status color belongs only on badges.
     assert "table-success" not in html
     assert "table-warning" not in html
@@ -695,37 +698,39 @@ def test_sales_report_page_exposes_query_and_downloads_without_server_export_dir
     for bootstrap_status_color in ("#dc3545", "#fd7e14", "#d63384", "#6f42c1"):
         assert bootstrap_status_color not in chart_script
 
-    # JSON parse the chart data and verify structure
-    match = re.search(
-        r'<script type="application/json" id="chart-data">(.+?)</script>',
-        html,
-        re.DOTALL,
-    )
-    assert match is not None, "chart-data JSON block missing"
-    import json
-    parsed = json.loads(match.group(1))
-    assert "trend" in parsed
-    assert "category" in parsed
-    assert "memberRatio" in parsed
-    assert "granularity" in parsed
-    assert isinstance(parsed["trend"], list)
-    assert isinstance(parsed["category"], list)
-    assert isinstance(parsed["memberRatio"], dict)
-    assert parsed["trend"], "seeded order should produce trend chart data"
-    assert parsed["category"], "seeded order should produce category chart data"
-    # orderCount added to category data
-    assert "orderCount" in parsed["category"][0]
-    # Verify member ratio has both keys
-    assert "member" in parsed["memberRatio"]
-    assert "nonMember" in parsed["memberRatio"]
-    # Verify member level data exists and has correct structure
-    assert "memberLevel" in parsed
-    assert isinstance(parsed["memberLevel"], list)
-    if parsed["memberLevel"]:
-        ml_item = parsed["memberLevel"][0]
+    trend_response = client.get("/reports/sales/trend", query_string=query)
+    trend_payload = trend_response.get_json()
+    assert trend_response.status_code == 200
+    assert trend_payload["trend"], "seeded order should produce trend chart data"
+    assert trend_payload["granularity"] == "day"
+
+    category_response = client.get("/reports/sales/category", query_string=query)
+    category_payload = category_response.get_json()
+    assert category_response.status_code == 200
+    assert category_payload["category"], "seeded order should produce category chart data"
+    assert "orderCount" in category_payload["category"][0]
+
+    member_response = client.get("/reports/sales/member-level", query_string=query)
+    member_payload = member_response.get_json()
+    assert member_response.status_code == 200
+    assert "memberLevel" in member_payload
+    assert "memberRatio" in member_payload
+    assert "member" in member_payload["memberRatio"]
+    assert "nonMember" in member_payload["memberRatio"]
+    if member_payload["memberLevel"]:
+        ml_item = member_payload["memberLevel"][0]
         assert "level" in ml_item
         assert "amount" in ml_item
         assert "ratio" in ml_item
+
+    lookup_response = client.get("/reports/sales/lookup", query_string={"q": "B-SALES"})
+    lookup_payload = lookup_response.get_json()
+    assert lookup_response.status_code == 200
+    assert len(lookup_payload["results"]) <= 10
+    assert any(
+        item["type"] == "batch" and item["id"] == "B-SALES"
+        for item in lookup_payload["results"]
+    )
 
     export_response = client.get("/reports/export", query_string={"report": "sales", **query})
     assert export_response.status_code == 200
@@ -821,6 +826,65 @@ def test_sales_report_staff_and_batch_filters_support_fuzzy_search(
     workbook = load_workbook(BytesIO(export_response.data), data_only=True)
     rows = list(workbook["明细"].iter_rows(values_only=True))
     assert [row[0] for row in rows[1:]] == ["ORD-REPORT-ALPHA"]
+
+
+def test_sales_report_page_mode_uses_sql_pagination_and_keeps_summary_total(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_product_graph(db_session)
+    seed_batch(db_session, batch_id="B-REPORT-PAGE", shelf_stock="30")
+    for index in range(1, 23):
+        order = seed_order(
+            db_session,
+            order_id=f"ORD-RPT-PAGE-{index:02d}",
+            staff_id="F001",
+            member_id=None,
+        )
+        order.transaction_time = datetime(2026, 5, 1, 9, index, 0)
+        db_session.add(
+            OrderDetail(
+                order_id=order.order_id,
+                batch_id="B-REPORT-PAGE",
+                quantity=1,
+                sales_price=Decimal("12.50"),
+            )
+        )
+    db_session.commit()
+
+    statements: list[str] = []
+
+    def capture_sql(_conn, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(statement)
+
+    engine = get_engine()
+    event.listen(engine, "before_cursor_execute", capture_sql)
+    try:
+        _login(client, account="finance")
+        response = client.get(
+            "/reports/sales",
+            query_string={"page": "2"},
+            headers={"Accept": "application/json"},
+        )
+    finally:
+        event.remove(engine, "before_cursor_execute", capture_sql)
+
+    payload = response.get_json()
+    assert response.status_code == 200
+    assert payload["total"] == 22
+    assert payload["summary"]["orderCount"] == 22
+    assert len(payload["orders"]) == 2
+    assert [order["orderId"] for order in payload["orders"]] == [
+        "ORD-RPT-PAGE-02",
+        "ORD-RPT-PAGE-01",
+    ]
+    paginated_order_queries = [
+        statement
+        for statement in statements
+        if 'FROM "Orders"' in statement and "LIMIT" in statement and "OFFSET" in statement
+    ]
+    assert paginated_order_queries
 
 
 def test_system_log_page_filters_and_export_contract(client, db_session) -> None:

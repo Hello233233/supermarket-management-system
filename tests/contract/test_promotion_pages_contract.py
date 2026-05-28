@@ -123,6 +123,54 @@ def test_promotion_list_search_and_split_page_navigation(client, db_session) -> 
     assert 'name="_method" value="PATCH"' in edit_html
 
 
+def test_promotion_list_paginates_twenty_per_page_and_preserves_filters(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
+    seed_product_graph(db_session)
+    for index in range(1, 22):
+        seed_promotion(
+            db_session,
+            strategy_id=f"PROMO-PAGE-{index:02d}",
+            strategy_name=f"Page Promotion {index:02d}",
+        )
+
+    _login(client, account="finance")
+
+    first = client.get("/promotions", query_string={"q": "Page", "page": "1"})
+    first_html = first.get_data(as_text=True)
+    assert first.status_code == 200
+    assert "当前共 21 条策略记录，每页 20 条。" in first_html
+    assert "Page Promotion 21" in first_html
+    assert "Page Promotion 01" not in first_html
+    assert "第 1 / 2 页" in first_html
+    assert "跳至" in first_html
+    assert "q=Page" in first_html
+
+    second = client.get("/promotions", query_string={"q": "Page", "page": "2"})
+    second_html = second.get_data(as_text=True)
+    assert second.status_code == 200
+    assert "Page Promotion 01" in second_html
+    assert "Page Promotion 21" not in second_html
+    assert "第 2 / 2 页" in second_html
+
+    json_response = client.get(
+        "/promotions",
+        query_string={"q": "Page", "page": "2"},
+        headers={"Accept": "application/json"},
+    )
+    payload = json_response.get_json()
+    assert json_response.status_code == 200
+    assert payload["total"] == 21
+    assert payload["totalPages"] == 2
+    assert payload["hasPrevious"] is True
+    assert payload["hasNext"] is False
+    assert payload["filters"]["page"] == 2
+    assert payload["filters"]["pageSize"] == 20
+    assert len(payload["strategies"]) == 1
+
+
 def test_promotion_list_status_filter_active(client, db_session) -> None:
     seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
     seed_product_graph(db_session)

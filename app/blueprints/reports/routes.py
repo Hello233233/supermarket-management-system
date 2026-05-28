@@ -7,12 +7,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
 from app.models.enums import OrderStatus, StaffRole
+from app.models.product import Product
 from app.models.product_batch import ProductBatch
 from app.policies.rbac import roles_required
 from app.repositories.product_repository import ProductRepository
 from app.repositories.supplier_repository import SupplierRepository
 from app.services.alert_service import AlertService
 from app.services.export_service import ExportService
+from app.services.report_chart_service import ChartFilters, ReportChartService
 from app.services.report_service import ReportService
 from app.services.traceability_service import TraceabilityService
 from app.utils.db import get_session
@@ -58,6 +60,19 @@ def _sales_filter_query(filters: dict[str, object]) -> dict[str, object]:
         if value not in (None, ""):
             query[query_key] = value
     return query
+
+
+def _sales_chart_filters(session) -> ChartFilters:
+    filters = ReportService(session).parse_sales_filters(request.args)
+    return ChartFilters(
+        status=filters.status,
+        staff_id=filters.staff_id,
+        product_id=filters.product_id,
+        supplier_id=filters.supplier_id,
+        batch_id=filters.batch_id,
+        start=filters.start,
+        end=filters.end,
+    )
 
 
 @reports_bp.get("/alerts")
@@ -126,40 +141,17 @@ def sales_report():
         page=1,
         page_size=1000,
     )
-    batches_query = (
-        select(ProductBatch)
-        .options(joinedload(ProductBatch.product))
-        .where(ProductBatch.batch_status == 1)
-        .order_by(ProductBatch.batch_id)
-    )
-    batches = list(session.scalars(batches_query))
-    lookup_data = {
-        "products": [{"id": p.product_id, "name": p.product_name} for p in products],
-        "batches": [
-            {
-                "id": b.batch_id,
-                "productName": b.product.product_name if b.product else "",
-                "productId": b.product_id,
-            }
-            for b in batches
-        ],
-    }
     payload.update(
         {
             "order_statuses": OrderStatus,
             "OrderStatus": OrderStatus,
             "products": products,
             "suppliers": suppliers,
-            "batches": batches,
-            "lookupData": lookup_data,
             "previous_url": url_for("reports.sales_report", **previous_query),
             "next_url": url_for("reports.sales_report", **next_query),
             "export_url": url_for("reports.export_report", **export_query),
         }
     )
-    # Expose granularity at top level for the filter form's selected state
-    if "chartData" in payload:
-        payload["granularity"] = payload["chartData"]["granularity"]
 
     return render_template("reports/sales.html", page_title="销售报表", **payload)
 
@@ -219,12 +211,8 @@ def export_report():
 @roles_required(StaffRole.ADMIN, StaffRole.FINANCE)
 def sales_trend_json():
     """Return trend data as JSON for granularity changes without page reload."""
-    from app.services.report_chart_service import ChartFilters, ReportChartService
-    from app.services.report_service import ReportService
-
     session = get_session()
-    svc = ReportService(session)
-    filters = svc.parse_sales_filters(request.args)
+    filters = ReportService(session).parse_sales_filters(request.args)
     granularity = str(request.args.get("granularity") or "day").strip().lower()
     if granularity not in {"day", "week", "month", "year"}:
         granularity = "day"
@@ -241,13 +229,98 @@ def sales_trend_json():
     return jsonify({"trend": data, "granularity": granularity})
 
 
+@reports_bp.get("/reports/sales/category")
+@roles_required(StaffRole.ADMIN, StaffRole.FINANCE)
+def sales_category_json():
+    """Return category chart data without rendering it into the initial page."""
+    session = get_session()
+    data = ReportChartService(session).category_data(_sales_chart_filters(session))
+    return jsonify({"category": data})
+
+
+@reports_bp.get("/reports/sales/member-level")
+@roles_required(StaffRole.ADMIN, StaffRole.FINANCE)
+def sales_member_level_json():
+    """Return member-level chart data without rendering it into the initial page."""
+    session = get_session()
+    filters = _sales_chart_filters(session)
+    chart = ReportChartService(session)
+    return jsonify(
+        {
+            "memberLevel": chart.member_level_data(filters),
+            "memberRatio": chart.member_ratio(filters),
+        }
+    )
+
+
+@reports_bp.get("/reports/sales/lookup")
+@roles_required(StaffRole.ADMIN, StaffRole.FINANCE)
+def sales_lookup_json():
+    """Return capped product/batch candidates for comparison chart search."""
+    query = str(request.args.get("q") or "").strip()
+    if not query:
+        return jsonify({"results": []})
+
+    session = get_session()
+    pattern = f"%{query}%"
+    product_rows = list(
+        session.scalars(
+            select(Product)
+            .where(
+                Product.product_id.ilike(pattern)
+                | Product.product_name.ilike(pattern)
+                | Product.category.ilike(pattern)
+            )
+            .order_by(Product.product_id)
+            .limit(10)
+        )
+    )
+    results = [
+        {
+            "type": "product",
+            "id": product.product_id,
+            "label": f"{product.product_name} ({product.product_id})",
+        }
+        for product in product_rows
+    ]
+
+    remaining = max(0, 10 - len(results))
+    if remaining:
+        batch_rows = list(
+            session.scalars(
+                select(ProductBatch)
+                .options(joinedload(ProductBatch.product))
+                .where(ProductBatch.batch_status == 1)
+                .where(
+                    ProductBatch.batch_id.ilike(pattern)
+                    | ProductBatch.product.has(Product.product_name.ilike(pattern))
+                    | ProductBatch.product.has(Product.product_id.ilike(pattern))
+                )
+                .order_by(ProductBatch.batch_id)
+                .limit(remaining)
+            )
+        )
+        results.extend(
+            {
+                "type": "batch",
+                "id": batch.batch_id,
+                "label": (
+                    f"{batch.product.product_name} - {batch.batch_id}"
+                    if batch.product
+                    else batch.batch_id
+                ),
+                "productId": batch.product_id,
+            }
+            for batch in batch_rows
+        )
+
+    return jsonify({"results": results})
+
+
 @reports_bp.get("/reports/sales/compare")
 @roles_required(StaffRole.ADMIN, StaffRole.FINANCE)
 def sales_compare_json():
     """Return multi-series comparison data for selected products/batches."""
-    from app.services.report_chart_service import ChartFilters, ReportChartService
-    from app.services.report_service import ReportService
-
     session = get_session()
     svc = ReportService(session)
     filters = svc.parse_sales_filters(request.args)

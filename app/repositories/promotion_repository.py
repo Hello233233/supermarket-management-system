@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import and_, false, or_, select, true
+from sqlalchemy import and_, false, func, or_, select, true
 from sqlalchemy.orm import selectinload
 
 from app.models.enums import RecordStatus
@@ -43,6 +43,55 @@ class PromotionRepository(BaseRepository):
         permanent: str | None = None,
         now: datetime | None = None,
     ) -> list[PromotionStrategy]:
+        statement = self._filtered_statement(
+            keywords=keywords,
+            status=status,
+            start_date=start_date,
+            end_date=end_date,
+            permanent=permanent,
+            now=now,
+        )
+        return list(self.session.scalars(statement))
+
+    def list_filtered_paginated(
+        self,
+        *,
+        keywords: Sequence[str],
+        status: str | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        permanent: str | None = None,
+        now: datetime | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[PromotionStrategy], int]:
+        statement = self._filtered_statement(
+            keywords=keywords,
+            status=status,
+            start_date=start_date,
+            end_date=end_date,
+            permanent=permanent,
+            now=now,
+        )
+        count_statement = select(func.count()).select_from(statement.order_by(None).subquery())
+        total = int(self.session.scalar(count_statement) or 0)
+        items = list(
+            self.session.scalars(
+                statement.offset((page - 1) * page_size).limit(page_size)
+            )
+        )
+        return items, total
+
+    def _filtered_statement(
+        self,
+        *,
+        keywords: Sequence[str],
+        status: str | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        permanent: str | None = None,
+        now: datetime | None = None,
+    ):
         statement = select(PromotionStrategy).options(selectinload(PromotionStrategy.product))
         current_time = now or datetime.utcnow()
 
@@ -99,7 +148,7 @@ class PromotionRepository(BaseRepository):
             PromotionStrategy.start_time.desc(),
             PromotionStrategy.strategy_id,
         )
-        return list(self.session.scalars(statement))
+        return statement
 
     def get_by_id(self, strategy_id: str) -> PromotionStrategy | None:
         statement = (

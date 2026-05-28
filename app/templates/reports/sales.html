@@ -106,7 +106,10 @@
 <div class="charts-section mb-4">
 
   {# Trend Chart — full width #}
-  <div class="card chart-card" id="trend-chart-card">
+  <div class="card chart-card chart-card--collapsed" id="trend-chart-card"
+       data-chart-card="trend"
+       data-chart-endpoint="{{ url_for('reports.sales_trend_json') }}"
+       data-chart-loaded="false">
     <div class="card-header">
       <button class="btn btn-sm btn-icon chart-eye-btn" title="显示/隐藏"
               data-chart-vis="trend-chart-card">▼</button>
@@ -138,13 +141,16 @@
         </div>
       </div>
     </div>
-    <div class="card-body">
+    <div class="card-body" data-chart-body hidden>
       <div class="chart-container"><canvas id="trend-chart"></canvas></div>
     </div>
   </div>
 
   {# Comparison Chart — full width #}
-  <div class="card chart-card" id="compare-chart-card">
+  <div class="card chart-card chart-card--collapsed" id="compare-chart-card"
+       data-chart-card="compare"
+       data-chart-endpoint="{{ url_for('reports.sales_compare_json') }}"
+       data-chart-loaded="false">
     <div class="card-header">
       <button class="btn btn-sm btn-icon chart-eye-btn" title="显示/隐藏"
               data-chart-vis="compare-chart-card">▼</button>
@@ -161,7 +167,8 @@
         <div class="row g-2 align-items-end">
           <div class="col-12 position-relative">
             <input type="text" class="form-control form-control-sm" id="compare-search"
-                   placeholder="搜索商品或批次..." autocomplete="off">
+                   placeholder="搜索商品或批次..." autocomplete="off"
+                   data-lookup-endpoint="{{ url_for('reports.sales_lookup_json') }}">
             <ul class="search-dropdown list-group position-absolute d-none" id="compare-search-dropdown" style="z-index:1050;max-height:200px;overflow-y:auto;width:100%;"></ul>
           </div>
           <div class="col-12" id="compare-tags"></div>
@@ -189,7 +196,7 @@
         </div>
       </div>
     </div>
-    <div class="card-body position-relative">
+    <div class="card-body position-relative" data-chart-body hidden>
       <div class="chart-container">
         <canvas id="compare-chart"></canvas>
         <div class="chart-empty-prompt text-muted small text-center position-absolute top-50 start-50 translate-middle d-none" id="compare-empty">请搜索并选择商品或批次进行对比</div>
@@ -199,7 +206,10 @@
 
   {# Category Pie + Bar — two column #}
   <div class="charts-row">
-    <div class="card chart-card" id="category-pie-chart-card">
+    <div class="card chart-card chart-card--collapsed" id="category-pie-chart-card"
+         data-chart-card="categoryPie"
+         data-chart-endpoint="{{ url_for('reports.sales_category_json') }}"
+         data-chart-loaded="false">
       <div class="card-header">
         <button class="btn btn-sm btn-icon chart-eye-btn" title="显示/隐藏"
                 data-chart-vis="category-pie-chart-card">▼</button>
@@ -227,11 +237,14 @@
           </div>
         </div>
       </div>
-      <div class="card-body">
+      <div class="card-body" data-chart-body hidden>
         <div class="chart-container"><canvas id="category-pie-chart"></canvas></div>
       </div>
     </div>
-    <div class="card chart-card" id="category-bar-chart-card">
+    <div class="card chart-card chart-card--collapsed" id="category-bar-chart-card"
+         data-chart-card="categoryBar"
+         data-chart-endpoint="{{ url_for('reports.sales_category_json') }}"
+         data-chart-loaded="false">
       <div class="card-header">
         <button class="btn btn-sm btn-icon chart-eye-btn" title="显示/隐藏"
                 data-chart-vis="category-bar-chart-card">▼</button>
@@ -259,14 +272,17 @@
           </div>
         </div>
       </div>
-      <div class="card-body">
+      <div class="card-body" data-chart-body hidden>
         <div class="chart-container"><canvas id="category-bar-chart"></canvas></div>
       </div>
     </div>
   </div>
 
   {# Member Level — full width #}
-  <div class="card chart-card" id="member-level-chart-card">
+  <div class="card chart-card chart-card--collapsed" id="member-level-chart-card"
+       data-chart-card="memberLevel"
+       data-chart-endpoint="{{ url_for('reports.sales_member_level_json') }}"
+       data-chart-loaded="false">
     <div class="card-header">
       <button class="btn btn-sm btn-icon chart-eye-btn" title="显示/隐藏"
               data-chart-vis="member-level-chart-card">▼</button>
@@ -297,7 +313,7 @@
         </div>
       </div>
     </div>
-    <div class="card-body">
+    <div class="card-body" data-chart-body hidden>
       <div class="chart-container"><canvas id="member-level-chart"></canvas></div>
     </div>
   </div>
@@ -356,8 +372,6 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script type="application/json" id="lookup-data">{{ lookupData | tojson }}</script>
-<script type="application/json" id="chart-data">{{ chartData | tojson }}</script>
 <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
 <script src="{{ url_for('static', filename='js/sales-report-charts.js') }}"></script>
