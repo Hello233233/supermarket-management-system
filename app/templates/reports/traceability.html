@@ -2,6 +2,88 @@
 {% import "shared/ui.html" as ui %}
 
 {% block content %}
+{# ── 元数据字段名 → 中文映射 ── #}
+{% set metadata_field_map = {
+    'batch_id': '批次号',
+    'quantity': '数量',
+    'source': '来源',
+    'record_id': '记录ID',
+    'target_status': '目标状态',
+    'order_id': '订单号',
+    'staff_id': '员工ID',
+    'restored_batches': '恢复的批次',
+    'shelf_location': '货架位置',
+    'reason': '原因',
+    'note': '备注',
+    'previous_status': '原状态',
+    'void_request_id': '作废申请ID',
+    'approver_id': '审批人ID',
+} %}
+
+{# ── 将 metadata 拆分为「已知字段」和「其他字段」两组 ── #}
+{% macro render_metadata(metadata) -%}
+  {% set known_items = [] %}
+  {% set other_items = [] %}
+  {% for key, value in metadata.items() %}
+    {% if key in metadata_field_map %}
+      {% do known_items.append((key, value)) %}
+    {% else %}
+      {% do other_items.append((key, value)) %}
+    {% endif %}
+  {% endfor %}
+
+  <div class="metadata-detail-inner">
+    {% if known_items %}
+    <table class="table table-sm metadata-table">
+      <tbody>
+        {% for key, value in known_items %}
+        <tr>
+          <th data-field="{{ key }}">{{ metadata_field_map[key] }}</th>
+          <td>{{ render_metadata_value(value) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if other_items %}
+    <div class="metadata-other-section">
+      <div class="metadata-section-label">其他信息</div>
+      <table class="table table-sm metadata-table">
+        <tbody>
+          {% for key, value in other_items %}
+          <tr>
+            <th data-field="{{ key }}">字段 {{ loop.index }}</th>
+            <td>{{ render_metadata_value(value) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+{%- endmacro %}
+
+{# ── 值类型稳定展示 ── #}
+{% macro render_metadata_value(value) -%}
+  {% if value is mapping %}
+    <table class="table table-sm metadata-table mb-0">
+      <tbody>
+        {% for sub_key, sub_val in value.items() %}
+        <tr>
+          <th data-field="{{ sub_key }}">{{ metadata_field_map.get(sub_key, '字段 ' ~ loop.index) }}</th>
+          <td>{{ render_metadata_value(sub_val) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% elif value is iterable and value is not string %}
+    {{ value | join('，') }}
+  {% else %}
+    {{ value }}
+  {% endif %}
+{%- endmacro %}
+
 {% set ref = request.args.get('ref', '') %}
 {% set back_href = "" %}
 {% set back_label = "返回" %}
@@ -118,18 +200,17 @@
             <td>
               <div>{{ item.message }}</div>
               {% if item.metadata %}
-              <details class="small text-muted mt-2">
-                <summary>元数据</summary>
-                <dl class="row mb-0 mt-2">
-                  {% for key, value in item.metadata.items() %}
-                  <dt class="col-sm-4">{{ key }}</dt>
-                  <dd class="col-sm-8">{{ value }}</dd>
-                  {% endfor %}
-                </dl>
-              </details>
+              <button class="metadata-btn mt-1" type="button" data-action="toggle-metadata">元数据 ▸</button>
               {% endif %}
             </td>
           </tr>
+          {% if item.metadata %}
+          <tr class="metadata-detail-row" style="display:none">
+            <td colspan="7">
+              {{ render_metadata(item.metadata) }}
+            </td>
+          </tr>
+          {% endif %}
           {% else %}
           {{ ui.empty_state("当前还没有可展示的生命周期记录。", colspan=7) }}
           {% endfor %}
@@ -172,4 +253,38 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  'use strict';
+
+  function toggleMetadata(btn) {
+    var row = btn.closest('tr');
+    if (!row) return;
+
+    var detailRow = row.nextElementSibling;
+    if (!detailRow || !detailRow.classList.contains('metadata-detail-row')) {
+      detailRow = row.parentNode.querySelector('.metadata-detail-row');
+      // Ensure the detail row found belongs to this activity row
+      if (!detailRow || detailRow.previousElementSibling !== row) {
+        return;
+      }
+    }
+
+    var isHidden = detailRow.style.display === 'none';
+    detailRow.style.display = isHidden ? 'table-row' : 'none';
+    btn.textContent = isHidden ? '元数据 ▾' : '元数据 ▸';
+  }
+
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-action="toggle-metadata"]');
+    if (btn) {
+      e.preventDefault();
+      toggleMetadata(btn);
+    }
+  });
+})();
+</script>
 {% endblock %}
