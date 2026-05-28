@@ -60,9 +60,12 @@ class UnitOfWork:
         self.session.rollback()
 
     def __exit__(self, exc_type, exc, _tb) -> None:
-        if exc_type is None and self._commit_on_exit:
-            self.commit()
-        elif exc_type is not None:
+        if exc_type is None:
+            if self._commit_on_exit:
+                self.commit()
+            elif self.session is not None:
+                self.session.flush()
+        else:
             self.rollback()
 
         if self._owns_session and self.session is not None:

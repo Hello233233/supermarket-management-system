@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from random import Random
 from types import SimpleNamespace
@@ -10,9 +10,11 @@ from types import SimpleNamespace
 import pytest
 
 import scripts.seed_realistic_data as seed_module
+from app.models.enums import OrderStatus, StaffRole
 from app.models.product import Product
 from app.models.product_batch import ProductBatch
 from app.services.product_service import ProductService
+from app.services.promotion_engine import CartLine
 from app.services.stock_service import StockService
 from app.services.unit_of_work import UnitOfWork
 from scripts.seed_realistic_data import (
@@ -21,10 +23,12 @@ from scripts.seed_realistic_data import (
     GeneratedIdentitySet,
     PromotionHitRequirement,
     SeedValidationSummary,
+    apply_seed_order_status,
     assert_validation_passes,
     build_cart_lines_from_batches,
     build_order_times,
     classify_planned_promotion,
+    create_seed_order,
     format_validation_summary,
     generate_shelf_location,
     month_window,
@@ -40,6 +44,7 @@ from scripts.seed_realistic_data import (
     run_seed,
     validate_shelf_locations,
 )
+from tests.conftest import seed_batch, seed_product_graph, seed_staff
 
 
 def _valid_large_validation_summary() -> SeedValidationSummary:
@@ -130,12 +135,16 @@ def test_unit_of_work_default_commits_but_commit_on_exit_false_skips_commit():
         def __init__(self) -> None:
             self.commits = 0
             self.rollbacks = 0
+            self.flushes = 0
 
         def commit(self) -> None:
             self.commits += 1
 
         def rollback(self) -> None:
             self.rollbacks += 1
+
+        def flush(self) -> None:
+            self.flushes += 1
 
     default_session = FakeSession()
     with UnitOfWork.from_session(default_session):
@@ -149,6 +158,61 @@ def test_unit_of_work_default_commits_but_commit_on_exit_false_skips_commit():
     assert default_session.rollbacks == 0
     assert no_commit_session.commits == 0
     assert no_commit_session.rollbacks == 0
+    assert no_commit_session.flushes == 1
+
+
+def test_seed_void_status_can_see_uncommitted_seed_order(db_session):
+    cashier = seed_staff(
+        db_session,
+        staff_id="M1002",
+        account="cashier01",
+        role=StaffRole.CASHIER,
+    )
+    admin = seed_staff(
+        db_session,
+        staff_id="M1001",
+        account="admin01",
+        role=StaffRole.ADMIN,
+    )
+    _supplier, product = seed_product_graph(db_session)
+    batch = seed_batch(
+        db_session,
+        batch_id="BAT-SEED-FLUSH",
+        product_id=product.product_id,
+        shelf_stock="5",
+    )
+    transaction_time = datetime(2026, 5, 28, 10, 30, 0)
+    order_id = "ORD202605280001"
+
+    create_seed_order(
+        db_session,
+        order_id=order_id,
+        staff_id=cashier.staff_id,
+        member_id=None,
+        lines=[
+            CartLine(
+                batch_id=batch.batch_id,
+                product_id=product.product_id,
+                product_name=product.product_name,
+                quantity=1,
+                unit_price=product.retail_price,
+            )
+        ],
+        transaction_time=transaction_time,
+    )
+
+    apply_seed_order_status(
+        db_session,
+        order_id=order_id,
+        target_status=int(OrderStatus.PENDING_VOID),
+        cashier_id=cashier.staff_id,
+        admin_id=admin.staff_id,
+        transaction_time=transaction_time,
+    )
+
+    assert db_session.get(seed_module.Order, order_id).order_status == int(
+        OrderStatus.PENDING_VOID
+    )
 
 
 def test_generate_shelf_location_uses_current_stock_service_rules():
