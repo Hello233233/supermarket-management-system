@@ -456,7 +456,7 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
     )
     assert traceability_payload["totalPages"] >= 1
     assert traceability_payload["hasPrevious"] is False  # page 1
-    assert traceability_payload["hasNext"] is True  # B-TRACE has many activities
+    assert traceability_payload["hasNext"] is False  # B-TRACE fits on a single page
     assert traceability_payload["filters"]["page"] == 1
     assert traceability_payload["filters"]["pageSize"] == 20
 

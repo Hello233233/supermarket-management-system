@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from math import ceil
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
@@ -34,7 +35,7 @@ class TraceabilityService:
         self.session = session
         self.system = SystemRepository(session)
 
-    def get_traceability(self, batch_id: str) -> dict[str, object]:
+    def get_traceability(self, batch_id: str, page: int = 1) -> dict[str, object]:
         batch = self.session.scalar(
             select(ProductBatch)
             .options(joinedload(ProductBatch.product))
@@ -42,6 +43,10 @@ class TraceabilityService:
         )
         if batch is None:
             raise NotFoundError(f"未找到批次 {batch_id}。")
+
+        activities, total, total_pages, clamped_page = self._collect_log_activities(
+            batch_id, page
+        )
 
         return {
             "batchId": batch.batch_id,
@@ -55,11 +60,17 @@ class TraceabilityService:
                 "statusLabel": "已完结" if batch.is_archived else "活跃",
                 "isArchived": batch.is_archived,
             },
-            "orders": self._collect_order_details(batch_id),
-            "activities": self._collect_log_activities(batch_id),
+            "activities": activities,
+            "total": total,
+            "totalPages": total_pages,
+            "hasPrevious": clamped_page > 1,
+            "hasNext": clamped_page < total_pages,
+            "filters": {"page": clamped_page, "pageSize": 20},
         }
 
-    def _collect_log_activities(self, batch_id: str) -> list[dict[str, object]]:
+    def _collect_log_activities(
+        self, batch_id: str, page: int, page_size: int = 20
+    ) -> tuple[list[dict[str, object]], int, int, int]:
         activities: list[dict[str, object]] = []
         logs, _total = self.system.list_logs()
         for log in sorted(logs, key=lambda item: item.operation_time):
@@ -105,7 +116,17 @@ class TraceabilityService:
                     "metadata": metadata,
                 }
             )
-        return activities
+        total = len(activities)
+        total_pages = max(1, ceil(total / page_size)) if total else 1
+
+        if total and page > total_pages:
+            page = total_pages
+
+        start = (page - 1) * page_size
+        end = start + page_size
+        paged = activities[start:end]
+
+        return paged, total, total_pages, page
 
     def _collect_order_details(self, batch_id: str) -> list[dict[str, object]]:
         statement = (
