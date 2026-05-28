@@ -451,11 +451,14 @@ def test_reporting_system_flow_covers_alerts_traceability_exports_and_help(
         assert ".000000" not in item["timestamp"], (
             "activity timestamp must not leak full microsecond precision"
         )
-    for detail in traceability_payload["orders"]:
-        if detail["transactionTime"] is not None:
-            assert ".000" not in detail["transactionTime"], (
-                "order transactionTime must not leak microsecond precision"
-            )
+    assert "orders" not in traceability_payload, (
+        "orders key must be removed from traceability response"
+    )
+    assert traceability_payload["totalPages"] >= 1
+    assert traceability_payload["hasPrevious"] is False  # page 1
+    assert traceability_payload["hasNext"] is True  # B-TRACE has many activities
+    assert traceability_payload["filters"]["page"] == 1
+    assert traceability_payload["filters"]["pageSize"] == 20
 
     traceability_page = client.get("/traceability/B-TRACE")
     traceability_html = traceability_page.get_data(as_text=True)
