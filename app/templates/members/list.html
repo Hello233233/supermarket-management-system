@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+
+{% block content %}
+{% set header_actions %}
+<a class="btn btn-primary" href="{{ url_for('members.new_member') }}">新增会员</a>
+{% endset %}
+{{ ui.page_header(
+  "会员管理",
+  "维护会员资料，并遵循“有订单历史不可删除”的规则。",
+  actions=header_actions,
+  icon_name="members"
+) }}
+
+<div class="card ui-filter-card">
+  <div class="card-body">
+    <div class="text-muted small mb-3">当前共 {{ total }} 条会员记录，每页 20 条。</div>
+    <form method="get">
+      <div class="ui-filter-toolbar mb-2">
+        {{ ui.search_input(
+          id="member-search",
+          name="q",
+          value=filters.query,
+          placeholder="搜索会员编号、姓名或手机号，支持空格分词",
+          label="搜索会员",
+          label_visible=false,
+          size="lg"
+        ) }}
+        <div class="ui-actions">
+          <button class="btn btn-primary btn-lg" type="submit">搜索</button>
+        </div>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <label class="form-label mb-0">会员等级</label>
+        {% set level_colors = {'standard': 'secondary', 'bronze': 'warning', 'silver': 'secondary', 'gold': 'warning', 'platinum': 'info', 'diamond': 'primary'} %}
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn {% if not filters.level %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="level" value="">
+            全部
+          </button>
+          {% for rule in member_level_rules %}
+          <button class="btn {% if filters.level == rule.level %}btn-{{ level_colors[rule.level] }}{% else %}btn-outline-{{ level_colors[rule.level] }}{% endif %}" type="submit" name="level" value="{{ rule.level }}">
+            {{ rule.display_name }}
+          </button>
+          {% endfor %}
+          <input type="hidden" name="page" value="1">
+          <input type="hidden" name="level" value="{{ filters.level if filters.level else '' }}">
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card ui-data-card">
+  <div class="table-responsive">
+    <table class="table table-hover ui-table align-middle">
+      <thead>
+        <tr>
+          <th>会员编号</th>
+          <th>姓名</th>
+          <th>手机号</th>
+          <th>等级</th>
+          <th class="text-end">积分</th>
+          <th class="text-end">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for member in members %}
+        <tr>
+          <td>{{ member.member_id }}</td>
+          <td>{{ member.member_name }}</td>
+          <td>{{ member.member_phone }}</td>
+          <td>{{ member.member_level }}</td>
+          <td class="text-end">{{ "%.2f"|format(member.points) }}</td>
+          <td class="text-end">
+            <div class="ui-actions">
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('members.edit_member', member_id=member.member_id) }}">编辑</a>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        {{ ui.empty_state("暂无会员记录。", colspan=6) }}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{{ ui.pagination(
+  url_for('members.list_members', q=filters.query, level=filters.level if filters.level else none, page=filters.page - 1),
+  url_for('members.list_members', q=filters.query, level=filters.level if filters.level else none, page=filters.page + 1),
+  has_previous,
+  has_next,
+  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页"
+) }}
+{% endblock %}
+

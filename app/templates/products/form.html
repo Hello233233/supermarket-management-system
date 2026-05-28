@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+
+{% block content %}
+{{ ui.page_header(
+  "编辑商品" if product else "新增商品",
+  "维护供应商、状态、名称、单位、零售价和分类等商品主数据。",
+  back_href=url_for('products.list_products'),
+  icon_name="products"
+) }}
+<div class="row justify-content-center">
+  <div class="col-xl-10">
+    <div class="card ui-form-card">
+      <div class="card-body p-4">
+        <form method="post" action="{% if product %}{{ url_for('products.update_product', product_id=product.product_id) }}{% else %}{{ url_for('products.create_product') }}{% endif %}">
+          {% if product %}
+          <input type="hidden" name="_method" value="PATCH">
+          {% endif %}
+
+          <div class="row g-3">
+            {% if not product %}
+            <div class="col-md-4">
+              <label class="form-label" for="product_id">商品编号</label>
+              <input
+                class="form-control system-readonly-field"
+                id="product_id"
+                name="product_id"
+                type="text"
+                value="{{ next_product_id }}"
+                readonly
+                tabindex="-1"
+                aria-readonly="true"
+                required
+              >
+            </div>
+            {% endif %}
+            <div class="col-md-4">
+              <label class="form-label" for="supplier_id">供应商</label>
+              <select class="form-select" id="supplier_id" name="supplier_id" required>
+                <option value="">请选择供应商</option>
+                {% for supplier in suppliers %}
+                <option
+                  value="{{ supplier.supplier_id }}"
+                  {% if product and product.supplier_id == supplier.supplier_id %}selected{% endif %}
+                >
+                  {{ supplier.supplier_id }} - {{ supplier.company_name }}{% if supplier.business_status != 0 %}（已停用）{% endif %}
+                </option>
+                {% endfor %}
+              </select>
+              {% if current_supplier_disabled %}
+              <div class="form-text text-warning">当前供应商已停用，不可用于新入库/新商品。</div>
+              {% endif %}
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="product_status">状态</label>
+              <select class="form-select" id="product_status" name="product_status">
+                <option value="0" {% if not product or product.product_status == 0 %}selected{% endif %}>启用</option>
+                <option value="1" {% if product and product.product_status == 1 %}selected{% endif %}>停用</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="product_name">商品名称</label>
+              <input class="form-control" id="product_name" name="product_name" value="{{ product.product_name if product else '' }}" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">单位</label>
+              <input id="unit" name="unit" type="hidden" value="{{ product.unit if product else '' }}" data-unit-output>
+              <div class="row g-2" data-unit-builder data-current-unit="{{ product.unit if product else '' }}">
+                <div class="col-4">
+                  <input class="form-control" id="unit_spec_quantity" name="unit_spec_quantity" type="number" min="1" step="1" placeholder="500">
+                </div>
+                <div class="col-4">
+                  <select class="form-select" id="unit_spec_unit" name="unit_spec_unit" aria-label="规格单位">
+                    <option value="">规格单位</option>
+                    <option value="g">g</option>
+                    <option value="kg">kg</option>
+                    <option value="ml">ml</option>
+                    <option value="L">L</option>
+                    <option value="个">个</option>
+                    <option value="片">片</option>
+                    <option value="支">支</option>
+                  </select>
+                </div>
+                <div class="col-4">
+                  <select class="form-select" id="unit_package_unit" name="unit_package_unit" aria-label="包装单位" required>
+                    <option value="">包装单位</option>
+                    {% for option in ["瓶", "箱", "袋", "盒", "包", "个", "件", "罐", "杯", "桶"] %}
+                    <option value="{{ option }}">{{ option }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label" for="retail_price">零售价</label>
+              <input class="form-control" id="retail_price" name="retail_price" type="number" min="0" step="0.01" value="{{ product.retail_price if product else '' }}" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="category">分类</label>
+              <input class="form-control" id="category" name="category" value="{{ product.category if product else '' }}" required>
+            </div>
+          </div>
+
+          <div class="ui-action-bar">
+            <a class="btn btn-outline-secondary" href="{{ url_for('products.list_products') }}">返回</a>
+            <button class="btn btn-primary" type="submit">保存</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (() => {
+    const builder = document.querySelector("[data-unit-builder]");
+    const output = document.querySelector("[data-unit-output]");
+    if (!builder || !output) {
+      return;
+    }
+
+    const quantity = builder.querySelector("#unit_spec_quantity");
+    const specUnit = builder.querySelector("#unit_spec_unit");
+    const packageUnit = builder.querySelector("#unit_package_unit");
+    const legacyUnitAliases = {
+      bottle: "瓶",
+      box: "盒",
+      bag: "袋",
+      cup: "杯",
+    };
+    const currentUnit = legacyUnitAliases[(builder.dataset.currentUnit || "").toLowerCase()] || builder.dataset.currentUnit || "";
+    const match = currentUnit.match(/^(?:(\d+)(g|kg|ml|L|个|片|支)\/)?(瓶|箱|袋|盒|包|个|件|罐|杯|桶)$/);
+    if (match) {
+      quantity.value = match[1] || "";
+      specUnit.value = match[2] || "";
+      packageUnit.value = match[3] || "";
+    }
+
+    const syncUnit = () => {
+      const packageValue = packageUnit.value;
+      const specValue = specUnit.value;
+      const quantityValue = quantity.value.trim();
+      output.value = quantityValue && specValue
+        ? `${Number(quantityValue)}${specValue}/${packageValue}`
+        : packageValue;
+    };
+
+    [quantity, specUnit, packageUnit].forEach((field) => {
+      field.addEventListener("input", syncUnit);
+      field.addEventListener("change", syncUnit);
+    });
+    syncUnit();
+  })();
+</script>
+{% endblock %}

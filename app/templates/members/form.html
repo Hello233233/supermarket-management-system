@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+{% from "shared/date_field.html" import date_field %}
+
+{% block content %}
+{{ ui.page_header(
+  "编辑会员" if member else "新增会员",
+  "维护会员资料，等级由积分规则集中计算。",
+  back_href=url_for('members.list_members'),
+  icon_name="members"
+) }}
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+    <div class="card ui-form-card">
+      <div class="card-body p-4">
+        <form method="post" action="{{ url_for('members.update_member', member_id=member.member_id) if member else url_for('members.create_member') }}">
+          {% if member %}
+          <input type="hidden" name="_method" value="PATCH">
+          {% endif %}
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="member_id">会员编号</label>
+              <input
+                class="form-control system-readonly-field"
+                id="member_id"
+                name="member_id"
+                type="text"
+                value="{{ member.member_id if member else next_member_id }}"
+                readonly
+                tabindex="-1"
+                aria-readonly="true"
+              >
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="member_name">姓名</label>
+              <input class="form-control" id="member_name" name="member_name" value="{{ member.member_name if member else '' }}" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="member_phone">手机号</label>
+              <input class="form-control" id="member_phone" name="member_phone" value="{{ member.member_phone if member else '' }}" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="member_level">等级</label>
+              {% set current_member_level = member.member_level if member else member_level_rules[0].level %}
+              <select
+                class="form-select system-readonly-field"
+                id="member_level"
+                aria-readonly="true"
+                disabled
+              >
+                {% for rule in member_level_rules %}
+                <option value="{{ rule.level }}" {% if current_member_level == rule.level %}selected{% endif %}>
+                  {{ rule.display_name }}（{{ rule.level }}，{{ '%.2f'|format(rule.min_points) }} 分起）
+                </option>
+                {% endfor %}
+              </select>
+              <input type="hidden" name="member_level" value="{{ current_member_level }}">
+            </div>
+            <div class="col-md-6">
+              {{ date_field("birthday", "birthday", "生日", member.birthday.strftime('%Y/%m/%d') if member and member.birthday else "", max_today=True) }}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="points">积分</label>
+              <input class="form-control" id="points" name="points" type="number" min="0" step="0.01" value="{{ '%.2f'|format(member.points) if member else '0.00' }}">
+            </div>
+          </div>
+          <div class="ui-action-bar">
+            <a class="btn btn-outline-secondary" href="{{ url_for('members.list_members') }}">返回</a>
+            <div class="ui-action-bar__end">
+              {% if member %}
+              <button class="btn btn-outline-danger" type="submit" name="action" value="delete">删除会员</button>
+              {% endif %}
+              <button class="btn btn-primary" type="submit">{{ "保存修改" if member else "创建会员" }}</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
+{% endblock %}

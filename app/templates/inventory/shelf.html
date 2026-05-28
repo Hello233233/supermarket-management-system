@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+
+{% block content %}
+{% set header_actions %}
+<div class="btn-group btn-group-sm" role="group" aria-label="排序方式">
+  <button class="btn {% if sort_by == 'location' %}btn-primary{% else %}btn-outline-primary{% endif %}" type="submit" form="shelf_filter_form" name="sort_by" value="location">
+    货位优先
+  </button>
+  <button class="btn {% if sort_by == 'expiry' %}btn-primary{% else %}btn-outline-primary{% endif %}" type="submit" form="shelf_filter_form" name="sort_by" value="expiry">
+    到期优先
+  </button>
+  <button class="btn {% if sort_by == 'product' %}btn-primary{% else %}btn-outline-primary{% endif %}" type="submit" form="shelf_filter_form" name="sort_by" value="product">
+    商品优先
+  </button>
+</div>
+{% endset %}
+{{ ui.page_header("货架管理", "符合条件批次数：" ~ total, actions=header_actions, icon_name="shelf") }}
+
+<div class="card ui-filter-card">
+  <div class="card-body">
+    <form id="shelf_filter_form" class="row g-3 align-items-end" method="get" action="{{ url_for('inventory.shelf_page') }}">
+      <div class="col-md-auto">
+        <label class="form-label" for="shelf_product_id">商品</label>
+        <select class="form-select" id="shelf_product_id" name="product_id">
+          <option value="">全部商品</option>
+          {% for product in products %}
+          <option value="{{ product.product_id }}" {% if filters.productId == product.product_id %}selected{% endif %}>
+            {{ product.product_id }} - {{ product.product_name }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-auto">
+        <label class="form-label" for="shelf_filter_area">区域</label>
+        <select class="form-select" id="shelf_filter_area" name="shelf_area">
+          <option value="">全部区域</option>
+          {% for area in shelf_areas %}
+          <option value="{{ area }}" {% if filters.shelfArea == area %}selected{% endif %}>{{ area }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-auto">
+        <label class="form-label" for="shelf_filter_number">货架</label>
+        <select class="form-select" id="shelf_filter_number" name="shelf_number">
+          <option value="">全部货架</option>
+          {% for shelf in shelf_numbers %}
+          <option value="{{ shelf }}" {% if filters.shelfNumber == shelf %}selected{% endif %}>{{ shelf }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-auto">
+        <label class="form-label" for="shelf_filter_level">层位</label>
+        <select class="form-select" id="shelf_filter_level" name="shelf_level">
+          <option value="">全部</option>
+          {% for level in shelf_levels %}
+          <option value="{{ level }}" {% if filters.shelfLevel == level %}selected{% endif %}>{{ level }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col">
+        <label class="form-label" for="shelf_batch_id">批次号</label>
+        {{ ui.search_input(
+          id="shelf_batch_id",
+          name="batch_id",
+          value=filters.batchId or '',
+          size="sm"
+        ) }}
+      </div>
+      <div class="col-12">
+        <label class="form-label">状态</label>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn {% if filters.state == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="state" value="all">
+            全部
+          </button>
+          <button class="btn {% if filters.state == 'sellable' %}btn-success{% else %}btn-outline-success{% endif %}" type="submit" name="state" value="sellable">
+            可售
+          </button>
+          <button class="btn {% if filters.state == 'unsellable' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" type="submit" name="state" value="unsellable">
+            不可售
+          </button>
+          <input type="hidden" id="shelf_page_input" name="page" value="1">
+          <input type="hidden" name="state" value="{{ filters.state if filters.state != 'all' else '' }}">
+        </div>
+      </div>
+      <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        {{ ui.filter_actions("筛选", url_for('inventory.shelf_page')) }}
+        <div class="d-flex gap-3 ms-auto">
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" id="show_unshelved" name="show_unshelved" value="1" {% if not only_shelved %}checked{% endif %} onchange="document.getElementById('shelf_page_input').value='1';this.form.submit()">
+            <label class="form-check-label" for="show_unshelved">显示未上架批次</label>
+          </div>
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" id="include_archived" name="include_archived" value="1" {% if include_archived %}checked{% endif %} onchange="document.getElementById('shelf_page_input').value='1';this.form.submit()">
+            <label class="form-check-label" for="include_archived">包含已完结</label>
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card ui-data-card">
+  <div class="table-responsive">
+    <table class="table table-striped align-middle ui-table">
+      <thead>
+        <tr>
+          <th>当前货位</th>
+          <th>商品</th>
+          <th>批次号</th>
+          <th>货架库存</th>
+          <th>仓库库存</th>
+          <th>到期日</th>
+          <th>状态</th>
+          <th>批次状态</th>
+          <th class="text-end">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for batch in batches %}
+        <tr{% if not batch.shelfLocation %} class="table-secondary"{% endif %}>
+          <td>
+            {% if batch.shelfLocation %}
+            <span class="fw-semibold font-monospace">{{ batch.currentLocation }}</span>
+            {% else %}
+            <span class="text-muted fst-italic">— 未上架 —</span>
+            {% endif %}
+          </td>
+          <td>{{ batch.productName }} <span class="text-muted small">({{ batch.productId }})</span></td>
+          <td>{{ batch.batchId }}</td>
+          <td>{{ batch.shelfStock }}</td>
+          <td>{{ batch.warehouseStock }}</td>
+          <td>{{ batch.expiryDate }}</td>
+          <td>
+            {{ ui.status_badge(batch.stateLabel, "success" if batch.sellable else "secondary") }}
+          </td>
+          <td>
+            {% if batch.isArchived %}
+            {{ ui.status_badge("已完结", "secondary") }}
+            {% else %}
+            {{ ui.status_badge("活跃", "success") }}
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <span class="ui-actions">
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('inventory.edit_shelf_batch', batch_id=batch.batchId) }}{% if return_query %}?{{ return_query }}{% endif %}">选择批次</a>
+            </span>
+          </td>
+        </tr>
+        {% else %}
+        {{ ui.empty_state("没有符合条件的批次记录。", 9) }}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{{ ui.pagination(
+  url_for('inventory.shelf_page') ~ '?' ~ previous_query,
+  url_for('inventory.shelf_page') ~ '?' ~ next_query,
+  has_previous,
+  has_next,
+  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页",
+  "货架管理分页"
+) }}
+<div class="visually-hidden" data-current-query="{{ current_query }}"></div>
+{% endblock %}

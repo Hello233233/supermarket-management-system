@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+
+{% block content %}
+{{ ui.page_header(
+  "编辑供应商" if supplier else "新增供应商",
+  "维护公司名称、联系人、联系电话、地址和经营状态。",
+  back_href=url_for('suppliers.list_suppliers'),
+  icon_name="supplier"
+) }}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card ui-form-card">
+      <div class="card-body p-4">
+        <form method="post" action="{% if supplier %}{{ url_for('suppliers.update_supplier', supplier_id=supplier.supplier_id) }}{% else %}{{ url_for('suppliers.create_supplier') }}{% endif %}">
+          {% if supplier %}
+          <input type="hidden" name="_method" value="PATCH">
+          {% endif %}
+          <div class="row g-3">
+            {% if not supplier %}
+            <div class="col-md-4">
+              <label class="form-label" for="supplier_id">供应商编号</label>
+              <input
+                class="form-control system-readonly-field"
+                id="supplier_id"
+                name="supplier_id"
+                type="text"
+                value="{{ next_supplier_id }}"
+                readonly
+                tabindex="-1"
+                aria-readonly="true"
+                required
+              >
+            </div>
+            {% endif %}
+            <div class="{% if supplier %}col-md-12{% else %}col-md-8{% endif %}">
+              <label class="form-label" for="company_name">公司名称</label>
+              <input class="form-control" id="company_name" name="company_name" value="{{ supplier.company_name if supplier else '' }}" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="contact_person">联系人</label>
+              <input class="form-control" id="contact_person" name="contact_person" value="{{ supplier.contact_person if supplier else '' }}" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="contact_phone">联系电话</label>
+              <input class="form-control" id="contact_phone" name="contact_phone" value="{{ supplier.contact_phone if supplier else '' }}" required>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="address">地址</label>
+              <input class="form-control" id="address" name="address" value="{{ supplier.address if supplier else '' }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="business_status">状态</label>
+              {% set business_status_value = supplier.business_status if supplier else BusinessStatus.ACTIVE.value %}
+              {% set is_enabled = business_status_value|string == BusinessStatus.ACTIVE.value|string %}
+              <div class="status-switch-card">
+                <div class="status-switch-card__meta">
+                  <span class="status-switch-card__label {% if not is_enabled %}is-inactive{% endif %}" data-business-status-label>
+                    {{ "启用" if is_enabled else "停用" }}
+                  </span>
+                </div>
+                <div class="form-check form-switch m-0">
+                  <input type="hidden" name="business_status" value="{{ BusinessStatus.DISABLED.value }}">
+                  <input
+                    class="form-check-input"
+                    id="business_status"
+                    name="business_status"
+                    type="checkbox"
+                    value="{{ BusinessStatus.ACTIVE.value }}"
+                    role="switch"
+                    {% if is_enabled %}checked{% endif %}
+                    data-business-status-switch
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="ui-action-bar">
+            <a class="btn btn-outline-secondary" href="{{ url_for('suppliers.list_suppliers') }}">返回</a>
+            <div class="ui-action-bar__end">
+              {% if supplier and supplier.business_status == 0 %}
+              <button class="btn btn-outline-danger" type="submit" name="action" value="disable">停用供应商</button>
+              {% endif %}
+              <button class="btn btn-primary" type="submit">保存</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (() => {
+    const switchInput = document.querySelector("[data-business-status-switch]");
+    const label = document.querySelector("[data-business-status-label]");
+    if (!switchInput || !label) {
+      return;
+    }
+
+    const syncStatusLabel = () => {
+      const isEnabled = switchInput.checked;
+      label.textContent = isEnabled ? "启用" : "停用";
+      label.classList.toggle("is-inactive", !isEnabled);
+    };
+
+    switchInput.addEventListener("change", syncStatusLabel);
+    syncStatusLabel();
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,308 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+{% from "shared/date_field.html" import date_field %}
+
+{% block content %}
+{{ ui.page_header(
+  form_title or "新增促销策略",
+  "维护策略的优惠类型、适用范围、生效时间和状态。",
+  back_href=back_url if back_url else url_for('promotions.list_promotions'),
+  icon_name="promotions"
+) }}
+
+<div class="card ui-form-card">
+  <div class="card-body">
+    {% if form_error %}
+    <div class="alert alert-danger" role="alert" data-promotion-form-error>{{ form_error }}</div>
+    {% endif %}
+    {% set values = form_values|default({}, true) %}
+    {% set product_ids = products|map(attribute='product_id')|list %}
+    {% set strategy_id_value = values.get('strategy_id', strategy.strategy_id if strategy else '') %}
+    {% set strategy_name_value = values.get('strategy_name', strategy.strategy_name if strategy else '') %}
+    {% set discount_type_value = values.get('discount_type', strategy.discount_type if strategy else 'discount') %}
+    {% set raw_discount_value = values.get('discount_value', strategy.discount_value if strategy and strategy.discount_value is not none else '') %}
+    {% if values.get('discount_value') is not none %}
+      {% set discount_value_value = raw_discount_value %}
+    {% elif strategy and strategy.discount_type == 'discount' and strategy.discount_value is not none %}
+      {% set discount_value_value = (strategy.discount_value * 100) | round | int %}
+    {% else %}
+      {% set discount_value_value = raw_discount_value %}
+    {% endif %}
+    {% set db_discount_value = strategy.discount_value if strategy and strategy.discount_type == 'discount' and strategy.discount_value is not none else '' %}
+    {% set threshold_amount_value = values.get('threshold_amount', strategy.threshold_amount if strategy and strategy.threshold_amount is not none else '') %}
+    {% set member_level_value = values.get('member_level_req', strategy.member_level_req if strategy else '') %}
+    {% set product_id_value = values.get('product_id', strategy.product_id if strategy else '') %}
+    {% set status_value = values.get('status', strategy.status if strategy else 1) %}
+    {% set start_time_value = values.get('start_time', strategy.start_time.strftime('%Y/%m/%d') if strategy else '') %}
+    {% set end_time_value = values.get('end_time', strategy.end_time.strftime('%Y/%m/%d') if strategy and strategy.end_time else '') %}
+    {% set permanent_checked = values.get('permanent') == '1' or (strategy and strategy.is_permanent) %}
+    {% set remarks_value = values.get('remarks', strategy.remarks if strategy and strategy.remarks else '') %}
+    <form method="post" action="{{ form_action or url_for('promotions.create_promotion') }}" class="row g-3">
+      {% if strategy %}
+      <input type="hidden" name="_method" value="PATCH">
+      {% endif %}
+      <div class="col-md-4">
+        <label class="form-label" for="strategy_id">策略编号</label>
+        <input class="form-control system-readonly-field" id="strategy_id" name="strategy_id" type="text" value="{{ strategy_id_value }}" readonly tabindex="-1" aria-readonly="true" required>
+      </div>
+      <div class="col-md-8">
+        <label class="form-label" for="strategy_name">策略名称</label>
+        <input class="form-control" id="strategy_name" name="strategy_name" value="{{ strategy_name_value }}" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="discount_type">优惠类型</label>
+        <select class="form-select" id="discount_type" name="discount_type">
+          <option value="discount" {% if discount_type_value == 'discount' %}selected{% endif %}>折扣</option>
+          <option value="reduction" {% if discount_type_value == 'reduction' %}selected{% endif %}>满减</option>
+          <option value="bogo" {% if discount_type_value == 'bogo' %}selected{% endif %}>买赠</option>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="discount_value">优惠值</label>
+        <div class="input-group">
+          <input class="form-control" id="discount_value" name="discount_value" type="number" min="0" step="0.01" value="{{ discount_value_value }}" data-db-discount-value="{{ db_discount_value }}">
+          <span class="input-group-text" id="discount_value_unit">%</span>
+        </div>
+        <div class="form-text" id="discount_value_hint">输入 1-100 的优惠百分数，如 3 表示优惠 3%</div>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="threshold_amount">门槛金额</label>
+        <input class="form-control" id="threshold_amount" name="threshold_amount" type="number" min="0" step="0.01" value="{{ threshold_amount_value }}">
+        <div class="form-text" id="threshold_amount_hint"></div>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="member_level_req">会员等级</label>
+        <select class="form-select" id="member_level_req" name="member_level_req">
+          <option value="" {% if not member_level_value %}selected{% endif %}>不限会员等级</option>
+          {% for rule in member_level_rules %}
+          <option
+            value="{{ rule.level }}"
+            {% if member_level_value == rule.level %}selected{% endif %}
+          >
+            {{ rule.display_name }}（{{ rule.level }}，{{ '%.2f'|format(rule.min_points) }} 分起）
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="product_id">商品范围</label>
+        <select class="form-select" id="product_id" name="product_id">
+          <option value="" {% if not product_id_value %}selected{% endif %}>所有符合条件的商品</option>
+          {% if product_id_value and product_id_value not in product_ids %}
+          <option value="{{ product_id_value }}" selected>{{ product_id_value }}（未找到）</option>
+          {% endif %}
+          {% for product in products %}
+          <option value="{{ product.product_id }}" {% if product_id_value == product.product_id %}selected{% endif %}>
+            {{ product.product_id }} - {{ product.product_name }}
+          </option>
+          {% endfor %}
+        </select>
+        <div class="form-text text-danger" id="product_id_hint" hidden></div>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="status">状态</label>
+        <select class="form-select" id="status" name="status">
+          <option value="1" {% if status_value|string == '1' %}selected{% endif %}>启用</option>
+          <option value="0" {% if status_value|string == '0' %}selected{% endif %}>停用</option>
+        </select>
+      </div>
+      <div class="col-md-6">
+        {{ date_field("start_time", "start_time", "开始时间", start_time_value, required=True, max_date="today-plus-1-year") }}
+      </div>
+      <div class="col-md-6">
+        {{ date_field("end_time", "end_time", "结束时间", "" if permanent_checked else end_time_value, required=not permanent_checked, disabled=permanent_checked) }}
+      </div>
+      <div class="col-12">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="permanent" name="permanent" value="1"
+            {% if permanent_checked %}checked{% endif %}
+            data-permanent-toggle>
+          <label class="form-check-label" for="permanent">永久生效</label>
+        </div>
+        <div class="form-text" data-permanent-hint>非永久生效促销必须填写结束时间。</div>
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="remarks">备注</label>
+        <textarea class="form-control" id="remarks" name="remarks" rows="2">{{ remarks_value }}</textarea>
+      </div>
+      <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mt-4" data-ui-action-bar>
+          {% if back_url %}
+          <a class="btn btn-outline-secondary" href="{{ back_url }}">返回</a>
+          {% else %}
+          <span></span>
+          {% endif %}
+          <button type="submit" class="btn btn-primary">{{ submit_label or "保存策略" }}</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
+<script>
+  (() => {
+    const permanentToggle = document.getElementById("permanent");
+    const endTimeInput = document.getElementById("end_time");
+    if (!permanentToggle || !endTimeInput) return;
+
+    const endTimeContainer = endTimeInput.closest(".sales-date-field");
+    const endTimeToggle = endTimeContainer?.querySelector("[data-date-toggle]");
+    const endTimePanel = endTimeContainer?.querySelector("[data-date-panel]");
+
+    let blockEndTimeEdit = false;
+
+    const stopCalendarOpen = (event) => {
+      if (!blockEndTimeEdit) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (endTimePanel) endTimePanel.hidden = true;
+    };
+
+    const setEndTimeReadonly = (readonly) => {
+      blockEndTimeEdit = readonly;
+      endTimeInput.readOnly = readonly;
+      endTimeInput.disabled = readonly;
+      endTimeInput.required = !readonly;
+      if (endTimeToggle) {
+        endTimeToggle.hidden = readonly;
+        endTimeToggle.disabled = readonly;
+      }
+      if (readonly) {
+        endTimeInput.classList.add("bg-light");
+        if (endTimePanel) endTimePanel.hidden = true;
+      } else {
+        endTimeInput.classList.remove("bg-light");
+      }
+    };
+
+    const updateEndTimeState = () => {
+      if (permanentToggle.checked) {
+        endTimeInput.value = "";
+        setEndTimeReadonly(true);
+      } else {
+        setEndTimeReadonly(false);
+      }
+    };
+
+    // Prevent the SalesDateField panel from opening on readonly input
+    endTimeInput.addEventListener("focus", stopCalendarOpen, true);
+    endTimeInput.addEventListener("click", stopCalendarOpen, true);
+    if (endTimeToggle) {
+      endTimeToggle.addEventListener("click", stopCalendarOpen, true);
+    }
+
+    permanentToggle.addEventListener("change", updateEndTimeState);
+    updateEndTimeState();
+  })();
+
+  (() => {
+    const discountType = document.getElementById("discount_type");
+    const discountValue = document.getElementById("discount_value");
+    const discountValueUnit = document.getElementById("discount_value_unit");
+    const discountValueHint = document.getElementById("discount_value_hint");
+    const thresholdAmount = document.getElementById("threshold_amount");
+    const thresholdAmountHint = document.getElementById("threshold_amount_hint");
+    const productIdSelect = document.getElementById("product_id");
+    const productIdHint = document.getElementById("product_id_hint");
+    if (!discountType) return;
+
+    const dbDiscountValue = discountValue ? discountValue.dataset.dbDiscountValue : "";
+    let shouldHydrateDiscountValue = Boolean(dbDiscountValue && discountType.value === "discount");
+
+    const updateDiscountValueField = () => {
+      const type = discountType.value;
+      if (!discountValue || !discountValueUnit) return;
+
+      discountValue.removeAttribute("max");
+      discountValue.step = "0.01";
+      discountValue.min = "0";
+      discountValue.disabled = false;
+      discountValue.classList.remove("system-readonly-field");
+
+      if (type === "bogo") {
+        discountValue.value = "";
+        discountValue.disabled = true;
+        discountValue.classList.add("system-readonly-field");
+        discountValueUnit.textContent = "";
+        if (discountValueHint) discountValueHint.textContent = "";
+      } else if (type === "reduction") {
+        discountValue.step = "0.01";
+        discountValueUnit.textContent = "￥";
+        if (discountValueHint) discountValueHint.textContent = "输入减免金额（元）";
+      } else if (type === "discount") {
+        discountValue.min = "1";
+        discountValue.max = "100";
+        discountValue.step = "1";
+        discountValueUnit.textContent = "%";
+        if (discountValueHint) discountValueHint.textContent = "输入 1-100 的优惠百分数，如 3 表示优惠 3%";
+        if (shouldHydrateDiscountValue) {
+          discountValue.value = String(Math.round(parseFloat(dbDiscountValue) * 100));
+          shouldHydrateDiscountValue = false;
+        }
+      }
+    };
+
+    const updateThresholdAmountField = () => {
+      const type = discountType.value;
+      if (!thresholdAmount) return;
+
+      thresholdAmount.disabled = false;
+      thresholdAmount.classList.remove("system-readonly-field");
+
+      if (type === "bogo") {
+        thresholdAmount.value = "0";
+        thresholdAmount.disabled = true;
+        thresholdAmount.classList.add("system-readonly-field");
+        if (thresholdAmountHint) thresholdAmountHint.textContent = "买赠无需门槛金额";
+      } else if (type === "reduction") {
+        if (thresholdAmountHint) thresholdAmountHint.textContent = "必填，整单满减的门槛金额";
+      } else if (type === "discount") {
+        if (thresholdAmountHint) thresholdAmountHint.textContent = "";
+      }
+    };
+
+    const updateProductIdField = () => {
+      const type = discountType.value;
+      if (!productIdSelect) return;
+
+      const defaultOption = productIdSelect.querySelector('option[value=""]');
+      if (type === "bogo") {
+        if (defaultOption) defaultOption.disabled = true;
+        if (productIdHint) {
+          productIdHint.textContent = "买赠必须指定商品";
+          productIdHint.hidden = false;
+        }
+      } else {
+        if (defaultOption) defaultOption.disabled = false;
+        if (productIdHint) {
+          productIdHint.hidden = true;
+        }
+      }
+    };
+
+    const handleTypeChange = () => {
+      const prevType = discountType.dataset.prevType || "";
+      const newType = discountType.value;
+      if (prevType && prevType !== newType && discountValue) {
+        shouldHydrateDiscountValue = false;
+        discountValue.value = newType === "discount" ? "10" : "";
+      }
+      discountType.dataset.prevType = newType;
+      updateDiscountValueField();
+      updateThresholdAmountField();
+      updateProductIdField();
+    };
+
+    discountType.addEventListener("change", handleTypeChange);
+
+    discountType.dataset.prevType = discountType.value;
+    updateDiscountValueField();
+    updateThresholdAmountField();
+    updateProductIdField();
+  })();
+</script>
+{% endblock %}

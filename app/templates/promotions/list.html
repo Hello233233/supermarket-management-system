@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+{% from "shared/date_field.html" import date_field %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/sales-list.css') }}">
+{% endblock %}
+
+{% block content %}
+{% set header_actions %}
+<a class="btn btn-primary" href="{{ url_for('promotions.new_promotion') }}">新增促销策略</a>
+{% endset %}
+{{ ui.page_header(
+  "促销策略管理",
+  "搜索并核对策略的生效时间、适用范围和执行参数。",
+  actions=header_actions,
+  icon_name="promotions"
+) }}
+
+<div class="card ui-filter-card">
+  <div class="card-body">
+    <div class="text-muted small mb-3">当前共 {{ strategies|length }} 条策略记录。</div>
+    <form class="row g-3" method="get" action="{{ url_for('promotions.list_promotions') }}">
+      <div class="col-md-3">
+        {{ date_field("start", "start", "开始日期", filters.start or "") }}
+      </div>
+      <div class="col-md-3">
+        {{ date_field("end", "end", "结束日期", filters.end or "") }}
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="promotion-search">关键词</label>
+        {{ ui.search_input(
+          id="promotion-search",
+          name="q",
+          value=filters.query or '',
+          placeholder="编号、名称、类型、商品编号等",
+          size="sm"
+        ) }}
+      </div>
+      <div class="col-12">
+        <label class="form-label">状态</label>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn {% if filters.status == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="all">
+            全部
+          </button>
+          <button class="btn {% if filters.status == 'active' %}btn-success{% else %}btn-outline-success{% endif %}" type="submit" name="status" value="active">
+            启用
+          </button>
+          <button class="btn {% if filters.status == 'inactive' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="inactive">
+            停用
+          </button>
+          <button class="btn {% if filters.status == 'expired' %}btn-danger{% else %}btn-outline-danger{% endif %}" type="submit" name="status" value="expired">
+            已过期
+          </button>
+          <button class="btn {% if filters.status == 'not_started' %}btn-warning{% else %}btn-outline-warning{% endif %}" type="submit" name="status" value="not_started">
+            未生效
+          </button>
+          <input type="hidden" name="page" value="1">
+          <input type="hidden" name="status" value="{{ filters.status if filters.status != 'all' else '' }}">
+        </div>
+      </div>
+      <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        {{ ui.filter_actions("筛选", url_for('promotions.list_promotions')) }}
+        <div class="form-check mb-0 ms-auto">
+          <input class="form-check-input" type="checkbox" id="permanent" name="permanent" value="1"
+            {% if filters.permanent == '1' %}checked{% endif %}
+            data-permanent-filter>
+          <label class="form-check-label" for="permanent">仅看永久生效</label>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card ui-data-card">
+  <div class="card-body">
+    <h2 class="h5 mb-3">已配置策略</h2>
+    <div class="table-responsive">
+      <table class="table table-striped ui-table align-middle">
+        <thead>
+          <tr>
+            <th>策略</th>
+            <th>类型</th>
+            <th>优惠力度</th>
+            <th>适用范围</th>
+            <th>生效时间</th>
+            <th>状态</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for strategy in strategies %}
+          <tr>
+            <td>
+              <div class="fw-semibold">{{ strategy.strategy_name }}</div>
+              <div class="text-muted small">{{ strategy.strategy_id }}</div>
+            </td>
+            <td>
+              {% if strategy.discount_type == "discount" %}
+              折扣
+              {% elif strategy.discount_type == "reduction" %}
+              满减
+              {% elif strategy.discount_type == "bogo" %}
+              买赠
+              {% else %}
+              {{ strategy.discount_type }}
+              {% endif %}
+            </td>
+            <td>
+              {% if strategy.discount_type == "discount" and strategy.discount_value is not none %}
+              {{ (strategy.discount_value * 100) | round | int }}%
+              {% elif strategy.discount_type == "reduction" and strategy.discount_value is not none %}
+              ￥{{ strategy.discount_value }}
+              {% elif strategy.discount_type == "bogo" %}
+              买一送一
+              {% else %}
+              -
+              {% endif %}
+            </td>
+            <td>
+              {% if strategy.product_id %}
+              {{ strategy.product_id }}{% if strategy.product %} - {{ strategy.product.product_name }}{% endif %}
+              {% elif strategy.member_level_req %}
+              {{ strategy.member_level_req }}
+              {% elif strategy.threshold_amount %}
+              {{ strategy.threshold_amount }}
+              {% else %}
+              全局
+              {% endif %}
+            </td>
+            <td>{{ strategy.start_time.strftime("%Y-%m-%d %H:%M:%S") }} {% if strategy.is_permanent %}起 永久生效{% elif strategy.end_time %}至 {{ strategy.end_time.strftime("%Y-%m-%d %H:%M:%S") }}{% else %}至 -{% endif %}</td>
+            <td>
+              <span class="badge {{ business_status_badge(strategy) }}">{{ business_status_label(strategy) }}</span>
+            </td>
+            <td>
+              <div class="ui-actions">
+                <a class="btn btn-sm btn-outline-primary" href="{{ url_for('promotions.promotion_detail', strategy_id=strategy.strategy_id) }}">详情</a>
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          {{ ui.empty_state("暂无促销策略。", colspan=7) }}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
+<script>
+  (() => {
+    const permanentToggle = document.querySelector("[data-permanent-filter]");
+    if (permanentToggle) {
+      permanentToggle.addEventListener("change", () => {
+        const params = new URLSearchParams(window.location.search);
+        params.delete("page");
+        if (permanentToggle.checked) {
+          params.set("permanent", "1");
+        } else {
+          params.delete("permanent");
+        }
+        const query = params.toString();
+        window.location = `${window.location.pathname}${query ? `?${query}` : ""}`;
+      });
+    }
+  })();
+</script>
+{% endblock %}

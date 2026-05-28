@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+{% import "shared/icons.html" as icons %}
+
+{% block extra_head %}
+<style>
+  .dashboard-identity {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem 0 1rem 0;
+    border-bottom: 1px solid #dee2e6;
+    margin-bottom: 1.75rem;
+  }
+
+  .dashboard-role-stamp {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    background: #0d6efd;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    box-shadow: 0 0 0 6px rgba(13, 110, 253, 0.15);
+    animation: stamp-breathe 3s ease-in-out infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes stamp-breathe {
+    0%, 100% { box-shadow: 0 0 0 6px rgba(13, 110, 253, 0.15); }
+    50%      { box-shadow: 0 0 0 14px rgba(13, 110, 253, 0.06); }
+  }
+
+  .dashboard-identity-body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .dashboard-identity-date {
+    flex-shrink: 0;
+    text-align: right;
+  }
+
+  .dashboard-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+
+  .dashboard-metric-card {
+    background: #fff;
+    border: 1px solid #dee2e6;
+    border-radius: 0.375rem;
+    padding: 1rem 1.25rem;
+    position: relative;
+    overflow: hidden;
+    opacity: 0;
+    transform: translateY(12px);
+    animation: metric-enter 0.45s ease-out forwards;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  }
+
+  .dashboard-metric-card:nth-child(1) { animation-delay: 0.05s; }
+  .dashboard-metric-card:nth-child(2) { animation-delay: 0.13s; }
+  .dashboard-metric-card:nth-child(3) { animation-delay: 0.21s; }
+  .dashboard-metric-card:nth-child(4) { animation-delay: 0.29s; }
+
+  .dashboard-metric-card::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 8px;
+    bottom: 8px;
+    width: 3px;
+    border-radius: 2px;
+    background: #0d6efd;
+  }
+
+  @keyframes metric-enter {
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .dashboard-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.65rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .dashboard-shortcut-card {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    background: #fff;
+    border: 1px solid #dee2e6;
+    border-radius: 0.375rem;
+    padding: 0.85rem 1rem;
+    text-decoration: none;
+    color: inherit;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  }
+
+  .dashboard-shortcut-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(13, 110, 253, 0.08);
+    border-color: #0d6efd;
+  }
+
+  .dashboard-shortcut-icon {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 4px;
+    background: rgba(13, 110, 253, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    color: #0d6efd;
+    flex-shrink: 0;
+  }
+
+  .dashboard-shortcut-body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .dashboard-shortcut-arrow {
+    color: #adb5bd;
+    flex-shrink: 0;
+    transition: color 0.18s ease;
+  }
+
+  .dashboard-shortcut-card:hover .dashboard-shortcut-arrow {
+    color: #0d6efd;
+  }
+
+  @media (max-width: 991px) {
+    .dashboard-metrics {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  @media (max-width: 767px) {
+    .dashboard-identity {
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .dashboard-identity-date {
+      text-align: left;
+      width: 100%;
+    }
+    .dashboard-shortcuts {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .dashboard-metrics {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{# ── Zone 1: Identity Bar ── #}
+<div class="dashboard-identity">
+  <div class="dashboard-role-stamp">{{ workspace.title[0] }}</div>
+  <div class="dashboard-identity-body">
+    <h1 class="h3 mb-1">{{ workspace.title }}</h1>
+    <p class="text-muted mb-0">{{ workspace.summary }}</p>
+  </div>
+  <div class="dashboard-identity-date text-muted">{{ today_date }}</div>
+</div>
+
+{# ── Zone 2: Metric Cards ── #}
+{% if dashboard_metrics %}
+<div class="dashboard-metrics">
+  {% for metric in dashboard_metrics %}
+  <div class="dashboard-metric-card">
+    <div class="h4 mb-1" data-count-to="{{ metric.value }}">0</div>
+    <div class="fw-semibold">{{ metric.label }}</div>
+    <div class="small text-muted mt-1">{{ metric.hint }}</div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{# ── Zone 3: Shortcut Cards ── #}
+{% for section in dashboard_sections %}
+<h2 class="h5 mb-2">{{ section["title"] }}</h2>
+<p class="text-muted small mb-2">以下页面会根据你当前角色显示可访问范围。</p>
+<div class="dashboard-shortcuts">
+  {% for item in section["items"] %}
+  <a class="dashboard-shortcut-card" href="{{ item["href"] }}">
+    <div class="dashboard-shortcut-icon">
+      {{ icons.icon(item["icon_key"], label=item["label"], size="1.15rem") }}
+    </div>
+    <div class="dashboard-shortcut-body">
+      <div class="h5 mb-1">{{ item["label"] }}</div>
+      <p class="text-muted mb-1 small">{{ item["description"] }}</p>
+      <p class="text-secondary mb-0 small">{{ item["role_hint"] }}</p>
+    </div>
+    <span class="dashboard-shortcut-arrow">→</span>
+  </a>
+  {% endfor %}
+</div>
+{% endfor %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (() => {
+    const cards = document.querySelectorAll('[data-count-to]');
+    if (!cards.length) return;
+
+    function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+
+    cards.forEach(card => {
+      const raw = card.dataset.countTo;
+      const isNumeric = /^-?\d+(\.\d+)?$/.test(raw);
+      const target = isNumeric ? parseFloat(raw) : null;
+
+      if (target === null) {
+        card.textContent = raw;
+        return;
+      }
+
+      const duration = 900;
+      const decimals = raw.includes('.') ? raw.split('.')[1].length : 0;
+      const start = performance.now();
+
+      function tick(now) {
+        const elapsed = now - start;
+        const progress = Math.min(elapsed / duration, 1);
+        card.textContent = (target * easeOut(progress)).toFixed(decimals);
+        if (progress < 1) requestAnimationFrame(tick);
+      }
+
+      requestAnimationFrame(tick);
+    });
+  })();
+</script>
+{% endblock %}

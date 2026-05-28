@@ -1,0 +1,96 @@
+{% import "shared/icons.html" as icons %}
+
+{% macro page_header(title, subtitle=None, actions="", badge="", back_href="", back_label="返回", icon_name="") -%}
+<div class="ui-page-header">
+  <div class="ui-page-heading">
+    {% if icon_name %}
+    {{ icons.icon(icon_name, class_name="ui-page-title-icon") }}
+    {% endif %}
+    <div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <h1 class="h3 ui-page-title">{{ title }}</h1>
+        {% if badge %}{{ badge|safe }}{% endif %}
+      </div>
+      {% if subtitle %}
+      <p class="ui-page-subtitle">{{ subtitle }}</p>
+      {% endif %}
+    </div>
+  </div>
+  {% if actions or back_href %}
+  <div class="ui-page-actions">
+    {% if back_href %}
+    <a class="btn btn-outline-secondary" href="{{ back_href }}">{{ back_label }}</a>
+    {% endif %}
+    {{ actions|safe }}
+  </div>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro pagination(previous_href, next_href, has_previous, has_next, label, aria_label="分页") -%}
+<nav class="ui-pagination" aria-label="{{ aria_label }}">
+  <a
+    class="btn btn-outline-secondary ui-pagination__previous {% if not has_previous %}disabled{% endif %}"
+    href="{% if has_previous %}{{ previous_href }}{% else %}#{% endif %}"
+    {% if not has_previous %}aria-disabled="true"{% endif %}
+  >上一页</a>
+  <div class="ui-pagination__label">{{ label }}</div>
+  <a
+    class="btn btn-outline-secondary ui-pagination__next {% if not has_next %}disabled{% endif %}"
+    href="{% if has_next %}{{ next_href }}{% else %}#{% endif %}"
+    {% if not has_next %}aria-disabled="true"{% endif %}
+  >下一页</a>
+</nav>
+{%- endmacro %}
+
+{% macro empty_state(message, colspan=None) -%}
+{% if colspan %}
+<tr class="ui-empty-state-row">
+  <td class="ui-empty-state" colspan="{{ colspan }}">{{ message }}</td>
+</tr>
+{% else %}
+<div class="ui-empty-state">{{ message }}</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro status_badge(label, variant="secondary") -%}
+<span class="badge text-bg-{{ variant }} ui-status-badge">{{ label }}</span>
+{%- endmacro %}
+
+{% macro filter_actions(primary_label="筛选", reset_href=None) -%}
+<div class="ui-actions">
+  <button class="btn btn-primary" type="submit">{{ primary_label }}</button>
+  {% if reset_href %}
+  <a class="btn btn-outline-secondary" href="{{ reset_href }}">重置</a>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro search_input(id, name, value="", placeholder="", label="", size="lg", label_visible=true, aria_label=none) -%}
+{% set clear_aria_label = aria_label or ("清除" ~ (label if label else "搜索")) %}
+<div class="search-input search-input--{{ size }}" data-search-wrapper>
+  {% if label %}
+  <label class="{% if label_visible %}form-label{% else %}visually-hidden{% endif %}" for="{{ id }}">{{ label }}</label>
+  {% endif %}
+  <div class="search-input__body">
+    <input
+      class="form-control{% if size == 'lg' %} form-control-lg{% endif %}"
+      id="{{ id }}" name="{{ name }}"
+      type="search"
+      value="{{ value }}"
+      placeholder="{{ placeholder }}"
+      data-search-target
+    >
+    <button
+      class="search-input__clear"
+      type="button"
+      aria-label="{{ clear_aria_label }}"
+      data-search-clear
+      {% if not value %}hidden{% endif %}
+    >&times;</button>
+    <span class="search-input__icon" aria-hidden="true">
+      {{ icons.icon("search") }}
+    </span>
+  </div>
+</div>
+{%- endmacro %}

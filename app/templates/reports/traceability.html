@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+
+{% block content %}
+{% set ref = request.args.get('ref', '') %}
+{% set back_href = "" %}
+{% set back_label = "返回" %}
+{% if ref == 'inventory' %}
+  {% set back_href = url_for('reports.inventory_report') %}
+  {% set back_label = "返回库存报表" %}
+{% elif ref == 'alerts' %}
+  {% set back_href = url_for('reports.alerts') %}
+  {% set back_label = "返回库存预警" %}
+{% endif %}
+{% set status_badge %}
+{% if currentStock.isArchived %}
+{{ ui.status_badge("已完结", "secondary") }}
+{% else %}
+{{ ui.status_badge("活跃", "success") }}
+{% endif %}
+{% endset %}
+{% set header_actions %}
+<div class="ui-actions">
+  <a class="btn btn-outline-primary" href="{{ url_for('reports.traceability_lookup') }}">查询其他批次</a>
+</div>
+{% endset %}
+{{ ui.page_header(
+  "批次追溯",
+  "查看单个批次在入库、货架、销售和回滚中的完整轨迹。",
+  actions=header_actions,
+  badge=status_badge,
+  back_href=back_href,
+  back_label=back_label,
+  icon_name="traceability"
+) }}
+
+<div class="card ui-data-card mb-4">
+  <div class="card-body">
+    <form class="row g-3" method="get" action="{{ url_for('reports.traceability_lookup') }}">
+      <div class="col-md-9">
+        <label class="form-label" for="batch_id">批次号</label>
+        <input
+          class="form-control"
+          id="batch_id"
+          name="batch_id"
+          value="{{ batchId }}"
+          placeholder="请输入批次号，例如 BAT202603120012"
+        >
+      </div>
+      <div class="col-md-3 d-flex align-items-end">
+        <div class="ui-actions w-100">
+          <button class="btn btn-primary w-100" type="submit">打开追溯记录</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card ui-data-card mb-4">
+  <div class="card-body">
+    <div class="ui-summary-grid">
+      <div>
+        <div class="text-muted small">批次号</div>
+        <div class="fw-semibold">{{ batchId }}</div>
+      </div>
+      <div>
+        <div class="text-muted small">商品</div>
+        <div class="fw-semibold">{{ productName }}</div>
+      </div>
+      <div>
+        <div class="text-muted small">批次状态</div>
+        <div class="fw-semibold">{{ status_badge|safe }}</div>
+      </div>
+      <div>
+        <div class="text-muted small">仓库库存</div>
+        <div class="fw-semibold">{{ currentStock.warehouseStock }}</div>
+      </div>
+      <div>
+        <div class="text-muted small">货架库存</div>
+        <div class="fw-semibold">{{ currentStock.shelfStock }}</div>
+      </div>
+      <div>
+        <div class="text-muted small">到期日</div>
+        <div class="fw-semibold">{{ currentStock.expiryDate }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card ui-data-card mb-4">
+  <div class="card-body">
+    <h2 class="h5 mb-3">生命周期活动</h2>
+    <div class="table-responsive">
+      <table class="table ui-table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>生命周期</th>
+            <th>时间</th>
+            <th>数量</th>
+            <th>来源</th>
+            <th>目标状态</th>
+            <th>操作人</th>
+            <th>说明</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in activities %}
+          <tr>
+            <td>
+              <span class="badge text-bg-primary">{{ item.lifecycleLabel or item.operationType }}</span>
+              <div class="small text-muted mt-1">{{ item.operationType }}</div>
+            </td>
+            <td class="small text-nowrap">{{ item.timestamp }}</td>
+            <td>{{ item.quantity or "-" }}</td>
+            <td>{{ item.source or "-" }}</td>
+            <td>{{ item.targetStatus or "-" }}</td>
+            <td>{{ item.actorId or "-" }}</td>
+            <td>
+              <div>{{ item.message }}</div>
+              {% if item.metadata %}
+              <details class="small text-muted mt-2">
+                <summary>元数据</summary>
+                <dl class="row mb-0 mt-2">
+                  {% for key, value in item.metadata.items() %}
+                  <dt class="col-sm-4">{{ key }}</dt>
+                  <dd class="col-sm-8">{{ value }}</dd>
+                  {% endfor %}
+                </dl>
+              </details>
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          {{ ui.empty_state("当前还没有可展示的生命周期记录。", colspan=7) }}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card ui-data-card">
+  <div class="card-body">
+    <h2 class="h5 mb-3">关联销售明细</h2>
+    <div class="table-responsive">
+      <table class="table ui-table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>订单号</th>
+            <th>明细号</th>
+            <th>时间</th>
+            <th>数量</th>
+            <th>销售单价</th>
+            <th>订单状态</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for order in orders %}
+          <tr>
+            <td>{{ order.orderId }}</td>
+            <td>{{ order.orderDetailId }}</td>
+            <td>{{ order.transactionTime or "-" }}</td>
+            <td>{{ order.quantity }}</td>
+            <td>{{ order.salesPrice }}</td>
+            <td>{{ order.orderStatus or "-" }}</td>
+          </tr>
+          {% else %}
+          {{ ui.empty_state("当前批次还没有关联销售明细。", colspan=6) }}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

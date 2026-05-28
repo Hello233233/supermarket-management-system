@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+
+{% block content %}
+{{ ui.page_header(
+  "批次追溯查询",
+  "输入批次号，查看该批次的入库、货架流转、销售、报废和回滚历史。",
+  icon_name="traceability"
+) }}
+
+<div class="row justify-content-center">
+  <div class="col-lg-8 col-xl-6">
+    <div class="card ui-data-card">
+      <div class="card-body p-4">
+        <form method="get">
+          <div class="mb-3">
+            <label class="form-label" for="batch_id">批次号</label>
+            <input
+              class="form-control form-control-lg"
+              id="batch_id"
+              name="batch_id"
+              placeholder="例如 BAT202603120012"
+              autofocus
+            >
+          </div>
+          <div class="ui-actions">
+            <button class="btn btn-primary" type="submit">打开追溯记录</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

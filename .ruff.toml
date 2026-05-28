@@ -1,0 +1,16 @@
+target-version = "py311"
+line-length = 100
+extend-exclude = [".tmp"]
+
+[lint]
+select = [
+    "E",
+    "F",
+    "I",
+    "UP",
+]
+
+[format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"

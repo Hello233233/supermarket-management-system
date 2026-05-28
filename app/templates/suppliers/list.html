@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+
+{% block content %}
+{% set can_manage_suppliers = current_role == StaffRole.ADMIN %}
+{% if can_manage_suppliers %}
+  {% set subtitle = "维护供应商主数据，并通过停用替代物理删除。" %}
+  {% set header_actions %}
+  <a class="btn btn-primary" href="{{ url_for('suppliers.new_supplier') }}">新增供应商</a>
+  {% endset %}
+  {% set readonly_badge = "" %}
+{% else %}
+  {% set subtitle = "查看库存与财务流程依赖的供应商资料和启停状态。" %}
+  {% set header_actions = "" %}
+  {% set readonly_badge %}{{ ui.status_badge("只读", "secondary") }}{% endset %}
+{% endif %}
+{{ ui.page_header(
+  "供应商管理",
+  subtitle,
+  actions=header_actions,
+  badge=readonly_badge,
+  icon_name="supplier"
+) }}
+
+<div class="card ui-filter-card">
+  <div class="card-body">
+    <div class="text-muted small mb-3">当前共 {{ total }} 条供应商记录，每页 20 条。</div>
+    <form method="get">
+      <div class="ui-filter-toolbar mb-2">
+        {{ ui.search_input(
+          id="supplier-search",
+          name="q",
+          value=filters.query,
+          placeholder="搜索编号、公司名称、联系人或联系电话，支持空格分词",
+          label="搜索供应商",
+          label_visible=false,
+          size="lg"
+        ) }}
+      </div>
+      <div class="ui-actions">
+        <button class="btn {% if filters.status == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="all">全部</button>
+        <button class="btn {% if filters.status == 'enabled' %}btn-success{% else %}btn-outline-success{% endif %}" type="submit" name="status" value="enabled">启用</button>
+        <button class="btn {% if filters.status == 'disabled' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="disabled">停用</button>
+      </div>
+      <input type="hidden" name="page" value="1">
+    </form>
+  </div>
+</div>
+
+<div class="card ui-data-card">
+  <div class="table-responsive">
+    <table class="table table-hover ui-table align-middle">
+      <thead>
+        <tr>
+          <th>编号</th>
+          <th>公司名称</th>
+          <th>联系人</th>
+          <th>联系电话</th>
+          <th>状态</th>
+          <th>地址</th>
+          {% if can_manage_suppliers %}
+          <th class="text-end">操作</th>
+          {% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for supplier in suppliers %}
+        <tr>
+          <td>{{ supplier.supplier_id }}</td>
+          <td>{{ supplier.company_name }}</td>
+          <td>{{ supplier.contact_person }}</td>
+          <td>{{ supplier.contact_phone }}</td>
+          <td>
+            {% if supplier.business_status == BusinessStatus.ACTIVE.value %}
+            {{ ui.status_badge("启用", "success") }}
+            {% else %}
+            {{ ui.status_badge("停用", "secondary") }}
+            {% endif %}
+          </td>
+          <td>{{ supplier.address or "-" }}</td>
+          {% if can_manage_suppliers %}
+          <td class="text-end">
+            <div class="ui-actions">
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('suppliers.edit_supplier', supplier_id=supplier.supplier_id) }}">
+                编辑
+              </a>
+              {% if supplier.business_status == BusinessStatus.ACTIVE.value %}
+              <form method="post" action="{{ url_for('suppliers.update_supplier', supplier_id=supplier.supplier_id) }}">
+                <input type="hidden" name="_method" value="PATCH">
+                <button class="btn btn-sm btn-outline-danger" type="submit" name="action" value="disable">停用</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+          {% endif %}
+        </tr>
+        {% else %}
+        {{ ui.empty_state("暂无供应商记录。", colspan=7 if can_manage_suppliers else 6) }}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{{ ui.pagination(
+  url_for('suppliers.list_suppliers', q=filters.query, status=filters.status if filters.status != 'all' else none, page=filters.page - 1),
+  url_for('suppliers.list_suppliers', q=filters.query, status=filters.status if filters.status != 'all' else none, page=filters.page + 1),
+  has_previous,
+  has_next,
+  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页"
+) }}
+{% endblock %}

@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+
+{% block content %}
+{% set header_actions %}
+<a class="btn btn-primary ui-icon-button" href="{{ url_for('products.new_product') }}">新增商品</a>
+{% endset %}
+{{ ui.page_header(
+  "商品与批次",
+  "维护可售商品、批次信息和二维码标签数据。",
+  actions=header_actions,
+  icon_name="products"
+) }}
+
+<div class="card ui-filter-card">
+  <div class="card-body">
+    <div class="text-muted small mb-3">当前共 {{ total }} 条商品记录，每页 20 条。</div>
+    <form method="get">
+      <div class="ui-filter-toolbar mb-2">
+        {{ ui.search_input(
+          id="product-search",
+          name="q",
+          value=filters.query,
+          placeholder="搜索商品编号、名称或分类，支持空格分词",
+          label="搜索商品",
+          label_visible=false,
+          size="lg"
+        ) }}
+        <div class="ui-actions">
+          <button class="btn btn-primary btn-lg" type="submit">搜索</button>
+        </div>
+      </div>
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="ui-actions">
+          <button class="btn btn-sm {% if filters.status_key == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="all">全部</button>
+          <button class="btn btn-sm {% if filters.status_key == 'active' %}btn-success{% else %}btn-outline-success{% endif %}" type="submit" name="status" value="active">启用</button>
+          <button class="btn btn-sm {% if filters.status_key == 'inactive' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="inactive">停用</button>
+        </div>
+        <span class="form-check form-check-inline mb-0 ms-auto">
+          <input class="form-check-input" type="checkbox" id="show_archived" name="show_archived" value="1" {% if show_archived %}checked{% endif %} onchange="document.getElementById('product_page_input').value='1';this.form.submit()">
+          <label class="form-check-label" for="show_archived">显示已完结</label>
+        </span>
+      </div>
+      <input type="hidden" id="product_page_input" name="page" value="1">
+      <input type="hidden" name="status" value="{{ filters.status_key if filters.status_key != 'all' else '' }}">
+    </form>
+  </div>
+</div>
+
+{% for product in products %}
+<div class="card ui-data-card mb-3">
+  <div class="card-body">
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-start gap-3">
+      <div>
+        <h2 class="h5 mb-1">{{ product.product_name }} <span class="text-muted">({{ product.product_id }})</span></h2>
+        <p class="text-muted mb-2">{{ product.category }} / {{ product.unit }} / {{ product.retail_price }}</p>
+        <div class="small">
+          状态：
+          {% if product.product_status == ProductStatus.ACTIVE.value %}
+          {{ ui.status_badge("启用", "success") }}
+          {% else %}
+          {{ ui.status_badge("停用", "secondary") }}
+          {% endif %}
+        </div>
+      </div>
+      <div class="ui-actions">
+        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('products.edit_product', product_id=product.product_id) }}">编辑商品</a>
+        <a class="btn btn-sm btn-outline-success" href="{{ url_for('products.new_batch', product_id=product.product_id) }}">新增批次</a>
+      </div>
+    </div>
+
+    <div class="table-responsive mt-3">
+      <table class="table table-sm ui-table align-middle">
+        <thead>
+          <tr>
+            <th>批次号</th>
+            <th>到期日</th>
+            <th class="text-end">仓库库存</th>
+            <th class="text-end">货架库存</th>
+            <th>货架位置</th>
+            <th>批次状态</th>
+            <th class="text-end text-nowrap">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% set visible_batches = product.batches if show_archived else product.batches|selectattr('batch_status', 'equalto', 1)|list %}
+          {% for batch in visible_batches %}
+          <tr>
+            <td>{{ batch.batch_id }}</td>
+            <td>{{ batch.expiry_date }}</td>
+            <td class="text-end">{{ batch.warehouse_stock }}</td>
+            <td class="text-end">{{ batch.shelf_stock }}</td>
+            <td>{{ batch.shelf_location or "-" }}</td>
+            <td>
+              {% if batch.batch_status == 1 %}
+              {{ ui.status_badge("活跃", "success") }}
+              {% else %}
+              {{ ui.status_badge("已完结", "secondary") }}
+              {% endif %}
+            </td>
+            <td class="text-end">
+              <div class="ui-actions">
+                <a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ url_for('products.edit_batch', product_id=product.product_id, batch_id=batch.batch_id) }}">编辑批次</a>
+                {% if batch.batch_status == 1 and batch.total_stock == 0 %}
+                <form method="post" action="{{ url_for('products.archive_batch', product_id=product.product_id, batch_id=batch.batch_id) }}">
+                  <button class="btn btn-sm btn-outline-secondary text-nowrap" type="submit">完结归档</button>
+                </form>
+                {% elif batch.batch_status == 0 %}
+                <form method="post" action="{{ url_for('products.restore_batch', product_id=product.product_id, batch_id=batch.batch_id) }}">
+                  <button class="btn btn-sm btn-outline-success text-nowrap" type="submit">恢复活跃</button>
+                </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          {{ ui.empty_state("暂无批次记录。", colspan=7) }}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="card ui-data-card">
+  {{ ui.empty_state("暂无商品记录。") }}
+</div>
+{% endfor %}
+
+{{ ui.pagination(
+  url_for('products.list_products', q=filters.query, status=filters.status_key if filters.status_key != 'all' else none, show_archived=1 if show_archived else none, page=filters.page - 1),
+  url_for('products.list_products', q=filters.query, status=filters.status_key if filters.status_key != 'all' else none, show_archived=1 if show_archived else none, page=filters.page + 1),
+  has_previous,
+  has_next,
+  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页"
+) }}
+{% endblock %}

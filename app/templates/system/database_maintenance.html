@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+
+{% block content %}
+{{ ui.page_header(
+  "数据库维护",
+  "SQL Server .bak 备份与恢复入口，仅管理员可见。",
+  icon_name="system"
+) }}
+
+<section class="card ui-data-card mb-4">
+  <div class="card-body p-3 p-lg-4">
+  <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-start gap-3 mb-3">
+    <div>
+      <h2 class="h5 mb-1">SQL Server .bak 备份与恢复</h2>
+      <p class="text-muted mb-0">恢复会先创建安全备份，并在维护模式下阻断业务写入。</p>
+    </div>
+  </div>
+
+  <div class="border rounded p-3 mb-3" data-maintenance-mode>
+    <div class="d-flex flex-column flex-md-row justify-content-between gap-2">
+      <div>
+        <h3 class="h6 mb-1">维护模式状态</h3>
+        <p class="small text-muted mb-0">
+          {{ databaseMaintenanceAudit.maintenanceState.message or "当前没有正在执行的数据库恢复维护任务。" }}
+        </p>
+      </div>
+      {% if databaseMaintenanceAudit.maintenanceState.enabled %}
+      <span class="badge text-bg-warning align-self-start">维护中</span>
+      {% else %}
+      <span class="badge text-bg-success align-self-start">正常</span>
+      {% endif %}
+    </div>
+    <dl class="row small mb-0 mt-3">
+      <dt class="col-sm-3">阶段</dt>
+      <dd class="col-sm-9">{{ databaseMaintenanceAudit.maintenanceState.stage or "idle" }}</dd>
+      {% if databaseMaintenanceAudit.maintenanceState.startedAt %}
+      <dt class="col-sm-3">开始时间</dt>
+      <dd class="col-sm-9">{{ databaseMaintenanceAudit.maintenanceState.startedAt }}</dd>
+      {% endif %}
+      {% if databaseMaintenanceAudit.maintenanceState.endedAt %}
+      <dt class="col-sm-3">结束时间</dt>
+      <dd class="col-sm-9">{{ databaseMaintenanceAudit.maintenanceState.endedAt }}</dd>
+      {% endif %}
+      {% if databaseMaintenanceAudit.maintenanceState.owner %}
+      <dt class="col-sm-3">执行进程</dt>
+      <dd class="col-sm-9">
+        {{ databaseMaintenanceAudit.maintenanceState.owner.host }} / PID {{ databaseMaintenanceAudit.maintenanceState.owner.pid }}
+      </dd>
+      {% endif %}
+    </dl>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-xl-5">
+      <div class="border rounded p-3 h-100">
+        <h3 class="h6 mb-3">SQL Server .bak 备份</h3>
+        <form method="post" action="{{ url_for('system.create_backup') }}" data-backup-form>
+          <div class="mb-3">
+            <label class="form-label" for="backup_reason">备份原因</label>
+            <textarea
+              class="form-control"
+              id="backup_reason"
+              name="reason"
+              rows="3"
+              placeholder="例如：上线前备份、阶段验收备份"
+              required
+            >{{ backup_result.reason if backup_result else '' }}</textarea>
+          </div>
+          <button
+            class="btn btn-primary"
+            type="submit"
+            {% if databaseMaintenanceAudit.maintenanceState.enabled %}disabled{% endif %}
+          >创建 .bak 备份</button>
+        </form>
+      </div>
+    </div>
+    <div class="col-xl-7">
+      <div class="border rounded p-3 h-100" data-backup-result>
+        <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
+          <h3 class="h6 mb-0">最近一次备份结果</h3>
+          {% if backup_result %}
+            {% if backup_result.status == "created" %}
+            <span class="badge text-bg-success">成功</span>
+            {% else %}
+            <span class="badge text-bg-danger">失败</span>
+            {% endif %}
+          {% else %}
+          <span class="badge text-bg-secondary">未执行</span>
+          {% endif %}
+        </div>
+        {% if backup_result %}
+        <dl class="row small mb-0">
+          <dt class="col-sm-3">状态</dt>
+          <dd class="col-sm-9">{{ backup_result.status }}</dd>
+          {% if backup_result.generatedAt %}
+          <dt class="col-sm-3">生成时间</dt>
+          <dd class="col-sm-9">{{ backup_result.generatedAt }}</dd>
+          {% endif %}
+          {% if backup_result.backupFileName %}
+          <dt class="col-sm-3">备份文件</dt>
+          <dd class="col-sm-9">{{ backup_result.backupFileName }}</dd>
+          {% endif %}
+          {% if backup_result.backupPath %}
+          <dt class="col-sm-3">备份路径</dt>
+          <dd class="col-sm-9 text-break">{{ backup_result.backupPath }}</dd>
+          {% endif %}
+          {% if backup_result.backupDirectorySource %}
+          <dt class="col-sm-3">路径来源</dt>
+          <dd class="col-sm-9">{{ backup_result.backupDirectorySource }}</dd>
+          {% endif %}
+          {% if backup_result.verificationMethod %}
+          <dt class="col-sm-3">校验方式</dt>
+          <dd class="col-sm-9">{{ backup_result.verificationMethod }}</dd>
+          {% endif %}
+          {% if backup_result.database %}
+          <dt class="col-sm-3">数据库</dt>
+          <dd class="col-sm-9">{{ backup_result.database }}</dd>
+          {% endif %}
+          {% if backup_result.reason %}
+          <dt class="col-sm-3">备份原因</dt>
+          <dd class="col-sm-9">{{ backup_result.reason }}</dd>
+          {% endif %}
+          <dt class="col-sm-3">结果说明</dt>
+          <dd class="col-sm-9 {% if backup_result.status != 'created' %}text-danger{% endif %}">
+            {{ backup_result.message }}
+          </dd>
+        </dl>
+        {% else %}
+        <p class="text-muted small mb-0">暂无备份结果。</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-xl-5">
+      <div class="border rounded p-3 h-100">
+        <h3 class="h6 mb-3">SQL Server .bak 恢复</h3>
+        <form
+          method="post"
+          action="{{ url_for('system.restore_backup') }}"
+          enctype="multipart/form-data"
+          data-restore-form
+        >
+          <div class="mb-3">
+            <label class="form-label" for="backup_file">上传 .bak 文件</label>
+            <input class="form-control" id="backup_file" name="backup_file" type="file" accept=".bak">
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="server_backup_path">服务器 .bak 路径</label>
+            <input
+              class="form-control"
+              id="server_backup_path"
+              name="backup_path"
+              placeholder="例如：C:\SQLBackups\supermarket-full.bak"
+              value="{{ restore_result.backupPath if restore_result else '' }}"
+            >
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="restore_reason">恢复原因</label>
+            <textarea
+              class="form-control"
+              id="restore_reason"
+              name="reason"
+              rows="3"
+              placeholder="例如：验收恢复演练、灾备恢复"
+            >{{ restore_result.reason if restore_result else '' }}</textarea>
+          </div>
+          <div class="form-check mb-3">
+            <input class="form-check-input" id="acknowledge_restore" name="acknowledge_restore" type="checkbox" value="true" required>
+            <label class="form-check-label" for="acknowledge_restore">我确认恢复会覆盖当前业务库，并允许系统先创建安全备份。</label>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="restore_confirmation">强确认</label>
+            <input
+              class="form-control"
+              id="restore_confirmation"
+              name="confirmation"
+              placeholder="输入 {{ databaseMaintenanceAudit.restoreConfirmation }} 后才能恢复"
+              autocomplete="off"
+              required
+            >
+          </div>
+          <button
+            class="btn btn-danger"
+            type="submit"
+            data-restore-submit
+            {% if databaseMaintenanceAudit.maintenanceState.enabled %}disabled{% endif %}
+          >
+            <span class="spinner-border spinner-border-sm me-2 d-none" aria-hidden="true" data-restore-spinner></span>
+            <span data-restore-submit-label>执行 .bak 恢复</span>
+          </button>
+        </form>
+      </div>
+    </div>
+    <div class="col-xl-7">
+      <div class="border rounded p-3 h-100" data-restore-result>
+        <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
+          <h3 class="h6 mb-0">最近一次恢复结果</h3>
+          {% if restore_result %}
+            {% if restore_result.status == "restored" %}
+            <span class="badge text-bg-success">成功</span>
+            {% else %}
+            <span class="badge text-bg-danger">失败</span>
+            {% endif %}
+          {% else %}
+          <span class="badge text-bg-secondary">未执行</span>
+          {% endif %}
+        </div>
+        {% if restore_result %}
+        <dl class="row small mb-0">
+          <dt class="col-sm-3">状态</dt>
+          <dd class="col-sm-9">{{ restore_result.status }}</dd>
+          {% if restore_result.restoredAt %}
+          <dt class="col-sm-3">完成时间</dt>
+          <dd class="col-sm-9">{{ restore_result.restoredAt }}</dd>
+          {% endif %}
+          {% if restore_result.backupPath %}
+          <dt class="col-sm-3">恢复来源</dt>
+          <dd class="col-sm-9 text-break">{{ restore_result.backupPath }}</dd>
+          {% endif %}
+          {% if restore_result.safetyBackup %}
+          <dt class="col-sm-3">安全备份</dt>
+          <dd class="col-sm-9 text-break">
+            {{ restore_result.safetyBackup.backupFileName or restore_result.safetyBackup.backupPath }}
+          </dd>
+          {% endif %}
+          {% if restore_result.connectionRebuild %}
+          <dt class="col-sm-3">连接重建</dt>
+          <dd class="col-sm-9">{{ restore_result.connectionRebuild.message }}</dd>
+          {% endif %}
+          {% if restore_result.reason %}
+          <dt class="col-sm-3">恢复原因</dt>
+          <dd class="col-sm-9">{{ restore_result.reason }}</dd>
+          {% endif %}
+          <dt class="col-sm-3">结果说明</dt>
+          <dd class="col-sm-9 {% if restore_result.status != 'restored' %}text-danger{% endif %}">
+            {{ restore_result.message }}
+          </dd>
+        </dl>
+        {% else %}
+        <p class="text-muted small mb-0">暂无恢复结果。</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (() => {
+    const restoreForm = document.querySelector("[data-restore-form]");
+    if (!restoreForm) {
+      return;
+    }
+
+    const fileInput = restoreForm.querySelector("#backup_file");
+    const pathInput = restoreForm.querySelector("#server_backup_path");
+    const submitButton = restoreForm.querySelector("[data-restore-submit]");
+    const spinner = restoreForm.querySelector("[data-restore-spinner]");
+    const submitLabel = restoreForm.querySelector("[data-restore-submit-label]");
+
+    const syncRestoreSourceInputs = () => {
+      const hasFile = Boolean(fileInput && fileInput.files && fileInput.files.length);
+      const hasPath = Boolean(pathInput && pathInput.value.trim());
+      if (pathInput) {
+        pathInput.disabled = hasFile;
+      }
+      if (fileInput) {
+        fileInput.disabled = hasPath;
+      }
+    };
+
+    fileInput?.addEventListener("change", syncRestoreSourceInputs);
+    pathInput?.addEventListener("input", syncRestoreSourceInputs);
+    syncRestoreSourceInputs();
+
+    restoreForm.addEventListener("submit", () => {
+      if (submitButton) {
+        submitButton.disabled = true;
+      }
+      spinner?.classList.remove("d-none");
+      if (submitLabel) {
+        submitLabel.textContent = "恢复中";
+      }
+    });
+  })();
+</script>
+{% endblock %}

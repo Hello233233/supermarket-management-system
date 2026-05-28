@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+
+{% block content %}
+{% set list_query = request.query_string.decode("utf-8") %}
+{% set warehouse_stock = batch.warehouseStock|int %}
+{% set shelf_stock = batch.shelfStock|int %}
+{% set can_putaway = warehouse_stock > 0 and not batch.isArchived %}
+{% set can_shelf_action = shelf_stock > 0 and not batch.isArchived %}
+<div class="ui-page-header">
+  <div>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('inventory.shelf_page') }}{% if list_query %}?{{ list_query }}{% endif %}">返回货架管理</a>
+    <h1 class="h3 mt-2 mb-1">批次 {{ batch.batchId }}</h1>
+    <p class="text-muted mb-0">{{ batch.productName }} ({{ batch.productId }})</p>
+  </div>
+  <span class="align-self-start badge {% if batch.sellable %}text-bg-success{% else %}text-bg-secondary{% endif %}">
+    {{ batch.stateLabel }}
+  </span>
+</div>
+
+<div class="border rounded p-3 mb-3 bg-white ui-data-card" data-shelf-summary>
+  <div class="ui-summary-grid">
+    <div class="ui-summary-item">
+      <div class="ui-summary-label">仓库库存</div>
+      <div class="ui-summary-value" data-shelf-summary-field="warehouseStock">{{ batch.warehouseStock }}</div>
+    </div>
+    <div class="ui-summary-item">
+      <div class="ui-summary-label">货架库存</div>
+      <div class="ui-summary-value" data-shelf-summary-field="shelfStock">{{ batch.shelfStock }}</div>
+    </div>
+    <div class="ui-summary-item">
+      <div class="ui-summary-label">当前货位</div>
+      <div class="ui-summary-value" data-shelf-summary-field="location">{{ batch.currentLocation }}</div>
+    </div>
+    <div class="ui-summary-item">
+      <div class="ui-summary-label">到期日</div>
+      <div class="ui-summary-value">{{ batch.expiryDate }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="alert d-none mb-3" role="alert" data-shelf-feedback></div>
+
+<div class="row g-3 align-items-stretch">
+  <div class="col-lg-4">
+    <form
+      class="h-100 border rounded p-3 bg-white d-flex flex-column ui-data-card"
+      method="post"
+      action="{{ url_for('inventory.putaway') }}"
+      data-shelf-action-form="putaway"
+      novalidate
+      {% if not can_putaway %}data-disabled-reason="{% if warehouse_stock == 0 %}仓库库存为 0，无法上架。{% else %}批次已归档，无法上架。{% endif %}"{% endif %}
+    >
+      <div class="mb-3">
+        <h2 class="h6 mb-1">上架</h2>
+        <p class="text-muted small mb-0">从仓库转入货架</p>
+      </div>
+      <input type="hidden" name="batch_id" value="{{ batch.batchId }}">
+      <div class="mb-3">
+        <label class="form-label" for="putaway_quantity">数量</label>
+        <input id="putaway_quantity" name="quantity" type="number" min="1" step="1" max="{{ warehouse_stock }}" class="form-control" required{% if not can_putaway %} disabled{% endif %}>
+        <div class="form-text">最多可上架 {{ warehouse_stock }}</div>
+      </div>
+      <div class="row g-2 mb-3">
+        <div class="col-4">
+          <label class="form-label" for="putaway_shelf_area">区域</label>
+          <select class="form-select" id="putaway_shelf_area" name="shelf_area" required{% if not can_putaway %} disabled{% endif %}>
+            {% for area in shelf_areas %}<option value="{{ area }}">{{ area }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-4">
+          <label class="form-label" for="putaway_shelf_number">货架</label>
+          <select class="form-select" id="putaway_shelf_number" name="shelf_number" required{% if not can_putaway %} disabled{% endif %}>
+            {% for shelf in shelf_numbers %}<option value="{{ shelf }}">{{ shelf }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-4">
+          <label class="form-label" for="putaway_shelf_level">层位</label>
+          <select class="form-select" id="putaway_shelf_level" name="shelf_level" required{% if not can_putaway %} disabled{% endif %}>
+            {% for level in shelf_levels %}<option value="{{ level }}">{{ level }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      {% if not can_putaway %}
+      <div class="text-danger small mb-3">
+        {% if warehouse_stock == 0 %}仓库库存为 0，无法上架。{% else %}批次已归档，无法上架。{% endif %}
+      </div>
+      {% endif %}
+      <button data-shelf-action-submit="putaway"{% if not can_putaway %} disabled{% endif %} class="btn btn-primary mt-auto w-100" type="submit">确认上架</button>
+    </form>
+  </div>
+
+  <div class="col-lg-4">
+    <form
+      class="h-100 border rounded p-3 bg-white d-flex flex-column ui-data-card"
+      method="post"
+      action="{{ url_for('inventory.transfer') }}"
+      data-shelf-action-form="transfer"
+      novalidate
+      {% if not can_shelf_action %}data-disabled-reason="{% if shelf_stock == 0 %}货架库存为 0，无法转移或下架。{% else %}批次已归档，无法转移。{% endif %}"{% endif %}
+    >
+      <div class="mb-3">
+        <h2 class="h6 mb-1">货架转移</h2>
+        <p class="text-muted small mb-0">移动当前批次的完整货架库存位置，不支持部分转移。</p>
+      </div>
+      <input type="hidden" name="batch_id" value="{{ batch.batchId }}">
+      <div class="row g-2 mb-3">
+        <div class="col-4">
+          <label class="form-label" for="transfer_shelf_area">区域</label>
+          <select class="form-select" id="transfer_shelf_area" name="shelf_area" required{% if not can_shelf_action %} disabled{% endif %}>
+            {% for area in shelf_areas %}<option value="{{ area }}"{% if area == batch.shelfArea %} selected{% endif %}>{{ area }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-4">
+          <label class="form-label" for="transfer_shelf_number">货架</label>
+          <select class="form-select" id="transfer_shelf_number" name="shelf_number" required{% if not can_shelf_action %} disabled{% endif %}>
+            {% for shelf in shelf_numbers %}<option value="{{ shelf }}"{% if shelf == batch.shelfNumber %} selected{% endif %}>{{ shelf }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-4">
+          <label class="form-label" for="transfer_shelf_level">层位</label>
+          <select class="form-select" id="transfer_shelf_level" name="shelf_level" required{% if not can_shelf_action %} disabled{% endif %}>
+            {% for level in shelf_levels %}<option value="{{ level }}"{% if level == batch.shelfLevel %} selected{% endif %}>{{ level }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="border rounded bg-light p-2 mb-3" data-shelf-occupancy-panel>
+        <div class="d-flex justify-content-between gap-2 mb-2">
+          <div class="text-muted small">所选货位占用</div>
+          <div class="small fw-semibold" data-shelf-occupancy-location></div>
+        </div>
+        <div class="small text-muted" data-shelf-occupancy-empty>空</div>
+        <ul class="list-unstyled small mb-0" data-shelf-occupancy-list></ul>
+      </div>
+      {% if not can_shelf_action %}
+      <div class="text-danger small mb-3">
+        {% if shelf_stock == 0 %}货架库存为 0，无法转移或下架。{% else %}批次已归档，无法转移。{% endif %}
+      </div>
+      {% endif %}
+      <button data-shelf-action-submit="transfer"{% if not can_shelf_action %} disabled{% endif %} class="btn btn-outline-primary mt-auto w-100" type="submit">确认转移</button>
+    </form>
+  </div>
+
+  <div class="col-lg-4">
+    <form
+      class="h-100 border rounded p-3 bg-white d-flex flex-column ui-data-card"
+      method="post"
+      action="{{ url_for('inventory.remove_from_shelf') }}"
+      data-shelf-action-form="remove"
+      novalidate
+      {% if not can_shelf_action %}data-disabled-reason="{% if shelf_stock == 0 %}货架库存为 0，无法转移或下架。{% else %}批次已归档，无法下架。{% endif %}"{% endif %}
+    >
+      <div class="mb-3">
+        <h2 class="h6 mb-1">下架处理</h2>
+        <p class="text-muted small mb-0">从货架转回仓库或暂存不可售</p>
+      </div>
+      <input type="hidden" name="batch_id" value="{{ batch.batchId }}">
+      <div class="mb-3">
+        <label class="form-label" for="remove_quantity">数量</label>
+        <input id="remove_quantity" name="quantity" type="number" min="1" step="1" max="{{ shelf_stock }}" class="form-control" required{% if not can_shelf_action %} disabled{% endif %}>
+        <div class="form-text">最多可下架 {{ shelf_stock }}</div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="target_status">下架目标</label>
+        <select class="form-select" id="target_status" name="target_status" required{% if not can_shelf_action %} disabled{% endif %}>
+          <option value="warehouse">转回仓库</option>
+          <option value="unavailable">暂存不可售</option>
+        </select>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="remove_reason">原因</label>
+        <input id="remove_reason" name="reason" data-required-when-unavailable class="form-control"{% if not can_shelf_action %} disabled{% endif %}>
+        <div class="form-text">选择暂存不可售时必须填写原因。</div>
+      </div>
+      {% if not can_shelf_action %}
+      <div class="text-danger small mb-3">
+        {% if shelf_stock == 0 %}货架库存为 0，无法转移或下架。{% else %}批次已归档，无法下架。{% endif %}
+      </div>
+      {% endif %}
+      <button data-shelf-action-submit="remove"{% if not can_shelf_action %} disabled{% endif %} class="btn btn-outline-danger mt-auto w-100" type="submit">确认下架</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script type="application/json" data-shelf-occupancy-json>
+  {{ batch.shelfOccupancyByLocation|tojson }}
+</script>
+<script>
+  (() => {
+    const feedback = document.querySelector("[data-shelf-feedback]");
+    const target = document.getElementById("target_status");
+    const reason = document.getElementById("remove_reason");
+    const occupancyDataElement = document.querySelector("[data-shelf-occupancy-json]");
+    const occupancyData = occupancyDataElement
+      ? JSON.parse(occupancyDataElement.textContent || "{}")
+      : {};
+    const occupancyLocation = document.querySelector("[data-shelf-occupancy-location]");
+    const occupancyEmpty = document.querySelector("[data-shelf-occupancy-empty]");
+    const occupancyList = document.querySelector("[data-shelf-occupancy-list]");
+    const transferArea = document.getElementById("transfer_shelf_area");
+    const transferShelf = document.getElementById("transfer_shelf_number");
+    const transferLevel = document.getElementById("transfer_shelf_level");
+    const actionLabels = {
+      putaway: "上架",
+      transfer: "货架转移",
+      remove: "下架处理"
+    };
+
+    const showFeedback = (type, message) => {
+      if (!feedback) {
+        return;
+      }
+      const variant = type === "success" ? "success" : (type === "warning" ? "warning" : "danger");
+      feedback.className = `alert alert-${variant} mb-3`;
+      feedback.textContent = message;
+    };
+
+    const renderShelfOccupancy = () => {
+      if (
+        !occupancyLocation || !occupancyEmpty || !occupancyList
+        || !transferArea || !transferShelf || !transferLevel
+      ) {
+        return;
+      }
+      const location = `${transferArea.value}-${transferShelf.value}-${transferLevel.value}`;
+      const items = occupancyData[location] || [];
+      occupancyLocation.textContent = location;
+      occupancyList.replaceChildren();
+      occupancyEmpty.hidden = items.length > 0;
+      items.forEach((item) => {
+        const line = document.createElement("li");
+        line.textContent = `${item.batchId} / ${item.productName}`;
+        occupancyList.appendChild(line);
+      });
+    };
+
+    [transferArea, transferShelf, transferLevel].forEach((select) => {
+      if (select) {
+        select.addEventListener("change", renderShelfOccupancy);
+      }
+    });
+    renderShelfOccupancy();
+
+    if (target && reason) {
+      const syncReason = () => {
+        reason.required = target.value === "unavailable";
+      };
+      target.addEventListener("change", syncReason);
+      syncReason();
+    }
+
+    document.querySelectorAll("[data-shelf-action-form]").forEach((form) => {
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        const submitButton = form.querySelector("[data-shelf-action-submit]");
+        if (submitButton && submitButton.disabled) {
+          showFeedback("warning", form.dataset.disabledReason || "当前状态无法执行该操作。");
+          return;
+        }
+
+        const originalLabel = submitButton ? submitButton.textContent : "";
+        if (submitButton) {
+          submitButton.disabled = true;
+          submitButton.textContent = "正在处理...";
+        }
+
+        try {
+          const response = await fetch(form.action, {
+            method: form.method || "POST",
+            headers: {"Accept": "application/json"},
+            body: new FormData(form)
+          });
+          const contentType = response.headers.get("content-type") || "";
+          const payload = contentType.includes("application/json") ? await response.json() : {};
+          if (!response.ok) {
+            throw new Error(payload.error || "操作失败，请检查输入后重试。");
+          }
+          const label = actionLabels[form.dataset.shelfActionForm] || "操作";
+          showFeedback("success", `${label}成功，正在刷新页面...`);
+          window.setTimeout(() => window.location.reload(), 600);
+        } catch (error) {
+          showFeedback("danger", error.message || "操作失败，请检查网络后重试。");
+          if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.textContent = originalLabel;
+          }
+        }
+      });
+    });
+  })();
+</script>
+{% endblock %}

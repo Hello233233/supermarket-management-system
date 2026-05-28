@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+
+{% block content %}
+{% set status = OrderStatus(order.order_status) %}
+{% set list_query = request.query_string.decode("utf-8") %}
+{% set status_badge %}
+<span class="badge fs-6 text-bg-{% if status == OrderStatus.COMPLETED %}success{% elif status == OrderStatus.PENDING_VOID %}warning{% elif status == OrderStatus.VOIDED %}secondary{% else %}danger{% endif %} ui-status-badge">
+  {{ status.label }}
+</span>
+{% endset %}
+{% set header_actions %}
+<a class="btn btn-outline-secondary btn-sm" href="{{ url_for('sales.list_sales') }}{% if list_query %}?{{ list_query }}{% endif %}">返回销售订单列表</a>
+{% endset %}
+{{ ui.page_header(
+  "订单 " ~ order.order_id,
+  "完成时间：" ~ order.transaction_time.strftime("%Y-%m-%d %H:%M:%S"),
+  actions=header_actions,
+  badge=status_badge,
+  icon_name="sales"
+) }}
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="card ui-data-card h-100">
+      <div class="card-body">
+        <h2 class="h5">订单摘要</h2>
+        <div class="ui-summary-grid">
+          <div>
+            <div class="text-muted small">收银员</div>
+            <div class="fw-semibold">{{ order.staff.staff_name if order.staff else order.staff_id }}</div>
+          </div>
+          <div>
+            <div class="text-muted small">会员</div>
+            <div class="fw-semibold">{{ order.member.member_name if order.member else "散客" }}</div>
+          </div>
+          <div>
+            <div class="text-muted small">原始金额</div>
+            <div class="fw-semibold">{{ "%.2f"|format(order.total_amount) }}</div>
+          </div>
+          <div>
+            <div class="text-muted small">实收金额</div>
+            <div class="fw-semibold">{{ "%.2f"|format(order.actual_amount) }}</div>
+          </div>
+          <div>
+            <div class="text-muted small">是否计入销售</div>
+            <div class="fw-semibold">{{ "是" if counted_in_sales else "否" }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card ui-data-card h-100">
+      <div class="card-body">
+        <h2 class="h5">审批操作</h2>
+        {% if can_request_void and g.current_staff and g.current_staff.staff_auth in [StaffRole.ADMIN.value, StaffRole.CASHIER.value] %}
+        <form method="post" action="{{ url_for('sales.request_void', order_id=order.order_id) }}" class="mb-3">
+          <label class="form-label" for="void-request-reason">作废申请说明</label>
+          <textarea class="form-control" id="void-request-reason" name="reason" rows="3" placeholder="请说明该订单需要作废的原因。"></textarea>
+          <div class="ui-actions mt-3">
+            <button class="btn btn-warning" type="submit">提交作废申请</button>
+          </div>
+        </form>
+        {% elif can_review_void and g.current_staff and g.current_staff.staff_auth == StaffRole.ADMIN.value %}
+        <form method="post" action="{{ url_for('sales.approve_void', order_id=order.order_id) }}" class="mb-3">
+          <label class="form-label" for="void-approve-reason">批准说明</label>
+          <textarea class="form-control" id="void-approve-reason" name="reason" rows="2" placeholder="可选，填写审批说明"></textarea>
+          <div class="ui-actions mt-3">
+            <button class="btn btn-success" type="submit">批准作废</button>
+          </div>
+        </form>
+        <form method="post" action="{{ url_for('sales.reject_void', order_id=order.order_id) }}">
+          <label class="form-label" for="void-reject-reason">驳回说明</label>
+          <textarea class="form-control" id="void-reject-reason" name="reason" rows="2" placeholder="可选，填写驳回原因"></textarea>
+          <div class="ui-actions mt-3">
+            <button class="btn btn-outline-danger" type="submit">驳回作废</button>
+          </div>
+        </form>
+        {% else %}
+        <div class="ui-empty-state">当前状态下没有可执行的审批操作。</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card ui-data-card mb-4">
+  <div class="card-body">
+    <h2 class="h5">商品明细</h2>
+    <div class="table-responsive">
+      <table class="table ui-table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>批次号</th>
+            <th>商品</th>
+            <th class="text-end">数量</th>
+            <th class="text-end">单价</th>
+            <th class="text-end">小计</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for detail in order.order_details|sort(attribute='order_detail_id') %}
+          <tr>
+            <td>{{ detail.batch_id }}</td>
+            <td>{{ detail.batch.product.product_name if detail.batch and detail.batch.product else detail.batch_id }}</td>
+            <td class="text-end">{{ detail.quantity }}</td>
+            <td class="text-end">{{ "%.2f"|format(detail.sales_price) }}</td>
+            <td class="text-end">{{ "%.2f"|format(detail.quantity * detail.sales_price) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card ui-data-card">
+  <div class="card-body">
+    <h2 class="h5">已命中促销</h2>
+    {% if order.promotion_relations %}
+    <div class="table-responsive">
+      <table class="table ui-table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>策略</th>
+            <th class="text-end">优惠金额</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for relation in order.promotion_relations|sort(attribute='strategy_id') %}
+          <tr>
+            <td>{{ relation.strategy.strategy_name if relation.strategy else relation.strategy_id }}</td>
+            <td class="text-end">{{ "%.2f"|format(relation.discount_amount) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="ui-empty-state">本订单未命中任何促销。</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

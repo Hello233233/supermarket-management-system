@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+
+{% block content %}
+{% set header_actions %}
+<a class="btn btn-primary" href="{{ url_for('staff.new_staff') }}">新增员工</a>
+{% endset %}
+{{ ui.page_header(
+  "员工管理",
+  "维护员工账号、角色权限和在职状态。",
+  actions=header_actions,
+  icon_name="staff"
+) }}
+
+<div class="card ui-filter-card">
+  <div class="card-body">
+    <form class="row g-3 align-items-end" method="get">
+      <div class="col-12">
+        <div class="form-label mb-2">员工状态</div>
+        <div class="ui-actions">
+          <button class="btn {% if filters.status_key == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="all">
+            全部
+          </button>
+          <button class="btn {% if filters.status_key == 'active' %}btn-success{% else %}btn-outline-success{% endif %}" type="submit" name="status" value="active">
+            在职
+          </button>
+          <button class="btn {% if filters.status_key == 'inactive' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" type="submit" name="status" value="inactive">
+            离职
+          </button>
+          <input type="hidden" name="page" value="1">
+        </div>
+      </div>
+      <div class="col-12">
+        <div class="text-muted small">当前共 {{ total }} 条员工记录，每页 20 条。</div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card ui-data-card">
+  <div class="table-responsive">
+    <table class="table table-hover ui-table align-middle">
+      <thead>
+        <tr>
+          <th>员工编号</th>
+          <th>姓名</th>
+          <th>账号</th>
+          <th>角色</th>
+          <th>状态</th>
+          <th>电话</th>
+          <th class="text-end">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for staff in staff_members %}
+        <tr>
+          <td>{{ staff.staff_id }}</td>
+          <td>
+            <div class="d-flex align-items-center gap-2">
+              <span>{{ staff.staff_name }}</span>
+              {% if g.current_staff and g.current_staff.staff_id == staff.staff_id %}
+              {{ ui.status_badge("我", "primary") }}
+              {% endif %}
+            </div>
+          </td>
+          <td>{{ staff.account }}</td>
+          <td>{{ staff.role_label }}</td>
+          <td>
+            {% if staff.is_active %}
+            {{ ui.status_badge(staff.employment_label, "success") }}
+            {% else %}
+            {{ ui.status_badge(staff.employment_label, "secondary") }}
+            {% endif %}
+          </td>
+          <td>{{ staff.staff_phone or "-" }}</td>
+          <td class="text-end">
+            <div class="ui-actions">
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('staff.edit_staff', staff_id=staff.staff_id) }}">
+                编辑
+              </a>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        {{ ui.empty_state("暂无员工记录。", colspan=7) }}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{{ ui.pagination(
+  url_for('staff.list_staff', status=filters.status_key, page=filters.page - 1),
+  url_for('staff.list_staff', status=filters.status_key, page=filters.page + 1),
+  has_previous,
+  has_next,
+  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页"
+) }}
+{% endblock %}

@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+{% from "shared/date_field.html" import date_field %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/sales-list.css') }}">
+{% endblock %}
+
+{% block content %}
+{% set header_actions %}
+{% if current_role in (StaffRole.ADMIN, StaffRole.FINANCE) %}
+<div class="ui-actions">
+  <a class="btn btn-outline-primary" href="{{ export_url }}">导出 Excel</a>
+</div>
+{% endif %}
+{% endset %}
+{{ ui.page_header(
+  "库存报表",
+  "批次数：" ~ summary.batchCount ~ "，仓库库存：" ~ summary.warehouseStock ~ "，货架库存：" ~ summary.shelfStock,
+  actions=header_actions,
+  icon_name="inventory"
+) }}
+
+<div class="card ui-filter-card">
+  <div class="card-body">
+    <form class="row g-3 align-items-end" method="get" action="{{ url_for('reports.inventory_report') }}">
+      <div class="col-md-auto">
+        <label class="form-label" for="product_id">商品</label>
+        <select class="form-select" id="product_id" name="product_id">
+          <option value="">全部商品</option>
+          {% for product in products %}
+          <option value="{{ product.product_id }}" {% if filters.productId == product.product_id %}selected{% endif %}>
+            {{ product.product_id }} - {{ product.product_name }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-auto">
+        <label class="form-label" for="supplier_id">供应商</label>
+        <select class="form-select" id="supplier_id" name="supplier_id">
+          <option value="">全部供应商</option>
+          {% for supplier in suppliers %}
+          <option value="{{ supplier.supplier_id }}" {% if filters.supplierId == supplier.supplier_id %}selected{% endif %}>
+            {{ supplier.supplier_id }} - {{ supplier.company_name }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-auto">
+        {{ date_field("expiring_before", "expiring_before", "到期日", filters.expiringBefore.replace("-", "/") if filters.expiringBefore else "") }}
+      </div>
+      <div class="col">
+        <label class="form-label" for="batch_id">批次号</label>
+        {{ ui.search_input(
+          id="batch_id",
+          name="batch_id",
+          value=filters.batchId or '',
+          size="sm"
+        ) }}
+      </div>
+      <div class="col-12">
+        <label class="form-label">库存状态</label>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn {% if filters.state == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}" type="submit" name="state" value="all">
+            全部
+          </button>
+          <button class="btn {% if filters.state == 'sellable' %}btn-success{% else %}btn-outline-success{% endif %}" type="submit" name="state" value="sellable">
+            可售
+          </button>
+          <button class="btn {% if filters.state == 'unsellable' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" type="submit" name="state" value="unsellable">
+            不可售
+          </button>
+          <input type="hidden" name="page" value="1">
+          <input type="hidden" name="state" value="{{ filters.state if filters.state != 'all' else '' }}">
+        </div>
+      </div>
+      <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        {{ ui.filter_actions("筛选", url_for('reports.inventory_report')) }}
+        <div class="form-check mb-0 ms-auto">
+          <input class="form-check-input" type="checkbox" id="include_archived" name="include_archived" value="1" {% if filters.includeArchived %}checked{% endif %}>
+          <label class="form-check-label" for="include_archived">显示已完结</label>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card ui-data-card mb-4">
+  <div class="card-body">
+    <div class="ui-summary-grid">
+      <div>
+        <div class="text-muted small">批次数</div>
+        <div class="fw-semibold">{{ summary.batchCount }}</div>
+      </div>
+      <div>
+        <div class="text-muted small">仓库库存</div>
+        <div class="fw-semibold">{{ summary.warehouseStock }}</div>
+      </div>
+      <div>
+        <div class="text-muted small">货架库存</div>
+        <div class="fw-semibold">{{ summary.shelfStock }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card ui-data-card">
+  <div class="table-responsive">
+    <table class="table table-striped ui-table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>批次号</th>
+          <th>商品</th>
+          <th>供应商</th>
+          <th>仓库库存</th>
+          <th>货架库存</th>
+          <th>到期日</th>
+          <th>状态</th>
+          <th class="text-end">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for batch in batches %}
+        <tr>
+          <td>
+            <a class="text-decoration-none" href="{{ url_for('reports.traceability', batch_id=batch.batchId, ref='inventory') }}">
+              {{ batch.batchId }}
+            </a>
+          </td>
+          <td>{{ batch.productName }}</td>
+          <td>{{ batch.supplierName }}</td>
+          <td>{{ batch.warehouseStock }}</td>
+          <td>{{ batch.shelfStock }}</td>
+          <td>{{ batch.expiryDate }}</td>
+          <td>
+            {{ batch.sellableState }}
+            {% if batch.isArchived %}
+            {{ ui.status_badge("已完结", "secondary") }}
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <div class="ui-actions justify-content-end">
+              {% if batch.isArchived and current_role in (StaffRole.ADMIN, StaffRole.WAREHOUSE) %}
+              <form method="post" action="{{ url_for('products.restore_batch', product_id=batch.productId, batch_id=batch.batchId) }}">
+                <button class="btn btn-sm btn-outline-success" type="submit">恢复活跃</button>
+              </form>
+              {% else %}
+              <span class="text-muted">-</span>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        {{ ui.empty_state("没有符合条件的批次记录。", colspan=8) }}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{{ ui.pagination(
+  previous_url,
+  next_url,
+  has_previous,
+  has_next,
+  "第 " ~ page ~ " / " ~ total_pages ~ " 页，共 " ~ total ~ " 条批次记录",
+  "库存报表分页"
+) }}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
+{% endblock %}

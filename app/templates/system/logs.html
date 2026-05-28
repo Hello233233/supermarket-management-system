@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+{% from "shared/date_field.html" import date_field %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/sales-list.css') }}">
+{% endblock %}
+
+{% block content %}
+{% set header_actions %}
+<div class="ui-actions">
+  <a class="btn btn-outline-primary" href="{{ export_url }}">导出日志</a>
+</div>
+{% endset %}
+{{ ui.page_header(
+  "系统日志",
+  "筛选、查看并导出结构化操作日志。",
+  actions=header_actions,
+  icon_name="logs"
+) }}
+
+<div class="card ui-filter-card">
+  <div class="card-body">
+    <form class="row g-3 align-items-end" method="get" action="{{ url_for('system.system_logs') }}">
+      <div class="col-md-3">
+        {{ date_field("start", "start", "开始日期", filters.start.replace("-", "/") if filters.start else "") }}
+      </div>
+      <div class="col-md-3">
+        {{ date_field("end", "end", "结束日期", filters.end.replace("-", "/") if filters.end else "") }}
+      </div>
+      <div class="col-md-2">
+        <label class="form-label" for="staff_id">操作员</label>
+        {{ ui.search_input(
+          id="staff_id",
+          name="staff_id",
+          value=filters.staffId or '',
+          size="sm"
+        ) }}
+      </div>
+      <div class="col-md-2">
+        <label class="form-label" for="operation_type">操作类型</label>
+        <select class="form-select" id="operation_type" name="operation_type">
+          <option value="">全部类型</option>
+          {% for value, label in operation_types.items() %}
+          <option value="{{ value }}" {% if filters.operationType == value %}selected{% endif %}>
+            {{ label }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        {{ ui.filter_actions("筛选", url_for('system.system_logs')) }}
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card ui-data-card mb-4">
+  <div class="card-body">
+    <div class="ui-summary-grid">
+      <div>
+        <div class="text-muted small">日志总数</div>
+        <div class="fw-semibold">{{ total }}</div>
+      </div>
+      <div>
+        <div class="text-muted small">当前页</div>
+        <div class="fw-semibold">{{ filters.page }} / {{ totalPages }}</div>
+      </div>
+      <div>
+        <div class="text-muted small">每页条数</div>
+        <div class="fw-semibold">{{ filters.pageSize }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card ui-data-card">
+  <div class="table-responsive">
+    <table class="table table-striped ui-table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>时间</th>
+          <th>操作人</th>
+          <th>操作类型</th>
+          <th>内容</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td>{{ log.operationTime }}</td>
+          <td>{{ log.staffId }}</td>
+          <td>{{ log.operationTypeLabel }}</td>
+          <td>{{ log.message }}</td>
+        </tr>
+        {% else %}
+        {{ ui.empty_state("没有符合当前筛选条件的日志记录。", colspan=4) }}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{{ ui.pagination(
+  previous_url,
+  next_url,
+  hasPrevious,
+  hasNext,
+  "第 " ~ filters.page ~ " / " ~ totalPages ~ " 页",
+  "系统日志分页"
+) }}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
+{% endblock %}

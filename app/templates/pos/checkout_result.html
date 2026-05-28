@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+
+{% block content %}
+{{ ui.page_header(
+  "小票摘要",
+  order.order_id,
+  back_href=url_for('pos.pos_page'),
+  back_label="返回收银台",
+  icon_name="sales"
+) }}
+
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card shadow-sm ui-data-card">
+      <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-start mb-4">
+          <div>
+            <p class="text-uppercase text-muted small mb-1">小票摘要</p>
+            <h1 class="h4 mb-1">{{ order.order_id }}</h1>
+            <p class="text-muted mb-0" data-checkout-time>{{ format_display(order.transaction_time) }}</p>
+          </div>
+          <div class="text-end">
+            <p class="mb-1 text-muted">实收金额</p>
+            <div class="fs-3 fw-semibold">{{ "%.2f"|format(order.actual_amount) }}</div>
+          </div>
+        </div>
+
+        <div class="ui-summary-grid mb-4">
+          <div class="ui-summary-item">
+            <div class="border rounded p-3 h-100">
+              <div class="text-muted small">收银员</div>
+              <div class="fw-semibold">{{ order.staff.staff_name }}</div>
+            </div>
+          </div>
+          <div class="ui-summary-item">
+            <div class="border rounded p-3 h-100">
+              <div class="text-muted small">会员</div>
+              <div class="fw-semibold">{{ order.member.member_name if order.member else "散客" }}</div>
+            </div>
+          </div>
+          <div class="ui-summary-item">
+            <div class="border rounded p-3 h-100">
+              <div class="text-muted small">获得积分</div>
+              <div class="fw-semibold">{{ "%.2f"|format(points_earned) }}</div>
+            </div>
+          </div>
+        </div>
+
+        <h2 class="h6 text-uppercase text-muted">商品明细</h2>
+        <div class="table-responsive mb-4">
+          <table class="table ui-table">
+            <thead>
+              <tr>
+                <th>商品</th>
+                <th>批次</th>
+                <th>数量</th>
+                <th>单价</th>
+                <th>小计</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for detail in order.order_details %}
+              <tr>
+                <td>{{ detail.batch.product.product_name }}</td>
+                <td>{{ detail.batch_id }}</td>
+                <td>{{ detail.quantity }}</td>
+                <td>{{ "%.2f"|format(detail.sales_price) }}</td>
+                <td>{{ "%.2f"|format(detail.quantity * detail.sales_price) }}</td>
+              </tr>
+              {% else %}
+              <tr class="ui-empty-state-row">
+                <td class="ui-empty-state" colspan="5">暂无商品明细。</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <h2 class="h6 text-uppercase text-muted">已命中促销</h2>
+        <ul class="list-group mb-4">
+          {% for relation in order.promotion_relations %}
+          <li class="list-group-item d-flex justify-content-between">
+            <span>{{ relation.strategy.strategy_name }}</span>
+            <strong>-{{ "%.2f"|format(relation.discount_amount) }}</strong>
+          </li>
+          {% else %}
+          <li class="list-group-item text-muted">本单未命中促销。</li>
+          {% endfor %}
+        </ul>
+
+        <div class="d-flex justify-content-between align-items-center">
+          <a class="btn btn-outline-secondary" href="{{ url_for('pos.pos_page') }}">返回收银台</a>
+          <div class="text-end">
+            <div class="text-muted small">原始总额</div>
+            <div class="fw-semibold">{{ "%.2f"|format(order.total_amount) }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% import "shared/ui.html" as ui %}
+{% from "shared/date_field.html" import date_field %}
+
+{% block content %}
+{{ ui.page_header(
+  page_title,
+  "维护批次生产日期、到期日期和采购价；库存与货位只通过库存作业变更。",
+  back_href=url_for('products.list_products'),
+  icon_name="batch"
+) }}
+
+<div class="row justify-content-center">
+  <div class="col-xl-10">
+    <div class="card ui-form-card">
+      <div class="card-body p-4">
+        {% if batch %}
+        <div class="border rounded p-3 mb-4 bg-light">
+          <div class="ui-summary-grid">
+            <div class="ui-summary-item">
+              <div class="ui-summary-label">商品编号</div>
+              <div class="ui-summary-value">{{ batch.productId }}</div>
+            </div>
+            <div class="ui-summary-item">
+              <div class="ui-summary-label">商品名称</div>
+              <div class="ui-summary-value">{{ batch.productName }}</div>
+            </div>
+            <div class="ui-summary-item">
+              <div class="ui-summary-label">分类</div>
+              <div class="ui-summary-value">{{ batch.category }}</div>
+            </div>
+            <div class="ui-summary-item">
+              <div class="ui-summary-label">单位</div>
+              <div class="ui-summary-value">{{ batch.unit }}</div>
+            </div>
+          </div>
+        </div>
+
+        <form method="post" action="{{ url_for('products.update_batch', product_id=batch.productId, batch_id=batch.batchId) }}">
+          <input type="hidden" name="_method" value="PATCH">
+
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label" for="batch_id">批次号</label>
+              <input class="form-control system-readonly-field" id="batch_id" value="{{ batch.batchId }}" readonly disabled aria-readonly="true">
+              <div class="form-text">批次号创建后不可修改。</div>
+            </div>
+            <div class="col-md-4">
+              {{ date_field("manufacture_date", "manufacture_date", "生产日期", batch.manufactureDate) }}
+            </div>
+            <div class="col-md-4">
+              {{ date_field("expiry_date", "expiry_date", "到期日期", batch.expiryDate) }}
+            </div>
+            <div class="col-md-3">
+              <label class="form-label" for="purchase_price">采购价</label>
+              <input class="form-control" id="purchase_price" name="purchase_price" type="number" min="0" step="0.01" value="{{ batch.purchasePrice }}">
+            </div>
+
+            <div class="col-12">
+              <div class="border rounded p-3 bg-light">
+                <h2 class="h6 mb-3">当前库存（只读，修改库存请通过入库、上架、下架或报废操作）</h2>
+                <div class="ui-summary-grid">
+                  <div class="ui-summary-item">
+                    <div class="ui-summary-label">仓库库存</div>
+                    <div class="ui-summary-value">{{ batch.warehouseStock }}</div>
+                  </div>
+                  <div class="ui-summary-item">
+                    <div class="ui-summary-label">货架库存</div>
+                    <div class="ui-summary-value">{{ batch.shelfStock }}</div>
+                  </div>
+                  <div class="ui-summary-item">
+                    <div class="ui-summary-label">当前货位</div>
+                    <div class="ui-summary-value">{{ batch.shelfLocation or "-" }}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-12">
+              <div class="border rounded p-3 bg-white" id="qr-section">
+                <button class="btn btn-sm btn-outline-secondary" type="button" id="qr-toggle" data-expanded="false">
+                  查看批次标签 &#x25B8;
+                </button>
+                <div class="mt-3" id="qr-content" hidden>
+                  <div id="qr-loading" class="text-muted small">加载中...</div>
+                  <img id="qr-image" class="img-thumbnail" alt="批次标签二维码" style="width:150px;height:150px;display:none">
+                  <div id="qr-error" class="text-danger small" style="display:none">二维码加载失败</div>
+                  <div id="qr-info" style="display:none">
+                    <div class="text-muted small mt-2">批次号：{{ batch.batchId }}</div>
+                    <a id="qr-download" class="btn btn-sm btn-outline-primary mt-2" href="#" download="{{ batch.batchId }}.png">下载 PNG</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <script>
+            (function() {
+              var toggleBtn = document.getElementById('qr-toggle');
+              var content   = document.getElementById('qr-content');
+              var loading   = document.getElementById('qr-loading');
+              var image     = document.getElementById('qr-image');
+              var errorMsg  = document.getElementById('qr-error');
+              var info      = document.getElementById('qr-info');
+              var download  = document.getElementById('qr-download');
+              var qrDataUri = null;
+
+              var qrUrl = "{{ url_for('products.get_batch_qr', product_id=batch.productId, batch_id=batch.batchId) }}";
+
+              toggleBtn.addEventListener('click', function() {
+                var expanded = toggleBtn.getAttribute('data-expanded') === 'true';
+
+                if (expanded) {
+                  toggleBtn.innerHTML = '查看批次标签 &#x25B8;';
+                  toggleBtn.setAttribute('data-expanded', 'false');
+                  content.hidden = true;
+                  return;
+                }
+
+                toggleBtn.innerHTML = '收起批次标签 &#x25BE;';
+                toggleBtn.setAttribute('data-expanded', 'true');
+                content.hidden = false;
+
+                if (qrDataUri) {
+                  return;
+                }
+
+                fetch(qrUrl, { headers: { 'Accept': 'application/json' } })
+                  .then(function(resp) {
+                    if (!resp.ok) {
+                      throw new Error('HTTP ' + resp.status);
+                    }
+                    return resp.json();
+                  })
+                  .then(function(data) {
+                    qrDataUri = data.qrLabel;
+                    image.src = qrDataUri;
+                    download.href = qrDataUri;
+                    loading.style.display = 'none';
+                    image.style.display = '';
+                    info.style.display = '';
+                  })
+                  .catch(function() {
+                    loading.style.display = 'none';
+                    errorMsg.style.display = '';
+                  });
+              });
+            })();
+            </script>
+          </div>
+
+          <div class="ui-action-bar">
+            <a class="btn btn-outline-secondary" href="{{ url_for('products.list_products') }}">返回</a>
+            <button class="btn btn-primary" type="submit">保存</button>
+          </div>
+        </form>
+
+        {% else %}
+        <div class="border rounded p-3 mb-4 bg-light">
+          <div class="ui-summary-grid">
+            <div class="ui-summary-item">
+              <div class="ui-summary-label">商品编号</div>
+              <div class="ui-summary-value">{{ product.product_id }}</div>
+            </div>
+            <div class="ui-summary-item">
+              <div class="ui-summary-label">商品名称</div>
+              <div class="ui-summary-value">{{ product.product_name }}</div>
+            </div>
+            <div class="ui-summary-item">
+              <div class="ui-summary-label">分类</div>
+              <div class="ui-summary-value">{{ product.category }}</div>
+            </div>
+            <div class="ui-summary-item">
+              <div class="ui-summary-label">单位</div>
+              <div class="ui-summary-value">{{ product.unit }}</div>
+            </div>
+            <div class="ui-summary-item">
+              <div class="ui-summary-label">供应商</div>
+              <div class="ui-summary-value">{{ product.supplier_id }}</div>
+            </div>
+            <div class="ui-summary-item">
+              <div class="ui-summary-label">状态</div>
+              <div class="ui-summary-value">{% if product.product_status == 0 %}启用{% else %}停用{% endif %}</div>
+            </div>
+          </div>
+        </div>
+
+        <form method="post" action="{{ url_for('products.create_batch', product_id=product.product_id) }}">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label" for="batch_id">批次号</label>
+              <input
+                class="form-control system-readonly-field"
+                id="batch_id"
+                name="batch_id"
+                type="text"
+                value="{{ next_batch_id }}"
+                readonly
+                tabindex="-1"
+                aria-readonly="true"
+                required
+              >
+            </div>
+            <div class="col-md-4">
+              {{ date_field("manufacture_date", "manufacture_date", "生产日期") }}
+            </div>
+            <div class="col-md-4">
+              {{ date_field("expiry_date", "expiry_date", "到期日期") }}
+            </div>
+            <div class="col-md-3">
+              <label class="form-label" for="purchase_price">采购价</label>
+              <input class="form-control" id="purchase_price" name="purchase_price" type="number" min="0" step="0.01">
+            </div>
+
+            <div class="col-12">
+              <div class="text-muted small">新批次库存默认为 0，货位默认为未上架；真实到货数量与货位变更请通过入库登记和货架作业处理。</div>
+            </div>
+          </div>
+
+          <div class="ui-action-bar">
+            <a class="btn btn-outline-secondary" href="{{ url_for('products.list_products') }}">返回</a>
+            <button class="btn btn-primary" type="submit">保存</button>
+          </div>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/sales-date-field.js') }}"></script>
+{% endblock %}
