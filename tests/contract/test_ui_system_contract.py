@@ -62,6 +62,13 @@ def test_pagination_controls_keep_intrinsic_button_widths() -> None:
     assert ".ui-pagination .btn {\n    width: 100%;" not in ui_css
 
 
+def test_sales_report_chart_grid_does_not_stretch_collapsed_cards() -> None:
+    sales_report_css = _read("app/static/css/sales-report.css")
+
+    assert ".charts-row" in sales_report_css
+    assert "align-items: start;" in sales_report_css
+
+
 def test_phase_28_page_headers_use_supported_icons_and_descriptive_subtitles() -> None:
     expectations = {
         "app/templates/inventory/inbound.html": 'icon_name="inbound"',
