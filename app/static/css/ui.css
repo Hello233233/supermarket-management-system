@@ -632,3 +632,69 @@
     bottom: 1rem;
   }
 }
+
+/* ── 批次追溯元数据详情行 ────────────────────────────────── */
+
+.metadata-detail-row td {
+  padding: 0;
+  background: var(--bs-light);
+  border-top: 0;
+}
+
+.metadata-detail-inner {
+  padding: 0.75rem 1rem;
+}
+
+.metadata-table {
+  margin-bottom: 0;
+  font-size: 0.88rem;
+  width: auto;
+  min-width: 20rem;
+  max-width: 100%;
+  table-layout: auto;
+}
+
+.metadata-table th {
+  color: var(--bs-secondary-color);
+  font-weight: 600;
+  white-space: nowrap;
+  width: 1%;
+  padding: 0.3rem 0.75rem 0.3rem 0;
+  vertical-align: top;
+}
+
+.metadata-table td {
+  padding: 0.3rem 0;
+  white-space: normal;
+  word-break: break-word;
+  vertical-align: top;
+}
+
+.metadata-section-label {
+  font-weight: 600;
+  color: var(--bs-secondary-color);
+  font-size: 0.82rem;
+  padding-top: 0.4rem;
+  padding-bottom: 0.2rem;
+}
+
+.metadata-other-section {
+  padding-top: 0.5rem;
+  margin-top: 0.5rem;
+  border-top: 1px solid var(--bs-border-color);
+}
+
+.metadata-btn {
+  display: inline-block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--bs-secondary-color);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.metadata-btn:hover,
+.metadata-btn:focus-visible {
+  color: var(--bs-primary);
+}
