@@ -77,10 +77,7 @@
           <div class="ui-action-bar">
             <a class="btn btn-outline-secondary" href="{{ url_for('suppliers.list_suppliers') }}">返回</a>
             <div class="ui-action-bar__end">
-              {% if supplier and supplier.business_status == 0 %}
-              <button class="btn btn-outline-danger" type="submit" name="action" value="disable">停用供应商</button>
-              {% endif %}
-              <button class="btn btn-primary" type="submit">保存</button>
+<button class="btn btn-primary" type="submit">保存</button>
             </div>
           </div>
         </form>
