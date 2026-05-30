@@ -178,7 +178,7 @@
             </div>
             <div class="ui-summary-item">
               <div class="ui-summary-label">状态</div>
-              <div class="ui-summary-value">{% if product.product_status == 0 %}启用{% else %}停用{% endif %}</div>
+              <div class="ui-summary-value">{{ ProductStatus(product.product_status).label }}</div>
             </div>
           </div>
         </div>

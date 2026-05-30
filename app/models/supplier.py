@@ -33,3 +33,7 @@ class Supplier(Base):
     @property
     def is_active(self) -> bool:
         return self.business_status == BusinessStatus.ACTIVE
+
+    @property
+    def business_status_label(self) -> str:
+        return BusinessStatus(self.business_status).label

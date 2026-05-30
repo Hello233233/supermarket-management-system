@@ -13,7 +13,7 @@ from flask import (
     url_for,
 )
 
-from app.models.enums import ProductStatus, StaffRole
+from app.models.enums import BusinessStatus, ProductStatus, StaffRole
 from app.policies.rbac import roles_required
 from app.repositories.supplier_repository import SupplierRepository
 from app.services.product_batch_service import ProductBatchService
@@ -54,6 +54,7 @@ def _product_to_dict(product, *, show_archived: bool = False) -> dict[str, objec
         "unit": product.unit,
         "retailPrice": str(product.retail_price),
         "productStatus": product.product_status,
+        "productStatusLabel": ProductStatus(product.product_status).label,
         "category": product.category,
         "batches": [
             _batch_to_dict(batch)
@@ -131,6 +132,8 @@ def new_product():
         next_product_id=service.get_next_product_id(),
         suppliers=suppliers,
         current_supplier_disabled=current_supplier_disabled,
+        BusinessStatus=BusinessStatus,
+        ProductStatus=ProductStatus,
     )
 
 
@@ -146,6 +149,8 @@ def edit_product(product_id: str):
         product=product,
         suppliers=suppliers,
         current_supplier_disabled=current_supplier_disabled,
+        BusinessStatus=BusinessStatus,
+        ProductStatus=ProductStatus,
     )
 
 
@@ -191,6 +196,7 @@ def new_batch(product_id: str):
         product=product,
         batch=None,
         next_batch_id=batch_service.get_next_batch_id(),
+        ProductStatus=ProductStatus,
     )
 
 
@@ -224,6 +230,7 @@ def edit_batch(product_id: str, batch_id: str):
         page_title=f"编辑批次 {batch_id}",
         product=None,
         batch=batch_ctx,
+        ProductStatus=ProductStatus,
     )
 
 

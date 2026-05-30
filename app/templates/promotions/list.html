@@ -96,15 +96,7 @@
               <div class="text-muted small">{{ strategy.strategy_id }}</div>
             </td>
             <td>
-              {% if strategy.discount_type == "discount" %}
-              折扣
-              {% elif strategy.discount_type == "reduction" %}
-              满减
-              {% elif strategy.discount_type == "bogo" %}
-              买赠
-              {% else %}
-              {{ strategy.discount_type }}
-              {% endif %}
+              {{ PromotionType(strategy.discount_type).label }}
             </td>
             <td>
               {% if strategy.discount_type == "discount" and strategy.discount_value is not none %}

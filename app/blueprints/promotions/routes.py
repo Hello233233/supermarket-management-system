@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from flask import Blueprint, flash, g, jsonify, redirect, render_template, request, url_for
 
-from app.models.enums import StaffRole
+from app.models.enums import PromotionType, RecordStatus, StaffRole
 from app.policies.rbac import roles_required
 from app.repositories.product_repository import ProductRepository
 from app.repositories.promotion_repository import PromotionRepository
@@ -57,6 +57,7 @@ def _serialize_strategy(item) -> dict[str, object]:
         "strategyId": item.strategy_id,
         "strategyName": item.strategy_name,
         "discountType": item.discount_type,
+        "discountTypeLabel": PromotionType(item.discount_type).label,
         "discountValue": str(item.discount_value) if item.discount_value is not None else None,
         "thresholdAmount": str(item.threshold_amount)
         if item.threshold_amount is not None
@@ -164,6 +165,7 @@ def _render_promotions_list(session, *, status_code: int = 200):
             business_status=_business_status,
             business_status_label=_business_status_label,
             business_status_badge=_business_status_badge,
+            PromotionType=PromotionType,
         ),
         status_code,
     )
@@ -213,6 +215,8 @@ def _render_promotion_form(
             submit_label=submit_label,
             form_action=form_action,
             back_url=back_url,
+            PromotionType=PromotionType,
+            RecordStatus=RecordStatus,
         ),
         status_code,
     )
@@ -264,6 +268,7 @@ def promotion_detail(strategy_id: str):
         business_status=_business_status(strategy),
         business_status_label=_business_status_label(strategy),
         business_status_badge=_business_status_badge(strategy),
+        PromotionType=PromotionType,
     )
 
 

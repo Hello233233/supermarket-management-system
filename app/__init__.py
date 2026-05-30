@@ -21,7 +21,14 @@ from app.blueprints.sales.routes import sales_bp
 from app.blueprints.staff.routes import staff_bp
 from app.blueprints.suppliers.routes import suppliers_bp
 from app.blueprints.system.routes import system_bp
-from app.models.enums import EmploymentStatus, StaffRole
+from app.models.enums import (
+    BusinessStatus,
+    EmploymentStatus,
+    ProductStatus,
+    PromotionType,
+    RecordStatus,
+    StaffRole,
+)
 from app.repositories.staff_repository import StaffRepository
 from app.utils.db import close_session, get_session, init_db
 from app.utils.errors import register_error_handlers
@@ -176,10 +183,17 @@ def create_app(config_overrides: dict | None = None) -> Flask:
     def inject_navigation():
         current_staff = getattr(g, "current_staff", None)
         current_role = resolve_role(current_staff)
-        if current_role is None:
-            return {"maintenance_state": get_maintenance_state()}
-        return {
+        enum_context = {
+            "BusinessStatus": BusinessStatus,
+            "ProductStatus": ProductStatus,
+            "PromotionType": PromotionType,
+            "RecordStatus": RecordStatus,
             "StaffRole": StaffRole,
+        }
+        if current_role is None:
+            return {"maintenance_state": get_maintenance_state(), **enum_context}
+        return {
+            **enum_context,
             "current_role": current_role,
             "maintenance_state": get_maintenance_state(),
             "navigation_sections": build_navigation(

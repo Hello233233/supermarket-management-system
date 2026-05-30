@@ -55,7 +55,7 @@
               <div class="status-switch-card">
                 <div class="status-switch-card__meta">
                   <span class="status-switch-card__label {% if not is_enabled %}is-inactive{% endif %}" data-business-status-label>
-                    {{ "启用" if is_enabled else "停用" }}
+                    {{ BusinessStatus.ACTIVE.label if is_enabled else BusinessStatus.DISABLED.label }}
                   </span>
                 </div>
                 <div class="form-check form-switch m-0">

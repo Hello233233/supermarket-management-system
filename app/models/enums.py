@@ -25,15 +25,36 @@ class EmploymentStatus(IntEnum):
     INACTIVE = 0
     ACTIVE = 1
 
+    @property
+    def label(self) -> str:
+        return {
+            EmploymentStatus.INACTIVE: "离职",
+            EmploymentStatus.ACTIVE: "在职",
+        }[self]
+
 
 class BusinessStatus(IntEnum):
     ACTIVE = 0
     DISABLED = 1
 
+    @property
+    def label(self) -> str:
+        return {
+            BusinessStatus.ACTIVE: "启用",
+            BusinessStatus.DISABLED: "停用",
+        }[self]
+
 
 class ProductStatus(IntEnum):
     ACTIVE = 0
     INACTIVE = 1
+
+    @property
+    def label(self) -> str:
+        return {
+            ProductStatus.ACTIVE: "启用",
+            ProductStatus.INACTIVE: "停用",
+        }[self]
 
 
 class OrderStatus(IntEnum):
@@ -65,8 +86,23 @@ class RecordStatus(IntEnum):
     INACTIVE = 0
     ACTIVE = 1
 
+    @property
+    def label(self) -> str:
+        return {
+            RecordStatus.INACTIVE: "停用",
+            RecordStatus.ACTIVE: "启用",
+        }[self]
+
 
 class PromotionType(StrEnum):
     DISCOUNT = "discount"
     REDUCTION = "reduction"
     BOGO = "bogo"
+
+    @property
+    def label(self) -> str:
+        return {
+            PromotionType.DISCOUNT: "折扣",
+            PromotionType.REDUCTION: "满减",
+            PromotionType.BOGO: "买赠",
+        }[self]

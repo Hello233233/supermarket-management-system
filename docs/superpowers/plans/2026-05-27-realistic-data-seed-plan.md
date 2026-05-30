@@ -2413,7 +2413,7 @@ Generate final demonstration data against the configured SQL Server database:
 .\.venv\Scripts\python.exe scripts\seed_realistic_data.py --seed 20260527 --scale large --mode clear --yes
 ```
 
-`clear` mode deletes and regenerates the core business tables, but preserves `HelpDoc` and reference tables. It recreates `admin01`, `cashier01`, `warehouse01`, and `finance01` with password `password123`.
+`clear` mode deletes and regenerates the core business tables, but preserves `HelpDoc`. Status and type display meanings live in Python enums, while SQL keeps only business columns and CHECK constraints. It recreates `admin01`, `cashier01`, `warehouse01`, and `finance01` with password `password123`.
 
 Use `append` only for experiments. It fails before insertion if any generated primary key, account, phone, order ID, product ID, batch ID, supplier ID, or strategy ID cannot be proven unique.
 

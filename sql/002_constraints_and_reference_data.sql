@@ -2,76 +2,44 @@ SET NOCOUNT ON;
 
 USE SupermarketDB;
 
-IF OBJECT_ID(N'RefEmploymentStatus', N'U') IS NULL
-BEGIN
-    CREATE TABLE RefEmploymentStatus (
-        StatusCode SMALLINT NOT NULL PRIMARY KEY,
-        StatusName NVARCHAR(30) NOT NULL UNIQUE
+DECLARE @dropRefForeignKeysSql NVARCHAR(MAX) = N'';
+
+SELECT @dropRefForeignKeysSql = @dropRefForeignKeysSql
+    + N'ALTER TABLE '
+    + QUOTENAME(OBJECT_SCHEMA_NAME(fk.parent_object_id))
+    + N'.'
+    + QUOTENAME(OBJECT_NAME(fk.parent_object_id))
+    + N' DROP CONSTRAINT '
+    + QUOTENAME(fk.name)
+    + N';'
+    + CHAR(13)
+    + CHAR(10)
+FROM sys.foreign_keys AS fk
+WHERE fk.referenced_object_id IN (
+        OBJECT_ID(N'dbo.RefEmploymentStatus', N'U'),
+        OBJECT_ID(N'dbo.RefBusinessStatus', N'U'),
+        OBJECT_ID(N'dbo.RefProductStatus', N'U'),
+        OBJECT_ID(N'dbo.RefOrderStatus', N'U'),
+        OBJECT_ID(N'dbo.RefPromotionType', N'U')
+    )
+   OR fk.parent_object_id IN (
+        OBJECT_ID(N'dbo.RefEmploymentStatus', N'U'),
+        OBJECT_ID(N'dbo.RefBusinessStatus', N'U'),
+        OBJECT_ID(N'dbo.RefProductStatus', N'U'),
+        OBJECT_ID(N'dbo.RefOrderStatus', N'U'),
+        OBJECT_ID(N'dbo.RefPromotionType', N'U')
     );
+
+IF @dropRefForeignKeysSql <> N''
+BEGIN
+    EXEC sys.sp_executesql @dropRefForeignKeysSql;
 END;
 
-IF OBJECT_ID(N'RefBusinessStatus', N'U') IS NULL
-BEGIN
-    CREATE TABLE RefBusinessStatus (
-        StatusCode SMALLINT NOT NULL PRIMARY KEY,
-        StatusName NVARCHAR(30) NOT NULL UNIQUE
-    );
-END;
-
-IF OBJECT_ID(N'RefProductStatus', N'U') IS NULL
-BEGIN
-    CREATE TABLE RefProductStatus (
-        StatusCode SMALLINT NOT NULL PRIMARY KEY,
-        StatusName NVARCHAR(30) NOT NULL UNIQUE
-    );
-END;
-
-IF OBJECT_ID(N'RefOrderStatus', N'U') IS NULL
-BEGIN
-    CREATE TABLE RefOrderStatus (
-        StatusCode SMALLINT NOT NULL PRIMARY KEY,
-        StatusName NVARCHAR(30) NOT NULL UNIQUE
-    );
-END;
-
-IF OBJECT_ID(N'RefPromotionType', N'U') IS NULL
-BEGIN
-    CREATE TABLE RefPromotionType (
-        TypeCode NVARCHAR(32) NOT NULL PRIMARY KEY,
-        TypeName NVARCHAR(60) NOT NULL UNIQUE
-    );
-END;
-
-IF NOT EXISTS (SELECT 1 FROM RefEmploymentStatus WHERE StatusCode = 0)
-    INSERT INTO RefEmploymentStatus (StatusCode, StatusName) VALUES (0, N'Inactive');
-IF NOT EXISTS (SELECT 1 FROM RefEmploymentStatus WHERE StatusCode = 1)
-    INSERT INTO RefEmploymentStatus (StatusCode, StatusName) VALUES (1, N'Active');
-
-IF NOT EXISTS (SELECT 1 FROM RefBusinessStatus WHERE StatusCode = 0)
-    INSERT INTO RefBusinessStatus (StatusCode, StatusName) VALUES (0, N'Active');
-IF NOT EXISTS (SELECT 1 FROM RefBusinessStatus WHERE StatusCode = 1)
-    INSERT INTO RefBusinessStatus (StatusCode, StatusName) VALUES (1, N'Disabled');
-
-IF NOT EXISTS (SELECT 1 FROM RefProductStatus WHERE StatusCode = 0)
-    INSERT INTO RefProductStatus (StatusCode, StatusName) VALUES (0, N'Active');
-IF NOT EXISTS (SELECT 1 FROM RefProductStatus WHERE StatusCode = 1)
-    INSERT INTO RefProductStatus (StatusCode, StatusName) VALUES (1, N'Inactive');
-
-IF NOT EXISTS (SELECT 1 FROM RefOrderStatus WHERE StatusCode = 0)
-    INSERT INTO RefOrderStatus (StatusCode, StatusName) VALUES (0, N'Completed');
-IF NOT EXISTS (SELECT 1 FROM RefOrderStatus WHERE StatusCode = 1)
-    INSERT INTO RefOrderStatus (StatusCode, StatusName) VALUES (1, N'PendingVoid');
-IF NOT EXISTS (SELECT 1 FROM RefOrderStatus WHERE StatusCode = 2)
-    INSERT INTO RefOrderStatus (StatusCode, StatusName) VALUES (2, N'Voided');
-IF NOT EXISTS (SELECT 1 FROM RefOrderStatus WHERE StatusCode = 3)
-    INSERT INTO RefOrderStatus (StatusCode, StatusName) VALUES (3, N'VoidRejected');
-
-IF NOT EXISTS (SELECT 1 FROM RefPromotionType WHERE TypeCode = N'discount')
-    INSERT INTO RefPromotionType (TypeCode, TypeName) VALUES (N'discount', N'Percentage Discount');
-IF NOT EXISTS (SELECT 1 FROM RefPromotionType WHERE TypeCode = N'reduction')
-    INSERT INTO RefPromotionType (TypeCode, TypeName) VALUES (N'reduction', N'Amount Reduction');
-IF NOT EXISTS (SELECT 1 FROM RefPromotionType WHERE TypeCode = N'bogo')
-    INSERT INTO RefPromotionType (TypeCode, TypeName) VALUES (N'bogo', N'Buy One Get One');
+DROP TABLE IF EXISTS dbo.RefPromotionType;
+DROP TABLE IF EXISTS dbo.RefOrderStatus;
+DROP TABLE IF EXISTS dbo.RefProductStatus;
+DROP TABLE IF EXISTS dbo.RefBusinessStatus;
+DROP TABLE IF EXISTS dbo.RefEmploymentStatus;
 
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Staff_StaffAuth')
 BEGIN

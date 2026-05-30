@@ -44,3 +44,7 @@ class Product(Base):
     def is_active(self) -> bool:
         return self.product_status == ProductStatus.ACTIVE
 
+    @property
+    def product_status_label(self) -> str:
+        return ProductStatus(self.product_status).label
+

@@ -49,4 +49,4 @@ class Staff(Base):
 
     @property
     def employment_label(self) -> str:
-        return "在职" if self.is_active else "离职"
+        return EmploymentStatus(self.employment_status).label

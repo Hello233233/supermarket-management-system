@@ -9,7 +9,8 @@ BEGIN TRANSACTION;
 
     Notes on adjustments from the initial conceptual design:
     - StaffAuth uses the project's enum values: 0=Admin, 1=Cashier, 2=Warehouse, 3=Finance.
-    - EmploymentStatus / BusinessStatus / ProductStatus use current reference values.
+    - EmploymentStatus / BusinessStatus / ProductStatus use Python enum values
+      constrained by SQL CHECK constraints.
     - MemberLevel is stored as text, not a numeric code.
     - OrderStatus uses 0=Completed.
     - Promotion type uses text codes: discount / reduction / bogo.

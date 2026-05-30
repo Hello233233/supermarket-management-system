@@ -57,9 +57,9 @@
         <div class="small">
           状态：
           {% if product.product_status == ProductStatus.ACTIVE.value %}
-          {{ ui.status_badge("启用", "success") }}
+          {{ ui.status_badge(ProductStatus(product.product_status).label, "success") }}
           {% else %}
-          {{ ui.status_badge("停用", "secondary") }}
+          {{ ui.status_badge(ProductStatus(product.product_status).label, "secondary") }}
           {% endif %}
         </div>
       </div>

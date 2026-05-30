@@ -32,15 +32,7 @@
       <div>
         <div class="text-muted small">优惠类型</div>
         <div class="fw-semibold">
-          {% if strategy.discount_type == "discount" %}
-          折扣
-          {% elif strategy.discount_type == "reduction" %}
-          满减
-          {% elif strategy.discount_type == "bogo" %}
-          买赠
-          {% else %}
-          {{ strategy.discount_type }}
-          {% endif %}
+          {{ PromotionType(strategy.discount_type).label }}
           <span class="text-muted">({{ strategy.discount_type }})</span>
         </div>
       </div>

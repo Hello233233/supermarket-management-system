@@ -51,9 +51,9 @@
       <div class="col-md-4">
         <label class="form-label" for="discount_type">优惠类型</label>
         <select class="form-select" id="discount_type" name="discount_type">
-          <option value="discount" {% if discount_type_value == 'discount' %}selected{% endif %}>折扣</option>
-          <option value="reduction" {% if discount_type_value == 'reduction' %}selected{% endif %}>满减</option>
-          <option value="bogo" {% if discount_type_value == 'bogo' %}selected{% endif %}>买赠</option>
+          {% for promotion_type in PromotionType %}
+          <option value="{{ promotion_type.value }}" {% if discount_type_value == promotion_type.value %}selected{% endif %}>{{ promotion_type.label }}</option>
+          {% endfor %}
         </select>
       </div>
       <div class="col-md-4">
@@ -101,8 +101,8 @@
       <div class="col-md-4">
         <label class="form-label" for="status">状态</label>
         <select class="form-select" id="status" name="status">
-          <option value="1" {% if status_value|string == '1' %}selected{% endif %}>启用</option>
-          <option value="0" {% if status_value|string == '0' %}selected{% endif %}>停用</option>
+          <option value="{{ RecordStatus.ACTIVE.value }}" {% if status_value|string == RecordStatus.ACTIVE.value|string %}selected{% endif %}>{{ RecordStatus.ACTIVE.label }}</option>
+          <option value="{{ RecordStatus.INACTIVE.value }}" {% if status_value|string == RecordStatus.INACTIVE.value|string %}selected{% endif %}>{{ RecordStatus.INACTIVE.label }}</option>
         </select>
       </div>
       <div class="col-md-6">

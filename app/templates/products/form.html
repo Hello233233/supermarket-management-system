@@ -42,7 +42,7 @@
                   value="{{ supplier.supplier_id }}"
                   {% if product and product.supplier_id == supplier.supplier_id %}selected{% endif %}
                 >
-                  {{ supplier.supplier_id }} - {{ supplier.company_name }}{% if supplier.business_status != 0 %}（已停用）{% endif %}
+                  {{ supplier.supplier_id }} - {{ supplier.company_name }}{% if supplier.business_status != BusinessStatus.ACTIVE.value %}（已{{ BusinessStatus(supplier.business_status).label }}）{% endif %}
                 </option>
                 {% endfor %}
               </select>
@@ -53,8 +53,9 @@
             <div class="col-md-4">
               <label class="form-label" for="product_status">状态</label>
               <select class="form-select" id="product_status" name="product_status">
-                <option value="0" {% if not product or product.product_status == 0 %}selected{% endif %}>启用</option>
-                <option value="1" {% if product and product.product_status == 1 %}selected{% endif %}>停用</option>
+                {% for status in ProductStatus %}
+                <option value="{{ status.value }}" {% if (not product and status == ProductStatus.ACTIVE) or (product and product.product_status == status.value) %}selected{% endif %}>{{ status.label }}</option>
+                {% endfor %}
               </select>
             </div>
             <div class="col-md-6">

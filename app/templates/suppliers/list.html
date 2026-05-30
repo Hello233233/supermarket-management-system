@@ -72,9 +72,9 @@
           <td>{{ supplier.contact_phone }}</td>
           <td>
             {% if supplier.business_status == BusinessStatus.ACTIVE.value %}
-            {{ ui.status_badge("启用", "success") }}
+            {{ ui.status_badge(BusinessStatus(supplier.business_status).label, "success") }}
             {% else %}
-            {{ ui.status_badge("停用", "secondary") }}
+            {{ ui.status_badge(BusinessStatus(supplier.business_status).label, "secondary") }}
             {% endif %}
           </td>
           <td>{{ supplier.address or "-" }}</td>

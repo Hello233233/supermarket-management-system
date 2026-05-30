@@ -26,7 +26,7 @@ The generator must support:
   - `OrderDetails`
   - `PromotionRelations`
   - `SystemLogs`
-- Preserve `HelpDoc` and reference tables such as `RefEmploymentStatus`, `RefBusinessStatus`, `RefProductStatus`, `RefOrderStatus`, and `RefPromotionType`.
+- Preserve `HelpDoc`; do not create or preserve database dictionary objects. Status and type display meanings live in Python enums, while SQL keeps only business columns and CHECK constraints.
 - Use `sql/006_comprehensive_seed_data.sql` only as a schema, category, and constraint reference. The new script does not reuse 006 rows as its primary dataset.
 - Produce a post-generation validation summary and fail with a non-zero exit code when critical generated-data invariants are violated.
 
@@ -74,7 +74,7 @@ The exact numbers may vary slightly when business rules require it, but each pro
 
 ### Clear Mode
 
-`--mode clear` deletes generated and existing 006-style business data from core tables, then recreates a full coherent dataset. It must not delete `HelpDoc` or reference tables.
+`--mode clear` deletes generated and existing 006-style business data from core tables, then recreates a full coherent dataset. It must not delete `HelpDoc`; it must not create or depend on database dictionary objects.
 
 Deletion order must follow foreign keys:
 
@@ -388,6 +388,6 @@ The main implementation risk is generating data that is internally consistent bu
 
 The second risk is generation time. `large` is intentionally substantial but still bounded for a local course environment. Chunked commits and scale profiles provide fallback options.
 
-The third risk is destructive clear mode. The script must make this explicit and must preserve `HelpDoc`, reference tables, and fixed demo login accounts after regeneration.
+The third risk is destructive clear mode. The script must make this explicit and must preserve `HelpDoc` and fixed demo login accounts after regeneration without relying on database dictionary objects.
 
 The fourth risk is report distortion from synthetic randomness. The generator should add enough seasonality and date coverage to make charts useful, while accepting that synthetic trends are illustrative rather than real business evidence.

@@ -8,7 +8,7 @@
 .\.venv\Scripts\python.exe scripts\seed_realistic_data.py --seed 20260528 --scale large --mode clear --as-of 2026-05-28 --yes
 ```
 
-该命令会读取 `.env` 中的 SQL Server 连接配置，清空并重新生成核心业务演示数据，同时保留 `HelpDoc` 和数据库参考表。
+该命令会读取 `.env` 中的 SQL Server 连接配置，清空并重新生成核心业务演示数据，同时保留 `HelpDoc`。业务状态码的显示含义由 Python 枚举维护，SQL 仅使用 CHECK 约束限制取值范围。
 
 生成后的登录账号：
 

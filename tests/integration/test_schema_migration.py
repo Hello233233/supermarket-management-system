@@ -10,6 +10,23 @@ from sqlalchemy import create_engine
 from sqlalchemy.exc import SQLAlchemyError
 
 MIGRATION_SQL = Path(__file__).resolve().parents[2] / "sql" / "001_core_schema.sql"
+CONSTRAINTS_SQL = (
+    Path(__file__).resolve().parents[2] / "sql" / "002_constraints_and_reference_data.sql"
+)
+
+EXPECTED_BUSINESS_TABLES = [
+    "HelpDoc",
+    "Members",
+    "OrderDetails",
+    "Orders",
+    "ProductBatches",
+    "Products",
+    "PromotionRelations",
+    "PromotionStrategies",
+    "Staff",
+    "Suppliers",
+    "SystemLogs",
+]
 
 
 def _mssql_url() -> str:
@@ -46,6 +63,16 @@ def scratch_db(admin_connection) -> Iterator[str]:
 
 def _execute_migration(connection, database_name: str) -> None:
     script = MIGRATION_SQL.read_text(encoding="utf-8").replace("SupermarketDB", database_name)
+    try:
+        _exec_batch(connection, script)
+    finally:
+        connection.exec_driver_sql("USE [master];")
+
+
+def _execute_constraints(connection, database_name: str) -> None:
+    script = CONSTRAINTS_SQL.read_text(encoding="utf-8").replace(
+        "SupermarketDB", database_name
+    )
     try:
         _exec_batch(connection, script)
     finally:
@@ -418,6 +445,104 @@ def test_fresh_create_uses_int_quantity_schema(
         ("ProductBatches", "ShelfStock", 56),
         ("ProductBatches", "WarehouseStock", 56),
     ]
+
+
+def test_constraints_script_creates_only_required_business_tables(
+    admin_connection,
+    scratch_db,
+) -> None:
+    _execute_migration(admin_connection, scratch_db)
+    _execute_constraints(admin_connection, scratch_db)
+
+    tables = _rows(
+        admin_connection,
+        scratch_db,
+        """
+        SELECT TABLE_NAME
+        FROM INFORMATION_SCHEMA.TABLES
+        WHERE TABLE_SCHEMA = N'dbo'
+          AND TABLE_TYPE = N'BASE TABLE'
+        ORDER BY TABLE_NAME;
+        """,
+    )
+    ref_objects = _rows(
+        admin_connection,
+        scratch_db,
+        """
+        SELECT type_desc, name
+        FROM sys.objects
+        WHERE schema_id = SCHEMA_ID(N'dbo')
+          AND name LIKE N'Ref%'
+        ORDER BY type_desc, name;
+        """,
+    )
+
+    assert [row[0] for row in tables] == EXPECTED_BUSINESS_TABLES
+    assert ref_objects == []
+
+
+def test_constraints_script_drops_legacy_ref_tables_and_foreign_keys(
+    admin_connection,
+    scratch_db,
+) -> None:
+    _execute_migration(admin_connection, scratch_db)
+    _execute_in_db(
+        admin_connection,
+        scratch_db,
+        """
+        CREATE TABLE dbo.RefEmploymentStatus (
+            StatusCode SMALLINT NOT NULL PRIMARY KEY,
+            StatusName NVARCHAR(30) NOT NULL UNIQUE
+        );
+        INSERT INTO dbo.RefEmploymentStatus (StatusCode, StatusName)
+        VALUES (0, N'Inactive'), (1, N'Active');
+        ALTER TABLE dbo.Staff
+            ADD CONSTRAINT FK_Staff_RefEmploymentStatus
+            FOREIGN KEY (EmploymentStatus)
+            REFERENCES dbo.RefEmploymentStatus (StatusCode);
+        """,
+    )
+
+    _execute_constraints(admin_connection, scratch_db)
+
+    assert (
+        _scalar(
+            admin_connection,
+            scratch_db,
+            "SELECT OBJECT_ID(N'dbo.RefEmploymentStatus', N'U')",
+        )
+        is None
+    )
+    assert (
+        _scalar(
+            admin_connection,
+            scratch_db,
+            """
+            SELECT OBJECT_ID(N'dbo.FK_Staff_RefEmploymentStatus', N'F')
+            """,
+        )
+        is None
+    )
+
+
+def test_constraints_script_keeps_status_check_constraints(
+    admin_connection,
+    scratch_db,
+) -> None:
+    _execute_migration(admin_connection, scratch_db)
+    _execute_constraints(admin_connection, scratch_db)
+
+    with pytest.raises(SQLAlchemyError):
+        _execute_in_db(
+            admin_connection,
+            scratch_db,
+            """
+            INSERT INTO dbo.Staff
+                (StaffID, StaffName, StaffAuth, Account, Password,
+                 EmploymentStatus, StaffPhone)
+            VALUES (N'BADSTATUS', N'Bad Status', 0, N'badstatus', N'x', 9, NULL);
+            """,
+        )
 
 
 def test_create_and_alter_paths_have_matching_phase22_schema(admin_connection, scratch_db) -> None:

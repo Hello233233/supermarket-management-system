@@ -62,10 +62,7 @@ class StaffCreateForm(BaseAppForm):
     )
     employment_status = SelectField(
         "在职状态",
-        choices=[
-            (status.value, "在职" if status.value == 1 else "离职")
-            for status in EmploymentStatus
-        ],
+        choices=[(status.value, status.label) for status in EmploymentStatus],
         coerce=int,
         validators=[DataRequired()],
     )
@@ -89,10 +86,7 @@ class StaffUpdateForm(BaseAppForm):
     )
     employment_status = SelectField(
         "在职状态",
-        choices=[
-            (status.value, "在职" if status.value == 1 else "离职")
-            for status in EmploymentStatus
-        ],
+        choices=[(status.value, status.label) for status in EmploymentStatus],
         coerce=int,
         validators=[Optional()],
     )
