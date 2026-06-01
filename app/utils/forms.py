@@ -68,7 +68,7 @@ class StaffCreateForm(BaseAppForm):
     )
     staff_phone = TelField(
         "电话",
-        validators=[Optional(), Length(max=20), validate_phone],
+        validators=[Optional(), Length(max=20, message="电话不能超过20个字符。"), validate_phone],
         filters=[strip_filter],
     )
 
@@ -92,6 +92,6 @@ class StaffUpdateForm(BaseAppForm):
     )
     staff_phone = TelField(
         "电话",
-        validators=[Optional(), Length(max=20), validate_phone],
+        validators=[Optional(), Length(max=20, message="电话不能超过20个字符。"), validate_phone],
         filters=[strip_filter],
     )
