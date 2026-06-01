@@ -16,7 +16,7 @@ def strip_filter(value: str | None) -> str | None:
 
 
 def optional_password() -> list:
-    return [Optional(), Length(min=8, max=128)]
+    return [Optional(), Length(min=8, max=128, message="密码长度不能少于8个字符。")]
 
 
 def validate_phone(_form, field) -> None:
@@ -53,7 +53,7 @@ class StaffCreateForm(BaseAppForm):
     account = StringField(
         "账号", validators=[DataRequired(), Length(max=50)], filters=[strip_filter]
     )
-    password = PasswordField("密码", validators=[DataRequired(), Length(min=8, max=128)])
+    password = PasswordField("密码", validators=[DataRequired(), Length(min=8, max=128, message="密码长度不能少于8个字符。")])
     role = SelectField(
         "角色",
         choices=[(role.value, role.label) for role in StaffRole],
