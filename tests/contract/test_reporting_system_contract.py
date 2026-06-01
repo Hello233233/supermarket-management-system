@@ -11,7 +11,7 @@ from openpyxl import load_workbook
 from sqlalchemy import event
 
 from app.models import OrderDetail, Product, SystemLog
-from app.models.enums import StaffRole
+from app.models.enums import ProductStatus, StaffRole
 from app.models.promotion import PromotionStrategy
 from app.services.help_service import HelpService
 from app.services.system_service import SystemService
@@ -482,6 +482,81 @@ def test_alerts_combined_recommendations_and_expiry_quantity_summary(
         assert f"/traceability/{batch_id}" in html
     assert "B-COMBO-OK" not in html
     assert 'class="alert-row alert-row--high"' in html
+
+
+def test_alerts_inactive_product_with_shelf_stock_is_medium_without_replenishment(
+    client,
+    db_session,
+) -> None:
+    seed_staff(db_session, staff_id="W001", account="warehouse", role=StaffRole.WAREHOUSE.value)
+    _supplier, product = seed_product_graph(db_session)
+    product.product_status = ProductStatus.INACTIVE.value
+    db_session.commit()
+    seed_batch(
+        db_session,
+        batch_id="B-INACTIVE-SHELF",
+        warehouse_stock="20",
+        shelf_stock="5",
+        expiry_offset_days=30,
+        shelf_location="I-01-01",
+    )
+
+    _login(client, account="warehouse")
+
+    json_response = client.get("/alerts", headers={"Accept": "application/json"})
+    payload = json_response.get_json()
+    assert json_response.status_code == 200
+    assert payload["total"] == 1
+    alert = payload["alerts"][0]
+    assert alert["productId"] == "PRD1"
+    assert alert["categories"] == ["inactive_product"]
+    assert alert["category"] == "inactive_product"
+    assert alert["categoryLabel"] == "商品停用"
+    assert alert["severity"] == "medium"
+    assert alert["severityLabel"] == "中"
+    assert alert["sellableState"] == "alert"
+    assert alert["sellableStateLabel"] == "预警"
+    assert alert["shelfStockTotal"] == "5"
+    assert alert["recommendations"] == [
+        {
+            "type": "inactive_product",
+            "severity": "medium",
+            "severityLabel": "中",
+            "text": "商品被停用，请重新启用商品或下架处理货架库存。",
+        }
+    ]
+    assert "商品被停用" in alert["recommendation"]
+    assert "补货" not in alert["recommendation"]
+    assert "货架无可售库存" not in alert["recommendation"]
+
+    html_response = client.get("/alerts")
+    html = html_response.get_data(as_text=True)
+    assert html_response.status_code == 200
+    assert 'class="alert-row alert-row--medium"' in html
+    assert 'data-alert-recommendation="inactive_product"' in html
+    assert "商品停用" in html
+    assert "商品被停用，请重新启用商品或下架处理货架库存。" in html
+    assert "货架无可售库存，请补货或调整商品状态。" not in html
+
+    export_response = client.get("/alerts/export")
+    assert export_response.status_code == 200
+    workbook = load_workbook(BytesIO(export_response.data), data_only=True)
+    summary_rows = list(workbook["商品预警汇总"].iter_rows(values_only=True))
+    product_row = summary_rows[1]
+    assert product_row[:9] == (
+        "PRD1",
+        "Milk",
+        "Fresh Foods",
+        "20",
+        "5",
+        "25",
+        "2",
+        "商品停用",
+        "中",
+    )
+    assert product_row[16] == "商品被停用，请重新启用商品或下架处理货架库存。"
+    assert "补货" not in product_row[16]
+    assert "货架无可售库存" not in product_row[16]
 
 
 def test_alerts_export_contract_and_roles(client, db_session) -> None:

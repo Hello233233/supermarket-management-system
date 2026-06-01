@@ -19,6 +19,7 @@ from app.services.common import format_quantity
 CATEGORY_LABELS = {
     "expired": "已过期",
     "unsellable": "不可售",
+    "inactive_product": "商品停用",
     "held_unavailable": "暂存不可售",
     "low_stock": "低库存",
     "near_expiry": "临期",
@@ -29,6 +30,7 @@ RECOMMENDATION_TEXTS = {
     "near_expiry": "存在临期批次，请优先销售或下架检查。",
     "low_stock": "货架库存低于阈值，请补货或调整陈列。",
     "held_unavailable": "存在暂存不可售批次，请复核后下架或报废。",
+    "inactive_product": "商品被停用，请重新启用商品或下架处理货架库存。",
     "unsellable": "货架无可售库存，请补货或调整商品状态。",
 }
 
@@ -36,6 +38,7 @@ RECOMMENDATION_ORDER = [
     "expired",
     "near_expiry",
     "low_stock",
+    "inactive_product",
     "held_unavailable",
     "unsellable",
 ]
@@ -179,8 +182,10 @@ class AlertService:
             categories.append("held_unavailable")
         if any(item["category"] == "expired" for item in expiry_risk_batches):
             categories.append("expired")
-        if shelf_stock_total <= 0 or not product.is_active:
+        if shelf_stock_total <= 0:
             categories.append("unsellable")
+        if not product.is_active:
+            categories.append("inactive_product")
         if shelf_stock_total <= self.LOW_STOCK_THRESHOLD:
             categories.append("low_stock")
         if any(item["category"] == "near_expiry" for item in expiry_risk_batches):
@@ -190,9 +195,12 @@ class AlertService:
             return None
 
         category = categories[0]
-        severity = "high" if any(
-            item in {"held_unavailable", "expired", "unsellable"} for item in categories
-        ) else "medium"
+        high_severity_categories = {"held_unavailable", "expired", "unsellable"}
+        severity = (
+            "high"
+            if any(item in high_severity_categories for item in categories)
+            else "medium"
+        )
         sellable_state = "not_sellable" if severity == "high" else "alert"
         nearest_risk = expiry_risk_batches[0] if expiry_risk_batches else None
 
