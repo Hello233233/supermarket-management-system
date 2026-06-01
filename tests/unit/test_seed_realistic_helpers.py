@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import replace
 from datetime import date, datetime
@@ -313,6 +314,28 @@ def test_plan_products_and_batches_hits_profile_counts_and_valid_locations():
         ).invalid
         == 0
     )
+
+
+def test_realistic_seed_ids_follow_application_generation_formats():
+    profile = resolve_scale_profile("small")
+    as_of = date(2026, 5, 27)
+    products, batches = plan_products_and_batches(
+        profile,
+        Random(20260527),
+        as_of=as_of,
+    )
+    members = plan_members(profile, Random(20260527), as_of=as_of)
+    promotions = plan_promotions(
+        profile,
+        Random(20260527),
+        as_of,
+        product_ids=[item.product_id for item in products],
+    )
+
+    assert all(re.fullmatch(r"PRD20260527\d{4}", item.product_id) for item in products)
+    assert all(re.fullmatch(r"BAT20260527\d{4}", item.batch_id) for item in batches)
+    assert all(re.fullmatch(r"VIP20260527\d{4}", item.member_id) for item in members)
+    assert all(re.fullmatch(r"DIS2026-\d{2}", item.strategy_id) for item in promotions)
 
 
 def test_product_and_batch_plan_is_deterministic_and_anchored_to_as_of():
@@ -675,7 +698,7 @@ def test_append_mode_stops_after_preflight_before_inserting(monkeypatch):
         "plan_products_and_batches",
         lambda profile, rng, *, as_of: ([], []),
     )
-    monkeypatch.setattr(seed_module, "plan_members", lambda profile, rng: [])
+    monkeypatch.setattr(seed_module, "plan_members", lambda profile, rng, *, as_of: [])
     monkeypatch.setattr(
         seed_module,
         "plan_promotions",
@@ -750,7 +773,7 @@ def test_clear_mode_commits_once_after_validation(monkeypatch):
         "plan_products_and_batches",
         lambda profile, rng, *, as_of: ([], []),
     )
-    monkeypatch.setattr(seed_module, "plan_members", lambda profile, rng: [])
+    monkeypatch.setattr(seed_module, "plan_members", lambda profile, rng, *, as_of: [])
     monkeypatch.setattr(
         seed_module,
         "plan_promotions",

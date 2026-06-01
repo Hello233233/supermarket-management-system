@@ -498,6 +498,10 @@ def format_validation_summary(summary: SeedValidationSummary) -> str:
     return "\n".join(lines)
 
 
+def dated_seed_id(prefix: str, as_of: date, sequence: int) -> str:
+    return f"{prefix}{as_of.strftime('%Y%m%d')}{sequence:04d}"
+
+
 def plan_suppliers(profile: ScaleProfile, rng: Random) -> list[PlannedSupplier]:
     suppliers: list[PlannedSupplier] = []
     for index in range(1, profile.suppliers + 1):
@@ -528,7 +532,7 @@ def plan_products_and_batches(
         price = (base_price + Decimal(rng.randrange(0, 2000)) / Decimal("100")).quantize(
             Decimal("0.01")
         )
-        product_id = f"PRD202501{index:04d}"
+        product_id = dated_seed_id("PRD", as_of, index)
         products.append(
             PlannedProduct(
                 product_id=product_id,
@@ -562,7 +566,7 @@ def plan_products_and_batches(
         purchase_price = (product_prices[product_id] * purchase_ratio).quantize(Decimal("0.01"))
         batches.append(
             PlannedBatch(
-                batch_id=f"BAT202501{index:04d}",
+                batch_id=dated_seed_id("BAT", as_of, index),
                 product_id=product_id,
                 manufacture_date=manufacture,
                 expiry_date=expiry,
@@ -595,7 +599,12 @@ def plan_staff(profile: ScaleProfile, rng: Random) -> list[PlannedStaff]:
     return staff
 
 
-def plan_members(profile: ScaleProfile, rng: Random) -> list[PlannedMember]:
+def plan_members(
+    profile: ScaleProfile,
+    rng: Random,
+    *,
+    as_of: date = DEFAULT_AS_OF,
+) -> list[PlannedMember]:
     level_points = {
         "standard": Decimal("0.00"),
         "bronze": Decimal("220.00"),
@@ -617,7 +626,7 @@ def plan_members(profile: ScaleProfile, rng: Random) -> list[PlannedMember]:
             )[0]
         members.append(
             PlannedMember(
-                member_id=f"VIP202501{index:04d}",
+                member_id=dated_seed_id("VIP", as_of, index),
                 member_name=f"种子会员{index:04d}",
                 birthday=date(
                     1970 + rng.randrange(35),
@@ -984,6 +993,7 @@ def plan_promotions(
     product_ids: list[str],
 ) -> list[PlannedPromotion]:
     order_start, _order_end = month_window(as_of)
+    strategy_prefix = f"DIS{as_of.year}-"
     active_count = max(4, int(profile.promotions * 0.56))
     not_started_count = max(2, int(profile.promotions * 0.16))
     expired_count = max(2, int(profile.promotions * 0.20))
@@ -1028,7 +1038,7 @@ def plan_promotions(
         start = order_start + timedelta(days=rng.randrange(0, latest_start_offset))
         plans.append(
             PlannedPromotion(
-                strategy_id=f"PRO{index + 1:04d}",
+                strategy_id=f"{strategy_prefix}{index + 1:02d}",
                 strategy_name=f"真实促销{index + 1:04d}",
                 discount_type=discount_type,
                 discount_value=discount_value,
@@ -1050,7 +1060,7 @@ def plan_promotions(
         end = start + timedelta(days=45)
         plans.append(
             PlannedPromotion(
-                strategy_id=f"PRO{base + offset + 1:04d}",
+                strategy_id=f"{strategy_prefix}{base + offset + 1:02d}",
                 strategy_name=f"历史促销{offset + 1:04d}",
                 discount_type=PromotionType.REDUCTION.value,
                 discount_value=Decimal("8.00"),
@@ -1071,7 +1081,7 @@ def plan_promotions(
         start = as_of + timedelta(days=offset + 1)
         plans.append(
             PlannedPromotion(
-                strategy_id=f"PRO{base + offset + 1:04d}",
+                strategy_id=f"{strategy_prefix}{base + offset + 1:02d}",
                 strategy_name=f"未来促销{offset + 1:04d}",
                 discount_type=PromotionType.DISCOUNT.value,
                 discount_value=Decimal("0.05"),
@@ -1092,7 +1102,7 @@ def plan_promotions(
         start = order_start + timedelta(days=offset * 9)
         plans.append(
             PlannedPromotion(
-                strategy_id=f"PRO{base + offset + 1:04d}",
+                strategy_id=f"{strategy_prefix}{base + offset + 1:02d}",
                 strategy_name=f"停用促销{offset + 1:04d}",
                 discount_type=PromotionType.DISCOUNT.value,
                 discount_value=Decimal("0.05"),
@@ -1477,7 +1487,7 @@ def run_seed(
     staff = plan_staff(profile, rng)
     suppliers = plan_suppliers(profile, rng)
     products, batches = plan_products_and_batches(profile, rng, as_of=args.as_of)
-    members = plan_members(profile, rng)
+    members = plan_members(profile, rng, as_of=args.as_of)
     promotions = plan_promotions(
         profile,
         rng,
