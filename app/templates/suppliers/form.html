@@ -42,7 +42,7 @@
             </div>
             <div class="col-md-6">
               <label class="form-label" for="contact_phone">联系电话</label>
-              <input class="form-control" id="contact_phone" name="contact_phone" value="{{ supplier.contact_phone if supplier else '' }}" required>
+              <input class="form-control" id="contact_phone" name="contact_phone" value="{{ supplier.contact_phone if supplier else '' }}" pattern="[0-9\-]+" title="联系电话只能包含数字和 -" required>
             </div>
             <div class="col-12">
               <label class="form-label" for="address">地址</label>

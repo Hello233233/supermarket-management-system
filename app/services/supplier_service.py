@@ -163,6 +163,8 @@ class SupplierService:
             raise ValidationError("联系人不能为空。")
         if not supplier.contact_phone:
             raise ValidationError("联系电话不能为空。")
+        if not all(c.isdigit() or c == "-" for c in supplier.contact_phone):
+            raise ValidationError("联系电话只能包含数字和 -。")
         if supplier.business_status not in {int(item) for item in BusinessStatus}:
             raise ValidationError("供应商状态不正确。")
 
