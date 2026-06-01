@@ -53,7 +53,7 @@ def test_latest_shelf_remove_statuses_ignores_archived_historical_logs(
                     "B-T245-ARCHIVED",
                     "held_unavailable",
                 ),
-                operation_time=datetime.utcnow() - timedelta(days=90),
+                operation_time=datetime.now() - timedelta(days=90),
             ),
             SystemLog(
                 staff_id="W245",
@@ -62,7 +62,7 @@ def test_latest_shelf_remove_statuses_ignores_archived_historical_logs(
                     "B-T245-ACTIVE",
                     "held_unavailable",
                 ),
-                operation_time=datetime.utcnow(),
+                operation_time=datetime.now(),
             ),
         ]
     )
@@ -121,7 +121,7 @@ def test_alerts_exclude_archived_batches_and_detect_active_held_unavailable(
                     "B-T245-HELD",
                     "held_unavailable",
                 ),
-                operation_time=datetime.utcnow(),
+                operation_time=datetime.now(),
             ),
             SystemLog(
                 staff_id="W245B",
@@ -130,7 +130,7 @@ def test_alerts_exclude_archived_batches_and_detect_active_held_unavailable(
                     "B-T245-ARCHIVED-HELD",
                     "held_unavailable",
                 ),
-                operation_time=datetime.utcnow(),
+                operation_time=datetime.now(),
             ),
         ]
     )

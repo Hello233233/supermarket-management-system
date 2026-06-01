@@ -63,7 +63,7 @@ class CheckoutService:
                 member_id=member.member_id if member is not None else None,
                 total_amount=evaluation.total_amount,
                 actual_amount=evaluation.actual_amount,
-                transaction_time=truncate_to_seconds(datetime.utcnow()),
+                transaction_time=truncate_to_seconds(datetime.now()),
                 order_status=0,
             )
             uow.orders.add(order)

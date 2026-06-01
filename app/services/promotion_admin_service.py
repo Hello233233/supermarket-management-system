@@ -424,7 +424,7 @@ class PromotionAdminService:
 
     @staticmethod
     def derive_business_status(strategy: PromotionStrategy, *, now: datetime | None = None) -> str:
-        current_time = now or datetime.utcnow()
+        current_time = now or datetime.now()
         if strategy.status != RecordStatus.ACTIVE:
             return "inactive"
         if current_time < strategy.start_time:

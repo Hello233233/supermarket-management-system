@@ -172,7 +172,7 @@ class SystemService:
                 ]
             )
 
-        filename = f"system-logs-{datetime.utcnow():%Y%m%d%H%M%S%f}.xlsx"
+        filename = f"system-logs-{datetime.now():%Y%m%d%H%M%S%f}.xlsx"
         stream = BytesIO()
         workbook.save(stream)
         stream.seek(0)
@@ -183,7 +183,7 @@ class SystemService:
         if not reason:
             raise ValidationError("备份原因不能为空。")
 
-        generated_at = datetime.utcnow()
+        generated_at = datetime.now()
         configured_database = self._configured_database_name()
         backup_dir, backup_dir_source = self._resolve_backup_directory()
         backup_file_name = self._build_backup_file_name(configured_database, generated_at)
@@ -321,7 +321,7 @@ class SystemService:
                     actor_id=actor_id,
                     reason=reason,
                 )
-                completed_at = format_audit_display(datetime.utcnow())
+                completed_at = format_audit_display(datetime.now())
 
                 result = {
                     "status": "restored",
@@ -408,7 +408,7 @@ class SystemService:
             backup_dir, _source = self._resolve_backup_directory()
             backup_dir.mkdir(parents=True, exist_ok=True)
             target_path = (
-                backup_dir / f"restore-upload-{datetime.utcnow():%Y%m%d%H%M%S}-{safe_name}"
+                backup_dir / f"restore-upload-{datetime.now():%Y%m%d%H%M%S}-{safe_name}"
             )
             uploaded_file.save(target_path)
             return target_path, "uploaded"
@@ -811,7 +811,7 @@ ORDER BY file_id
         actor_id: str,
         reason: str | None,
     ) -> dict[str, object]:
-        checked_at = format_audit_display(datetime.utcnow())
+        checked_at = format_audit_display(datetime.now())
         result: dict[str, object]
         try:
             engine = current_app.extensions.get("db_engine")

@@ -20,7 +20,7 @@ def _strategy(
     end_offset_days: int | None = 1,
     permanent: bool = False,
 ) -> PromotionStrategy:
-    now = datetime.utcnow()
+    now = datetime.now()
     return PromotionStrategy(
         strategy_id="PROMO-STATUS",
         strategy_name="Status",
@@ -50,7 +50,7 @@ def test_format_display_returns_empty_string_for_none() -> None:
     ],
 )
 def test_derive_business_status_covers_phase22_statuses(strategy, expected) -> None:
-    now = datetime.utcnow()
+    now = datetime.now()
     assert PromotionAdminService.derive_business_status(strategy, now=now) == expected
 
 

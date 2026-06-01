@@ -344,7 +344,7 @@ def test_promotion_json_serializes_permanent_null_end_and_business_status(
     db_session,
 ) -> None:
     seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
-    now = datetime.utcnow()
+    now = datetime.now()
     strategy = PromotionStrategy(
         strategy_id="PROMO-PERM-JSON",
         strategy_name="Permanent JSON",
@@ -429,7 +429,7 @@ def test_promotion_list_has_derived_status_controls_and_permanent_instant_filter
 
 def test_promotion_list_and_detail_show_derived_status_labels(client, db_session) -> None:
     seed_staff(db_session, staff_id="F001", account="finance", role=StaffRole.FINANCE.value)
-    now = datetime.utcnow()
+    now = datetime.now()
     strategies = [
         PromotionStrategy(
             strategy_id="PROMO-STATUS-PERM",
@@ -511,7 +511,7 @@ def test_promotion_edit_form_for_permanent_strategy_disables_blank_end_time(
         discount_type=PromotionType.DISCOUNT.value,
         discount_value=Decimal("0.10"),
         threshold_amount=Decimal("100.00"),
-        start_time=datetime.utcnow() - timedelta(days=1),
+        start_time=datetime.now() - timedelta(days=1),
         end_time=None,
         is_permanent_flag=True,
         status=RecordStatus.ACTIVE.value,

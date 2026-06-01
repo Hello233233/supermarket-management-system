@@ -64,7 +64,7 @@ class PromotionStrategy(Base):
     promotion_relations: Mapped[list[PromotionRelation]] = relationship(back_populates="strategy")
 
     def is_active(self, when: datetime | None = None) -> bool:
-        current_time = when or datetime.utcnow()
+        current_time = when or datetime.now()
         if self.status != RecordStatus.ACTIVE:
             return False
         if self.start_time > current_time:

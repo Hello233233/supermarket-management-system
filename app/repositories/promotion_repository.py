@@ -93,7 +93,7 @@ class PromotionRepository(BaseRepository):
         now: datetime | None = None,
     ):
         statement = select(PromotionStrategy).options(selectinload(PromotionStrategy.product))
-        current_time = now or datetime.utcnow()
+        current_time = now or datetime.now()
 
         conditions = []
         if status == "active":
@@ -159,7 +159,7 @@ class PromotionRepository(BaseRepository):
         return self.session.scalar(statement)
 
     def list_active(self, *, when: datetime | None = None) -> list[PromotionStrategy]:
-        current_time = when or datetime.utcnow()
+        current_time = when or datetime.now()
         statement = (
             select(PromotionStrategy)
             .where(PromotionStrategy.status == int(RecordStatus.ACTIVE))

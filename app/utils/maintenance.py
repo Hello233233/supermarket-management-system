@@ -81,7 +81,7 @@ def enter_maintenance_mode(
     stage: str,
     message: str,
 ) -> dict[str, Any]:
-    now_str = format_audit_display(datetime.utcnow())
+    now_str = format_audit_display(datetime.now())
     state = get_maintenance_state()
     state.update(
         {
@@ -113,7 +113,7 @@ def exit_maintenance_mode(*, stage: str, message: str) -> dict[str, Any]:
             "enabled": False,
             "stage": stage,
             "message": message,
-            "endedAt": format_audit_display(datetime.utcnow()),
+            "endedAt": format_audit_display(datetime.now()),
         }
     )
     _write_json_file(_state_path(), state)
@@ -128,7 +128,7 @@ def acquire_restore_lock(*, actor_id: str, reason: str | None) -> Iterator[dict[
         "token": token,
         "actorId": actor_id,
         "reason": reason,
-        "createdAt": format_audit_display(datetime.utcnow()),
+        "createdAt": format_audit_display(datetime.now()),
         "owner": _owner_payload(),
     }
     _remove_stale_lock(path)
@@ -171,7 +171,7 @@ def _remove_stale_lock(path: Path) -> None:
         return
 
     stale_minutes = int(current_app.config.get("MAINTENANCE_LOCK_STALE_MINUTES") or 120)
-    if datetime.utcnow() - created_at <= timedelta(minutes=stale_minutes):
+    if datetime.now() - created_at <= timedelta(minutes=stale_minutes):
         return
 
     try:

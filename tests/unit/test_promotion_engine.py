@@ -19,7 +19,7 @@ class StubPromotionRepository:
         self._strategies = strategies
 
     def list_active(self, *, when: datetime | None = None) -> list[PromotionStrategy]:
-        current_time = when or datetime.utcnow()
+        current_time = when or datetime.now()
         return [strategy for strategy in self._strategies if strategy.is_active(current_time)]
 
 
@@ -33,7 +33,7 @@ def _promotion(
     member_level_req: str | None = None,
     product_id: str | None = None,
 ) -> PromotionStrategy:
-    now = datetime.utcnow()
+    now = datetime.now()
     return PromotionStrategy(
         strategy_id=strategy_id,
         strategy_name=strategy_name,

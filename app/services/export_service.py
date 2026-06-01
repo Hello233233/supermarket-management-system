@@ -84,7 +84,7 @@ class ExportService:
                     ]
                 )
 
-        filename = f"{normalized}-report-{datetime.utcnow():%Y%m%d%H%M%S}.xlsx"
+        filename = f"{normalized}-report-{datetime.now():%Y%m%d%H%M%S}.xlsx"
         stream = BytesIO()
         workbook.save(stream)
         stream.seek(0)
@@ -171,7 +171,7 @@ class ExportService:
                     ]
                 )
 
-        filename = f"alerts-{datetime.utcnow():%Y%m%d%H%M%S}.xlsx"
+        filename = f"alerts-{datetime.now():%Y%m%d%H%M%S}.xlsx"
         stream = BytesIO()
         workbook.save(stream)
         stream.seek(0)

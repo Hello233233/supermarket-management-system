@@ -25,7 +25,7 @@ class SystemRepository(BaseRepository):
             staff_id=staff_id,
             operation_type=operation_type,
             operation_description=operation_description,
-            operation_time=operation_time or datetime.utcnow(),
+            operation_time=operation_time or datetime.now(),
         )
         self.session.add(log)
         return log

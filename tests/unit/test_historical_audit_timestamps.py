@@ -40,7 +40,7 @@ def test_audit_log_record_uses_explicit_operation_time(db_session):
 
 def test_audit_log_record_defaults_to_current_time(db_session):
     staff = seed_staff(db_session, staff_id="A001", account="admin")
-    before = datetime.utcnow() - timedelta(seconds=1)
+    before = datetime.now() - timedelta(seconds=1)
 
     AuditLogService(SystemRepository(db_session)).record(
         actor_id=staff.staff_id,
@@ -48,7 +48,7 @@ def test_audit_log_record_defaults_to_current_time(db_session):
         message="current audit",
     )
     db_session.commit()
-    after = datetime.utcnow() + timedelta(seconds=1)
+    after = datetime.now() + timedelta(seconds=1)
 
     logged_at = _latest_operation_time(db_session, "seed.audit.default")
     assert before <= logged_at <= after

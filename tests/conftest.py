@@ -162,7 +162,7 @@ def seed_order(
         member_id=member_id,
         total_amount=Decimal("100.00"),
         actual_amount=Decimal("90.00"),
-        transaction_time=datetime.utcnow(),
+        transaction_time=datetime.now(),
         order_status=0,
     )
     db_session.add(order)
@@ -184,7 +184,7 @@ def seed_promotion(
     end_offset_days: int = 7,
     status: int = RecordStatus.ACTIVE.value,
 ) -> PromotionStrategy:
-    now = datetime.utcnow()
+    now = datetime.now()
     promotion = PromotionStrategy(
         strategy_id=strategy_id,
         strategy_name=strategy_name,
