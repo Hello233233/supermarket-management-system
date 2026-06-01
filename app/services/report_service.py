@@ -19,7 +19,7 @@ from app.models.product_batch import ProductBatch
 from app.services.common import format_quantity
 from app.services.sales_query_service import SalesQueryService
 from app.utils.errors import ValidationError
-from app.utils.formatting import format_date_display, format_display
+from app.utils.formatting import format_date_display, format_display, format_filter_datetime
 
 
 @dataclass(slots=True)
@@ -72,8 +72,8 @@ class ReportService:
                 "productId": filters.product_id,
                 "supplierId": filters.supplier_id,
                 "batchId": filters.batch_id,
-                "start": format_display(filters.start) if filters.start else None,
-                "end": format_display(filters.end) if filters.end else None,
+                "start": format_filter_datetime(filters.start, is_end=False),
+                "end": format_filter_datetime(filters.end, is_end=True),
                 "page": filters.page,
                 "pageSize": filters.page_size,
             },

@@ -18,10 +18,10 @@
   <div class="card-body">
     <form class="row g-3" method="get">
       <div class="col-md-3">
-        {{ date_field("start", "start", "开始日期", filters.start.strftime('%Y/%m/%d') if filters.start else "", max_today=True) }}
+        {{ date_field("start", "start", "开始日期", filter_values.start.replace("-", "/") if filter_values.start else "", max_today=True) }}
       </div>
       <div class="col-md-3">
-        {{ date_field("end", "end", "结束日期", filters.end.strftime('%Y/%m/%d') if filters.end else "", max_today=True) }}
+        {{ date_field("end", "end", "结束日期", filter_values.end.replace("-", "/") if filter_values.end else "", max_today=True) }}
       </div>
       <div class="col-md-3">
         <label class="form-label" for="staff_id">员工编号</label>
@@ -114,11 +114,12 @@
 </div>
 
 {{ ui.pagination(
-  url_for('sales.list_sales', start=filters.start.strftime('%Y/%m/%d') if filters.start else none, end=filters.end.strftime('%Y/%m/%d') if filters.end else none, staff_id=filters.staff_id, name=filters.name, status=filters.status, page=filters.page - 1),
-  url_for('sales.list_sales', start=filters.start.strftime('%Y/%m/%d') if filters.start else none, end=filters.end.strftime('%Y/%m/%d') if filters.end else none, staff_id=filters.staff_id, name=filters.name, status=filters.status, page=filters.page + 1),
+  url_for('sales.list_sales', start=filter_values.start.replace("-", "/") if filter_values.start else none, end=filter_values.end.replace("-", "/") if filter_values.end else none, staff_id=filters.staff_id, name=filters.name, status=filters.status, page=filters.page - 1),
+  url_for('sales.list_sales', start=filter_values.start.replace("-", "/") if filter_values.start else none, end=filter_values.end.replace("-", "/") if filter_values.end else none, staff_id=filters.staff_id, name=filters.name, status=filters.status, page=filters.page + 1),
   has_previous,
   has_next,
-  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页"
+  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页",
+  max_page=total_pages
 ) }}
 {% endblock %}
 

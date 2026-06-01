@@ -9,6 +9,7 @@ from app.utils.formatting import (
     format_audit_export,
     format_date_display,
     format_display,
+    format_filter_datetime,
     truncate_to_seconds,
 )
 
@@ -106,6 +107,23 @@ class TestDateToExclusiveUpper:
         end_date = date(2026, 5, 13)
         result = date_to_exclusive_upper(end_date)
         assert result.microsecond == 0
+
+
+class TestFormatFilterDatetime:
+    def test_formats_start_midnight_as_date(self):
+        result = format_filter_datetime(datetime(2026, 6, 1), is_end=False)
+        assert result == "2026-06-01"
+
+    def test_formats_end_exclusive_upper_as_user_selected_date(self):
+        result = format_filter_datetime(datetime(2026, 6, 2), is_end=True)
+        assert result == "2026-06-01"
+
+    def test_preserves_non_midnight_datetime_filters(self):
+        result = format_filter_datetime(datetime(2026, 6, 1, 15, 30, 45), is_end=True)
+        assert result == "2026-06-01T15:30:45"
+
+    def test_handles_none(self):
+        assert format_filter_datetime(None, is_end=True) is None
 
 
 class TestInventoryDateFilterFormatting:

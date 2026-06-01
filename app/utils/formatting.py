@@ -28,6 +28,19 @@ def format_date_display(value: date | None) -> str:
     return value.isoformat()
 
 
+def format_filter_datetime(value: datetime | None, *, is_end: bool) -> str | None:
+    """Format a parsed datetime filter for query strings and form echo values."""
+    if value is None:
+        return None
+
+    clean = value.replace(microsecond=0)
+    if is_end and clean.time() == time.min:
+        return (clean - timedelta(days=1)).date().isoformat()
+    if clean.time() == time.min:
+        return clean.date().isoformat()
+    return clean.isoformat()
+
+
 def format_audit_display(dt: datetime) -> str:
     """Format to 2-decimal-seconds precision for audit/log page display."""
     micros = dt.microsecond

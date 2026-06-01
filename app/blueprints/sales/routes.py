@@ -12,7 +12,7 @@ from app.services.void_approval_service import VoidApprovalService
 from app.services.void_rejection_service import VoidRejectionService
 from app.services.void_request_service import VoidRequestService
 from app.utils.db import get_session
-from app.utils.formatting import format_display
+from app.utils.formatting import format_display, format_filter_datetime
 
 sales_bp = Blueprint("sales", __name__, url_prefix="/sales")
 
@@ -88,6 +88,10 @@ def _serialize_order_detail(order) -> dict[str, object]:
 def list_sales():
     service = SalesQueryService(get_session())
     result = service.list_orders(request.args)
+    filter_values = {
+        "start": format_filter_datetime(result.filters.start, is_end=False),
+        "end": format_filter_datetime(result.filters.end, is_end=True),
+    }
     if _wants_json():
         return jsonify(
             {
@@ -95,8 +99,8 @@ def list_sales():
                     "status": result.filters.status,
                     "staffId": result.filters.staff_id,
                     "name": result.filters.name,
-                    "start": format_display(result.filters.start) if result.filters.start else None,
-                    "end": format_display(result.filters.end) if result.filters.end else None,
+                    "start": filter_values["start"],
+                    "end": filter_values["end"],
                     "page": result.filters.page,
                     "pageSize": result.filters.page_size,
                 },
@@ -110,6 +114,7 @@ def list_sales():
         page_title="销售订单",
         orders=result.items,
         filters=result.filters,
+        filter_values=filter_values,
         total=result.total,
         total_pages=result.total_pages,
         has_previous=result.has_previous,

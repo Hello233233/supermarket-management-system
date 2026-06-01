@@ -90,7 +90,8 @@
   url_for('members.list_members', q=filters.query, level=filters.level if filters.level else none, page=filters.page + 1),
   has_previous,
   has_next,
-  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页"
+  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页",
+  max_page=total_pages
 ) }}
 {% endblock %}
 

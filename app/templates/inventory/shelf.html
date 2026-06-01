@@ -161,7 +161,8 @@
   has_previous,
   has_next,
   "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页",
-  "货架管理分页"
+  "货架管理分页",
+  max_page=total_pages
 ) }}
 <div class="visually-hidden" data-current-query="{{ current_query }}"></div>
 {% endblock %}

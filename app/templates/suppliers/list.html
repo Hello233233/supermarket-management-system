@@ -107,6 +107,7 @@
   url_for('suppliers.list_suppliers', q=filters.query, status=filters.status if filters.status != 'all' else none, page=filters.page + 1),
   has_previous,
   has_next,
-  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页"
+  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页",
+  max_page=total_pages
 ) }}
 {% endblock %}

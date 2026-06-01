@@ -27,7 +27,7 @@
 </div>
 {%- endmacro %}
 
-{% macro pagination(previous_href, next_href, has_previous, has_next, label, aria_label="分页", current_page=none) -%}
+{% macro pagination(previous_href, next_href, has_previous, has_next, label, aria_label="分页", current_page=none, max_page=none) -%}
 <nav class="ui-pagination" aria-label="{{ aria_label }}">
   <a
     class="btn btn-outline-secondary ui-pagination__previous {% if not has_previous %}disabled{% endif %}"
@@ -51,6 +51,7 @@
       name="page"
       type="number"
       min="1"
+      {% if max_page %}max="{{ max_page }}"{% endif %}
       value="{{ current_page or request.args.get('page', 1) }}"
     >
     <span class="ui-pagination__jump-text">页</span>
@@ -62,6 +63,29 @@
     {% if not has_next %}aria-disabled="true"{% endif %}
   >下一页</a>
 </nav>
+{% if max_page %}
+<script>
+  (function() {
+    var form = document.currentScript.previousElementSibling.querySelector('form');
+    var input = form.querySelector('input[name="page"]');
+    var maxPage = {{ max_page }};
+    form.addEventListener('submit', function(e) {
+      var page = parseInt(input.value, 10);
+      if (isNaN(page) || page < 1 || page > maxPage) {
+        e.preventDefault();
+        var old = form.querySelector('.pagination-jump-error');
+        if (old) old.remove();
+        var err = document.createElement('div');
+        err.className = 'invalid-feedback d-block pagination-jump-error';
+        err.textContent = '页码必须在 1 到 ' + maxPage + ' 之间。';
+        input.classList.add('is-invalid');
+        input.after(err);
+        input.focus();
+      }
+    });
+  })();
+</script>
+{% endif %}
 {%- endmacro %}
 
 {% macro empty_state(message, colspan=None) -%}

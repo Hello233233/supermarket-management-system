@@ -94,6 +94,7 @@
   url_for('staff.list_staff', status=filters.status_key, page=filters.page + 1),
   has_previous,
   has_next,
-  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页"
+  "第 " ~ filters.page ~ " / " ~ total_pages ~ " 页",
+  max_page=total_pages
 ) }}
 {% endblock %}
