@@ -6,7 +6,7 @@ from datetime import date
 
 from flask_wtf import FlaskForm
 from wtforms import PasswordField, SelectField, StringField, TelField
-from wtforms.validators import DataRequired, Length, Optional, ValidationError
+from wtforms.validators import DataRequired, InputRequired, Length, Optional, ValidationError
 
 from app.models.enums import EmploymentStatus, StaffRole
 
@@ -58,13 +58,13 @@ class StaffCreateForm(BaseAppForm):
         "角色",
         choices=[(role.value, role.label) for role in StaffRole],
         coerce=int,
-        validators=[DataRequired()],
+        validators=[InputRequired()],
     )
     employment_status = SelectField(
         "在职状态",
         choices=[(status.value, status.label) for status in EmploymentStatus],
         coerce=int,
-        validators=[DataRequired()],
+        validators=[InputRequired()],
     )
     staff_phone = TelField(
         "电话",
